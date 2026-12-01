@@ -41,7 +41,7 @@ The source hashes in the generators identify the Java code each translation was 
 
 ## Cycle-breaking stage
 
-Build with `-Delk.experimental.cycleBreaking=true` to run the generated first stage in the public layered engine. It covers all five cycle-breaking strategies exposed by the Dart API. The phase chooses which edges to temporarily reverse before assigning layers. Java has additional strategies outside this API.
+The public layered engine runs the generated first stage by default. Compile with `-Delk.experimental.cycleBreaking=false` to reproduce the previous implementation. It covers all five cycle-breaking strategies exposed by the Dart API. The phase chooses which edges to temporarily reverse before assigning layers. Java has additional strategies outside this API.
 
 The reproduction script compares complete observable phase output for 128 seeded inputs per strategy, including node IDs and order, edge endpoints and reversal flags, port lists and adjacency order, label placements, bend points, and the next random draw. It applies the original acyclicity assertion from `BasicCycleBreakerTest` to 160 native outputs with valid phase inputs. Skipping the stage fails the assertion.
 

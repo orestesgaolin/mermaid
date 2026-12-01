@@ -6,8 +6,8 @@
 - Use network-simplex layer assignment generated from ELK 0.12.2 by default.
   This corrects the layer of one node in the official Trilateration model.
 
-- Add an experimental pure-Dart cycle-breaking stage generated from ELK 0.12.2
-  for all five supported strategies (`-Delk.experimental.cycleBreaking=true`).
+- Use pure-Dart cycle breaking generated from ELK 0.12.2 by default for all
+  five supported strategies.
 
 - Generate the two edge-crossing counts used during layer ordering from ELK
   0.12.2. Edges joining distinct ports on one node now participate in the count.

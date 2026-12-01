@@ -5,6 +5,7 @@ import 'phase.dart';
 
 const useGeneratedCycleStage = bool.fromEnvironment(
   'elk.experimental.cycleBreaking',
+  defaultValue: true,
 );
 
 ILayoutProcessor generatedCycleStage(ElkCycleBreaking strategy) =>
