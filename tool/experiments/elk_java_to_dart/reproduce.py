@@ -34,10 +34,12 @@ classpath = (current / "classpath.txt").read_text().strip().split(os.pathsep)
 binary = next(Path(item) for item in classpath if Path(item).name == name + ".jar")
 run("ordering/generate_typed.py", current / (name + "-sources.jar"), "--check")
 run("barycenter/generate.py", current / (name + "-sources.jar"), "--check")
-for component in ("port_ranks", "port_distribution"):
+for component in ("port_ranks", "port_distribution", "crossing_count"):
     run(component + "/generate.py", current / (name + "-sources.jar"), "--check")
 run("port_ranks/verify.py", current)
 run("upstream_port_distribution/run.py", current)
+run("upstream_crossing_count/run.py", current)
+run("crossing_count_corpus/run.py", current)
 run("barycenter/refresh_fixture.py", current / "classpath.txt", "--check")
 run("tree/run.py", current / (name + "-sources.jar"), binary, output / "pipeline")
 run("verify_pipeline.py", output / "pipeline")

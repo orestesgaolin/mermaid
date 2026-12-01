@@ -35,6 +35,7 @@ library;
 
 import 'barycenter_calculation.dart';
 import 'generated/binary_indexed_tree.dart';
+import 'generated/crossing_count.dart';
 import 'generated/model_order_sort.dart';
 import 'generated/port_ranks.dart';
 import 'java_random.dart';
@@ -1060,10 +1061,8 @@ class _AllCrossingsCounter {
 }
 
 /// Mirrors `CrossingsCounter` (the between-layer and in-layer algorithms).
-class _CrossingsCounter {
-  _CrossingsCounter(this._portPositions);
-
-  final List<int> _portPositions;
+class _CrossingsCounter extends CrossingCount {
+  _CrossingsCounter(super.portPositions);
 
   // ---- Between-layer crossings ----
 
@@ -1078,7 +1077,7 @@ class _CrossingsCounter {
       rightLayerNodes,
     );
     final tree = _BinaryIndexedTree(ports.length);
-    return _countCrossingsOnPorts(ports, tree);
+    return countCrossingsOnPorts(ports, tree);
   }
 
   /// Mirrors `CrossingsCounter.countInLayerCrossingsOnSide`.
@@ -1089,7 +1088,7 @@ class _CrossingsCounter {
   ) {
     final ports = _initPortPositionsForInLayerCrossings(nodes, side);
     final tree = _BinaryIndexedTree(ports.length);
-    return _countInLayerCrossingsOnPorts(ports, tree);
+    return countInLayerCrossingsOnPorts(ports, tree);
   }
 
   // ---- Position initialisation ----
@@ -1128,16 +1127,10 @@ class _CrossingsCounter {
       final node = nodes[i];
       final nodePorts = _getPortsOnSide(node, side, topDown);
       for (final port in nodePorts) {
-        _ensurePortPositions(port.id);
-        _portPositions[port.id] = numPorts++;
+        portPositions[port.id] = numPorts++;
       }
       ports.addAll(nodePorts);
     }
-  }
-
-  void _ensurePortPositions(int portId) {
-    // _portPositions is pre-allocated to nPorts length; do nothing extra.
-    // (If portId exceeds size this is a bug in ID assignment.)
   }
 
   /// Mirrors `CrossingsCounter.getPorts`:
@@ -1150,69 +1143,6 @@ class _CrossingsCounter {
     } else {
       return topDown ? all.reversed.toList() : all;
     }
-  }
-
-  int _positionOf(LPort port) {
-    if (port.id < _portPositions.length) return _portPositions[port.id];
-    return 0;
-  }
-
-  LPort _otherEndOf(LEdge edge, LPort fromPort) =>
-      fromPort == edge.source ? edge.target! : edge.source!;
-
-  // ---- Crossing count algorithms ----
-
-  /// Mirrors `CrossingsCounter.countCrossingsOnPorts`.
-  int _countCrossingsOnPorts(List<LPort> ports, _BinaryIndexedTree tree) {
-    int crossings = 0;
-    final ends = <int>[];
-    for (final port in ports) {
-      tree.removeAll(_positionOf(port));
-      ends.clear();
-      for (final edge in port.connectedEdges) {
-        if (edge.isSelfLoop) continue;
-        final endPos = _positionOf(_otherEndOf(edge, port));
-        if (endPos > _positionOf(port)) {
-          crossings += tree.rank(endPos);
-          ends.add(endPos);
-        }
-      }
-      for (final ep in ends) {
-        tree.add(ep);
-      }
-    }
-    return crossings;
-  }
-
-  /// Mirrors `CrossingsCounter.countInLayerCrossingsOnPorts`.
-  int _countInLayerCrossingsOnPorts(
-    List<LPort> ports,
-    _BinaryIndexedTree tree,
-  ) {
-    int crossings = 0;
-    final ends = <int>[];
-    for (final port in ports) {
-      tree.removeAll(_positionOf(port));
-      ends.clear();
-      int numBetweenLayerEdges = 0;
-      for (final edge in port.connectedEdges) {
-        if (edge.isSelfLoop) continue;
-        if (edge.isInLayerEdge) {
-          final endPos = _positionOf(_otherEndOf(edge, port));
-          if (endPos > _positionOf(port)) {
-            crossings += tree.rank(endPos);
-            ends.add(endPos);
-          }
-        } else {
-          numBetweenLayerEdges++;
-        }
-      }
-      crossings += tree.size() * numBetweenLayerEdges;
-      for (final ep in ends) {
-        tree.add(ep);
-      }
-    }
-    return crossings;
   }
 }
 

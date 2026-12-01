@@ -1,0 +1,57 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/binary_indexed_tree.dart';
+import 'lib/src/layered/generated/crossing_count.dart';
+import 'lib/src/layered/lgraph.dart';
+
+void main() {
+  for (var line = stdin.readLineSync(); line != null; line = stdin.readLineSync()) {
+    final fixture = jsonDecode(line) as List;
+    final graph = LGraph();
+    final nodes = <int, LNode>{};
+    final layers = <int, Layer>{};
+    final ports = <LPort>[];
+    final positions = <int>[];
+    for (final spec in fixture[3]) {
+      final layer = layers.putIfAbsent(spec[2], () {
+        final layer = Layer(graph);
+        graph.layers.add(layer);
+        return layer;
+      });
+      final node = nodes.putIfAbsent(spec[1], () {
+        final node = LNode(graph)..layer = layer;
+        layer.nodes.add(node);
+        return node;
+      });
+      final port = LPort(node)..id = ports.length;
+      node.ports.add(port);
+      ports.add(port);
+      positions.add(spec[0]);
+    }
+    for (final e in fixture[4]) {
+      LEdge()..source = ports[e[0]]..target = ports[e[1]];
+    }
+    final selected = [for (final i in fixture[2]) ports[i]];
+    final counter = CrossingCount(positions);
+    final tree = BinaryIndexedTree(fixture[1]);
+    final reportTree = fixture.length == 6;
+    if (reportTree) {
+      for (final index in fixture[5]) {
+        tree.add(index);
+      }
+    }
+    final crossings = fixture[0]
+        ? counter.countInLayerCrossingsOnPorts(selected, tree)
+        : counter.countCrossingsOnPorts(selected, tree);
+    final result = crossings;
+    if (reportTree) {
+      final entries = [
+        for (var i = 0; i < fixture[1]; i++)
+          for (var n = tree.rank(i + 1) - tree.rank(i); n > 0; n--) i,
+      ];
+      print('$result;${entries.join(',')}');
+    } else {
+      print(result);
+    }
+  }
+}

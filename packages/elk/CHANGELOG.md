@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Generate the two edge-crossing counts used during layer ordering from ELK
+  0.12.2. Edges joining distinct ports on one node now participate in the count.
+
 - Add an experimental ELK 0.12.2 port distributor for upstream comparison.
   The default build continues to use the existing port distributor.
 - Generate core barycenter and crossing-count routines from Eclipse ELK 0.12.2.
