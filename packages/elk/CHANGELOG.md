@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Generate the ordering-constraint resolver and first-layer randomization from
+  ELK 0.12.2. The layer sweep now also applies constraints to its first layer.
+
 - Use network-simplex layer assignment generated from ELK 0.12.2 by default.
   This corrects the layer of one node in the official Trilateration model.
 

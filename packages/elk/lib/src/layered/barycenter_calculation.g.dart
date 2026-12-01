@@ -18,6 +18,14 @@ part of 'barycenter_calculation.dart';
 
 extension GeneratedBarycenterMethods on BarycenterCalculation {
   static const _randomAmount = 0.07000000029802322;
+  void randomizeBarycenters(List<LNode> nodes) {
+    for (final node in nodes) {
+      _stateOf(node).barycenter = random.nextDouble();
+      _stateOf(node).summedWeight = _stateOf(node).barycenter!;
+      _stateOf(node).degree = 1;
+    }
+  }
+
   void calculateBarycenters(List<LNode> nodes, bool forward) {
     for (final node in nodes) {
       _stateOf(node).visited = false;

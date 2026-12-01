@@ -39,9 +39,11 @@ def translate(source):
     literal = re.search(r"float RANDOM_AMOUNT = ([\d.]+)f;", plain)[1]
     amplitude, = struct.unpack("f", struct.pack("f", float(literal)))
     methods = "\n\n".join(method(plain, name) for name in (
-        "calculateBarycenters", "calculateBarycenter", "fillInUnknownBarycenters"))
+        "randomizeBarycenters", "calculateBarycenters", "calculateBarycenter", "fillInUnknownBarycenters"))
     # Typed mappings for the Dart graph, positional iterators and nullable doubles.
     rules = {
+        "stateOf(node).summedWeight = stateOf(node).barycenter;":
+            "stateOf(node).summedWeight = stateOf(node).barycenter!;",
         "final boolean": "bool", "final List<LNode>": "List<LNode>",
         "final LNode": "LNode", "Double ": "double? ", "0.0f": "0.0",
         "for (LNode node : nodes)": "for (final node in nodes)",

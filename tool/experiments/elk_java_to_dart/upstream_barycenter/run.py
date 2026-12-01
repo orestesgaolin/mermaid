@@ -56,8 +56,7 @@ shutil.copyfile(here / "bridge.dart.in", work / "bridge.dart")
 exe = work / "barycenter"
 subprocess.run(["dart", "compile", "exe", "bridge.dart", "-o", exe], cwd=work, check=True)
 
-# Replace the exact method dispatch, leaving the fixture, randomization-only
-# branch, subsequent sorting, constraint resolver and JUnit assertions intact.
+# Replace the exact method dispatch, leaving the fixture, subsequent sorting, constraint resolver and JUnit assertions intact.
 source_path = prefix + "p3order/BarycenterHeuristic.java"
 with zipfile.ZipFile(release / "org.eclipse.elk.alg.layered-0.12.2-sources.jar") as jar:
     original = jar.read(source_path).decode()
@@ -67,13 +66,16 @@ if original.count(dispatch) != 1:
 overlay = work / "bridge-classes"
 overlay.mkdir(exist_ok=True)
 source = work / "BarycenterHeuristic.java"
-source.write_text(original.replace(dispatch, "DartBarycenter.run(this, layer, preOrdered, forward);"))
+randomize = "randomizeBarycenters(layer);"
+if original.count(randomize) != 1:
+    raise ValueError("Unexpected upstream randomization dispatch")
+source.write_text(original.replace(dispatch, "DartBarycenter.run(this, layer, preOrdered, forward, false);")
+                  .replace(randomize, "DartBarycenter.run(this, layer, preOrdered, forward, true);"))
 subprocess.run(["javac", "-cp", classpath, "-d", overlay, source, here / "DartBarycenter.java"], check=True)
 log = junit("dart", str(overlay) + os.pathsep + classpath, [bary_test],
             [f"-Delk.dart.exe={exe}"])
-# One of the seven JUnit cases only exercises randomized initial order; it
-# stays on Java. Every other case must actually call into the Dart executable.
-exercised = {line.split()[-1] for line in log.splitlines() if "Dart calculated and filled " in line}
+# Every original JUnit case must call the matching Dart operation.
+exercised = {line.split()[-1] for line in log.splitlines() if "Native barycenter calculate " in line}
 expected = {
     "minimizeCrossings_removesCrossingInSimpleCross", "fillingInUnknownBarycenters",
     "assumingFixedPortOrder_givenSimplePortOrderCross_removesCrossingIndependentOfRandom",
@@ -82,4 +84,6 @@ expected = {
 }
 if exercised != expected:
     raise RuntimeError(f"Mismatch in native Dart participation: {exercised ^ expected}")
-print("6 original barycenter JUnit cases exercised native Dart; 1 randomized-order control ran on Java.")
+if log.count("Native barycenter randomize mockRandomizeFirstLayer") != 2:
+    raise RuntimeError("Expected both randomized first-layer orders to exercise native Dart")
+print("All 7 original barycenter JUnit cases exercised native Dart, including both first-layer orders.")

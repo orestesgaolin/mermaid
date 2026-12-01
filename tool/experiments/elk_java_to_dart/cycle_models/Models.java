@@ -36,7 +36,9 @@ public class Models {
             models = files.filter(p -> p.toString().endsWith(".elkg")).sorted().toList();
         }
         if (models.size() != 550) throw new IllegalStateException("Expected 550 Ptolemy models");
-        for (String name : List.of("greedy", "depthFirst", "interactive", "modelOrder", "greedyModelOrder")) {
+        List<String> strategies = args.length == 2 ? List.of(args[1])
+                : List.of("greedy", "depthFirst", "interactive", "modelOrder", "greedyModelOrder");
+        for (String name : strategies) {
             CycleBreakingStrategy strategy = CycleBreakingStrategy.valueOf(
                     name.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT));
             for (Path file : models) run(root, file, strategy, name);

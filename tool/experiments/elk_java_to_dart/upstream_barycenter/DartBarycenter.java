@@ -7,7 +7,7 @@ import org.eclipse.elk.alg.layered.options.InternalProperties;
 
 /** RPC adapter used only by the upstream JUnit integration test. */
 public final class DartBarycenter {
-    private static String request(List<LNode> free, float[] ranks, boolean preOrdered, boolean forward) {
+    private static String request(List<LNode> free, float[] ranks, boolean preOrdered, boolean forward, boolean randomize) {
         List<LNode> nodes = new ArrayList<>();
         for (Layer layer : free.get(0).getGraph().getLayers()) nodes.addAll(layer.getNodes());
         List<Object> topology = new ArrayList<>();
@@ -31,22 +31,23 @@ public final class DartBarycenter {
         List<Double> rankValues = new ArrayList<>();
         for (float rank : ranks) rankValues.add((double) rank);
         return List.of(topology, edges, free.stream().map(nodes::indexOf).toList(),
-                rankValues, preOrdered, forward).toString();
+                rankValues, preOrdered, forward, randomize).toString();
     }
 
-    static void run(BarycenterHeuristic heuristic, List<LNode> free, boolean preOrdered, boolean forward) {
+    static void run(BarycenterHeuristic heuristic, List<LNode> free, boolean preOrdered, boolean forward, boolean randomize) {
         try {
             Process child = new ProcessBuilder(System.getProperty("elk.dart.exe"))
                     .redirectError(ProcessBuilder.Redirect.INHERIT).start();
             try (var from = child.inputReader(); var to = child.outputWriter()) {
-                to.write(request(free, heuristic.portRanks, preOrdered, forward));
+                to.write(request(free, heuristic.portRanks, preOrdered, forward, randomize));
                 to.newLine();
                 to.flush();
                 int states = 0;
                 for (String line; (line = from.readLine()) != null;) {
-                    if (line.equals("nextFloat")) {
+                    if (line.equals("nextFloat") || line.equals("nextDouble")) {
                         // The original test controls this mock across successive layout operations.
-                        to.write(Double.toString((double) heuristic.random.nextFloat()));
+                        double draw = line.equals("nextDouble") ? heuristic.random.nextDouble() : heuristic.random.nextFloat();
+                        to.write(Double.toString(draw));
                         to.newLine();
                         to.flush();
                     } else {
@@ -55,7 +56,7 @@ public final class DartBarycenter {
                         state.barycenter = Double.valueOf(row[0]);
                         state.summedWeight = Double.parseDouble(row[1]);
                         state.degree = Integer.parseInt(row[2]);
-                        state.visited = Boolean.parseBoolean(row[3]);
+                        if (!randomize) state.visited = Boolean.parseBoolean(row[3]);
                     }
                 }
                 if (child.waitFor() != 0 || states != free.size()) {
@@ -68,7 +69,7 @@ public final class DartBarycenter {
                     .filter(f -> f.getClassName().endsWith(".BarycenterHeuristicTest"))
                     .map(StackTraceElement::getMethodName)
                     .filter(n -> !n.equals("minimizeCrossings")).findFirst().orElseThrow();
-            System.out.println("Dart calculated and filled " + test);
+            System.out.println("Native barycenter " + (randomize ? "randomize " : "calculate ") + test);
         } catch (IOException | InterruptedException error) {
             throw new AssertionError(error);
         }

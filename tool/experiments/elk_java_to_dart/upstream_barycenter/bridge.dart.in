@@ -9,6 +9,12 @@ import 'lib/src/layered/p3_layer_sweep_crossing_minimizer.dart'
 class UpstreamRandom extends JavaRandom {
   UpstreamRandom() : super(0);
   @override
+  double nextDouble() {
+    stdout.writeln('nextDouble');
+    return double.parse(stdin.readLineSync()!);
+  }
+
+  @override
   double nextFloat() {
     stdout.writeln('nextFloat');
     return double.parse(stdin.readLineSync()!);
@@ -59,8 +65,12 @@ void main() {
     UpstreamRandom(),
     barycenterAssociates,
   );
-  calculation.calculateBarycenters(free, request[5]);
-  calculation.fillInUnknownBarycenters(free, request[4]);
+  if (request[6]) {
+    calculation.randomizeBarycenters(free);
+  } else {
+    calculation.calculateBarycenters(free, request[5]);
+    calculation.fillInUnknownBarycenters(free, request[4]);
+  }
   for (final node in free) {
     final s = states[node.id];
     stdout.writeln(

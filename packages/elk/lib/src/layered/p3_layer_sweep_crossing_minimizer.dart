@@ -16,7 +16,7 @@
 ///
 /// Omissions (all marked TODO(elk-faithful)):
 ///   - Hierarchical / compound-graph sweep (nested graphs)
-///   - NorthSouth-port dummy crossing counting
+///   - Creation of north/south dummy layout units and their crossing counts
 ///   - HyperedgeCrossingsCounter (multi-edge hyperedge variant)
 ///   - Greedy-switch heuristic, median heuristic (non-default CrossMinTypes)
 ///   - Model-order influence on the crossing counter (the soft considerModelOrder
@@ -36,6 +36,7 @@ library;
 import 'barycenter_calculation.dart';
 import 'generated/binary_indexed_tree.dart';
 import 'generated/crossing_count.dart';
+import 'generated/forster_constraint_resolver.dart';
 import 'generated/model_order_sort.dart';
 import 'generated/port_ranks.dart';
 import 'java_random.dart';
@@ -43,6 +44,8 @@ import 'lgraph.dart';
 import 'phase.dart';
 import 'port_distribution.dart';
 import 'property.dart';
+
+export 'generated/forster_constraint_resolver.dart' show inLayerSuccessors;
 
 // ---------------------------------------------------------------------------
 // ELK default option values (default-config port)
@@ -97,9 +100,6 @@ const edgeModelOrder = Property<int>('edgeModelOrder');
 /// When `true`, insertion sort is used so no real node ever moves past another
 /// real node against their model-order index.
 const forceNodeModelOrder = Property<bool>('forceNodeModelOrder', false);
-
-/// Nodes that must follow this node within their shared layer.
-const inLayerSuccessors = Property<List<LNode>?>('inLayerSuccessors');
 
 /// Nodes whose incident-edge weights contribute to this node's barycenter.
 const barycenterAssociates = Property<List<LNode>?>('barycenterAssociates');
@@ -160,6 +160,11 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       graph,
       random,
       ranker,
+      ForsterConstraintResolver(
+        order,
+        bary,
+        constraintsBetweenNonDummies: graph.getProperty(betweenNonDummyNodes),
+      ),
     );
     final crossCount = _AllCrossingsCounter(portPositions, order);
 
@@ -402,22 +407,22 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     // model-order index so the first layer starts in declaration order
     // (the FIRST_TRY_WITH_INITIAL_ORDER behaviour).
     final layer = order[startIdx];
-    final baryList = crossMin.bary;
-    final useModelOrder = crossMin.useModelOrder;
-    for (var i = 0; i < layer.length; i++) {
-      final node = layer[i];
-      final state = baryList[startIdx][node.id];
-      final double seedValue = useModelOrder
-          ? (crossMin.preferNodeOrder && node.hasProperty(modelOrder)
-                ? node.getProperty(modelOrder).toDouble()
-                : i.toDouble())
-          : crossMin.random.nextDouble();
-      state.barycenter = seedValue;
-      state.summedWeight = seedValue;
-      state.degree = 1;
+    if (crossMin.useModelOrder) {
+      final states = crossMin.bary[startIdx];
+      for (var i = 0; i < layer.length; i++) {
+        final node = layer[i];
+        final seed = crossMin.preferNodeOrder && node.hasProperty(modelOrder)
+            ? node.getProperty(modelOrder).toDouble()
+            : i.toDouble();
+        states[node.id]
+          ..barycenter = seed
+          ..summedWeight = seed
+          ..degree = 1;
+      }
+    } else {
+      crossMin.calculation(startIdx).randomizeBarycenters(layer);
     }
-    // Sort by those barycenters (model-order-aware when useModelOrder is set).
-    _sortByBarycenter(order, startIdx, crossMin.bary, crossMin: crossMin);
+    crossMin.sortAndResolve(layer, startIdx);
   }
 
   void _sweepReducingCrossings(
@@ -442,67 +447,12 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       // TODO(elk-faithful): sweepInHierarchicalNodes omitted (nested graphs).
     }
   }
-
-  void _sortByBarycenter(
-    List<List<LNode>> order,
-    int layerIdx,
-    List<List<BarycenterState>> bary, {
-    _BarycenterHeuristic? crossMin,
-  }) {
-    final stateList = bary[layerIdx];
-    if (crossMin != null && crossMin.preferNodeOrder) {
-      order[layerIdx].sort(
-        (a, b) => crossMin._ordering.compare(a, b, stateList),
-      );
-    } else {
-      order[layerIdx].sort((a, b) {
-        final sa = stateList[a.id];
-        final sb = stateList[b.id];
-        final ba = sa.barycenter;
-        final bb = sb.barycenter;
-        if (ba != null && bb != null) return ba.compareTo(bb);
-        if (ba != null) return -1;
-        if (bb != null) return 1;
-        return 0;
-      });
-    }
-    // Re-assign node IDs after sort so they remain contiguous indices.
-    for (var n = 0; n < order[layerIdx].length; n++) {
-      order[layerIdx][n].id = n;
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
 // Barycenter heuristic
 // (BarycenterHeuristic.java — inner calculation methods)
 // ---------------------------------------------------------------------------
-
-class _ConstraintGroup {
-  _ConstraintGroup(this.nodes, this.summedWeight, this.degree, this.barycenter);
-
-  factory _ConstraintGroup.merge(
-    _ConstraintGroup before,
-    _ConstraintGroup after,
-  ) {
-    final weight = before.summedWeight + after.summedWeight;
-    final degree = before.degree + after.degree;
-    final barycenter = degree > 0
-        ? weight / degree
-        : (before.barycenter + after.barycenter) / 2;
-    return _ConstraintGroup(
-      [...before.nodes, ...after.nodes],
-      weight,
-      degree,
-      barycenter,
-    );
-  }
-
-  final List<LNode> nodes;
-  final double summedWeight;
-  final int degree;
-  final double barycenter;
-}
 
 class _BarycenterHeuristic {
   _BarycenterHeuristic(
@@ -511,10 +461,12 @@ class _BarycenterHeuristic {
     LGraph graph,
     this.random,
     this._generatedRanker,
+    this._resolver,
   ) : strategy = graph.getProperty(considerModelOrder),
       _forceModelOrder = graph.getProperty(forceNodeModelOrder);
 
   final PortRanker? _generatedRanker;
+  final ForsterConstraintResolver _resolver;
 
   /// Shared port-ranks array (written by `_PortDistributor.calculatePortRanks`).
   final List<double> _portRanks;
@@ -570,91 +522,28 @@ class _BarycenterHeuristic {
         !isFirstSweep || (firstNodeInLayer?.type == NodeType.externalPort);
 
     final layer = order[freeLayerIndex];
-    BarycenterCalculation(
-        bary[freeLayerIndex],
-        _portRanks,
-        random,
-        barycenterAssociates,
-      )
+    calculation(freeLayerIndex)
       ..calculateBarycenters(layer, forwardSweep)
       ..fillInUnknownBarycenters(layer, preOrdered);
-
-    if (layer.length > 1) {
-      if (_forceModelOrder) {
-        // Insertion sort: no real node may move past another real node against
-        // model order. Faithful to ModelOrderBarycenterHeuristic.insertionSort.
-        _ordering.sort(layer, bary[freeLayerIndex]);
-      } else {
-        final stateList = bary[freeLayerIndex];
-        layer.sort((a, b) => _ordering.compare(a, b, stateList));
-        _resolveConstraints(layer, freeLayerIndex);
-      }
-    }
-
-    // Re-number node IDs to reflect new positions.
-    for (var n = 0; n < layer.length; n++) {
-      layer[n].id = n;
-    }
+    sortAndResolve(layer, freeLayerIndex);
   }
 
-  /// Resolves violated constraints by merging their endpoint groups and
-  /// re-inserting the weighted group by barycenter, as Forster's resolver does.
-  /// Nodes in a merged group remain adjacent and in constraint order.
-  void _resolveConstraints(List<LNode> layer, int layerIndex) {
-    final inLayer = layer.toSet();
-    final stateList = bary[layerIndex];
-    final groups = <_ConstraintGroup>[
-      for (final node in layer)
-        _ConstraintGroup(
-          [node],
-          stateList[node.id].summedWeight,
-          stateList[node.id].degree,
-          stateList[node.id].barycenter ?? 0,
-        ),
-    ];
-    while (true) {
-      _ConstraintGroup? before;
-      _ConstraintGroup? after;
-      for (final group in groups) {
-        for (final node in group.nodes) {
-          for (final successor
-              in node.getProperty(inLayerSuccessors) ?? const []) {
-            if (!inLayer.contains(successor) ||
-                group.nodes.contains(successor)) {
-              continue;
-            }
-            final successorGroup = groups.firstWhere(
-              (candidate) => candidate.nodes.contains(successor),
-            );
-            final sourceIndex = groups.indexOf(group);
-            final targetIndex = groups.indexOf(successorGroup);
-            if (group.barycenter > successorGroup.barycenter ||
-                (group.barycenter == successorGroup.barycenter &&
-                    sourceIndex > targetIndex)) {
-              before = group;
-              after = successorGroup;
-              break;
-            }
-          }
-          if (before != null) break;
-        }
-        if (before != null) break;
-      }
-      if (before == null || after == null) break;
-      final merged = _ConstraintGroup.merge(before, after);
-      groups.remove(before);
-      groups.remove(after);
-      final insertion = groups.indexWhere(
-        (candidate) => candidate.barycenter > merged.barycenter,
-      );
-      groups.insert(insertion < 0 ? groups.length : insertion, merged);
-      for (final node in merged.nodes) {
-        stateList[node.id].barycenter = merged.barycenter;
-      }
+  BarycenterCalculation calculation(int layerIndex) => BarycenterCalculation(
+    bary[layerIndex],
+    _portRanks,
+    random,
+    barycenterAssociates,
+  );
+
+  void sortAndResolve(List<LNode> layer, int layerIndex) {
+    if (layer.length < 2) return;
+    final states = bary[layerIndex];
+    if (_forceModelOrder) {
+      _ordering.sort(layer, states);
+    } else {
+      layer.sort((a, b) => _ordering.compare(a, b, states));
+      _resolver.processConstraints(layer);
     }
-    layer
-      ..clear()
-      ..addAll([for (final group in groups) ...group.nodes]);
   }
 }
 

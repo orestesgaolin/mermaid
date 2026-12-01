@@ -573,8 +573,9 @@ class _Engine {
     for (final node in nodes) {
       final internal = byId[node.id]!;
       internal.setProperty(inLayerSuccessors, [
+        // A node cannot follow itself; ignore that public reference.
         for (final id in node.inLayerSuccessors)
-          if (byId[id] != null) byId[id]!,
+          if (id != node.id && byId[id] != null) byId[id]!,
       ]);
       internal.setProperty(barycenterAssociates, [
         // A self-reference contributes no additional incident edges. Keep the
