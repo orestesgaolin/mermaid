@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Add an experimental ELK 0.12.2 port distributor for upstream comparison.
+  The default build continues to use the existing port distributor.
 - Generate core barycenter and crossing-count routines from Eclipse ELK 0.12.2.
   Layout remains synchronous and pure Dart. Barycenter perturbations and port
   ranks now follow upstream Java float rounding, which can affect close ties.

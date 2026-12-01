@@ -1,0 +1,43 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/port_ranks.dart';
+import 'lib/src/layered/lgraph.dart';
+
+void main(List<String> args) {
+  final entries = File(args.single).readAsLinesSync();
+  late PortRanker ranker;
+  late List<LNode> layer;
+  var checkedRanks = 0;
+  for (final (caseIndex, line) in entries.indexed) {
+    final row = jsonDecode(line) as List;
+    final outputs = row[2] as bool;
+    if (!outputs) {
+      final graph = LGraph();
+      layer = [];
+      var count = 0;
+      for (final descriptors in row[0]) {
+        final node = LNode(graph);
+        layer.add(node);
+        for (final int code in descriptors) {
+          final port = LPort(node)
+            ..id = count++
+            ..side = const [PortSide.north, PortSide.east, PortSide.south, PortSide.west][code ~/ 4];
+          node.ports.add(port);
+          if ((code & 1) != 0) LEdge().target = port;
+          if ((code & 2) != 0) LEdge().source = port;
+        }
+      }
+      ranker = PortRanker(List.filled(count, -7.25), nodeRelative: row[1] as bool);
+    }
+    ranker.calculate(layer, outputs);
+    final expected = row[3] as List;
+    for (final (index, value) in expected.indexed) {
+      if (ranker.ranks[index] != value) {
+        throw StateError('case $caseIndex port $index: ${ranker.ranks[index]} versus JVM $value');
+      }
+    }
+    checkedRanks += expected.length;
+  }
+  if (entries.length != 400) throw StateError('Incomplete JVM oracle');
+  print('${entries.length} rank arrays ($checkedRanks port values) match ELK 0.12.2');
+}

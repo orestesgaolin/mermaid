@@ -36,9 +36,11 @@ library;
 import 'barycenter_calculation.dart';
 import 'generated/binary_indexed_tree.dart';
 import 'generated/model_order_sort.dart';
+import 'generated/port_ranks.dart';
 import 'java_random.dart';
 import 'lgraph.dart';
 import 'phase.dart';
+import 'port_distribution.dart';
 import 'property.dart';
 
 // ---------------------------------------------------------------------------
@@ -52,6 +54,11 @@ const int _thoroughness = 7;
 /// ELK option `org.eclipse.elk.randomSeed` — default 1. ELK builds
 /// `new Random(randomSeed)` for the minimizer.
 const int _randomSeed = 1;
+const _useGeneratedPortDistribution = bool.fromEnvironment(
+  'elk.experimental.portDistribution',
+);
+
+typedef _DistributePorts = void Function(List<List<LNode>>, int, bool);
 
 // ---------------------------------------------------------------------------
 // Property constants defined here (not in shared files)
@@ -139,8 +146,20 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     // 64-bit nextLong is not web-safe). Deterministic and reproducible.
     final random = JavaRandom(_randomSeed);
 
-    final portDist = _PortDistributor(portRanks, order);
-    final crossMin = _BarycenterHeuristic(portRanks, bary, graph, random);
+    // Keep the existing seeded layout sequence when the experiment is off.
+    final ranker = _useGeneratedPortDistribution
+        ? PortRanker(portRanks, nodeRelative: random.nextBoolean())
+        : null;
+    final _DistributePorts distributePorts = ranker == null
+        ? _PortDistributor(portRanks, order).distributePortsWhileSweeping
+        : PortDistributor(ranker, order).distributePortsWhileSweeping;
+    final crossMin = _BarycenterHeuristic(
+      portRanks,
+      bary,
+      graph,
+      random,
+      ranker,
+    );
     final crossCount = _AllCrossingsCounter(portPositions, order);
 
     // ELK's chooseMinimizingMethod: the barycenter heuristic is *not*
@@ -156,7 +175,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       final minimized = _minimizeCrossingsWithCounter(
         order,
         crossMin,
-        portDist,
+        distributePorts,
         crossCount,
       );
       // ELK's FIRST_TRY_WITH_INITIAL_ORDER keeps the model-derived order when
@@ -168,7 +187,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       best = _compareDifferentRandomizedLayouts(
         order,
         crossMin,
-        portDist,
+        distributePorts,
         crossCount,
       );
     }
@@ -183,7 +202,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
   _SweepCopy _compareDifferentRandomizedLayouts(
     List<List<LNode>> order,
     _BarycenterHeuristic crossMin,
-    _PortDistributor portDist,
+    _DistributePorts distributePorts,
     _AllCrossingsCounter crossCount,
   ) {
     // Track the best run by crossing count. Use a null-first-iteration check
@@ -195,7 +214,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       final run = _minimizeCrossingsWithCounter(
         order,
         crossMin,
-        portDist,
+        distributePorts,
         crossCount,
       );
       if (bestCopy == null || run.crossings < bestCrossings) {
@@ -214,7 +233,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
   ({int crossings, _SweepCopy bestCopy}) _minimizeCrossingsWithCounter(
     List<List<LNode>> order,
     _BarycenterHeuristic crossMin,
-    _PortDistributor portDist,
+    _DistributePorts distributePorts,
     _AllCrossingsCounter crossCount,
   ) {
     // Model-order path is deterministic and starts forward; otherwise the
@@ -222,7 +241,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     var forward = crossMin.useModelOrder ? true : crossMin.random.nextBoolean();
 
     _setFirstLayerOrder(order, forward, crossMin);
-    _sweepReducingCrossings(order, forward, true, crossMin, portDist);
+    _sweepReducingCrossings(order, forward, true, crossMin, distributePorts);
 
     var crossingsInGraph = crossCount.countAllCrossings(order);
     var currentlyBest = _SweepCopy(order);
@@ -235,7 +254,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       }
       forward = !forward;
       oldCrossings = crossingsInGraph;
-      _sweepReducingCrossings(order, forward, false, crossMin, portDist);
+      _sweepReducingCrossings(order, forward, false, crossMin, distributePorts);
       crossingsInGraph = crossCount.countAllCrossings(order);
     } while (oldCrossings > crossingsInGraph);
 
@@ -405,15 +424,11 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     bool forward,
     bool firstSweep,
     _BarycenterHeuristic crossMin,
-    _PortDistributor portDist,
+    _DistributePorts distributePorts,
   ) {
     final length = order.length;
     // Distribute ports for the first (fixed) layer.
-    portDist.distributePortsWhileSweeping(
-      order,
-      _firstIndex(forward, length),
-      forward,
-    );
+    distributePorts(order, _firstIndex(forward, length), forward);
 
     // Sweep through the free layers.
     for (
@@ -422,7 +437,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       i += _next(forward)
     ) {
       crossMin.minimizeCrossings(order, i, forward, firstSweep);
-      portDist.distributePortsWhileSweeping(order, i, forward);
+      distributePorts(order, i, forward);
       // TODO(elk-faithful): sweepInHierarchicalNodes omitted (nested graphs).
     }
   }
@@ -489,9 +504,16 @@ class _ConstraintGroup {
 }
 
 class _BarycenterHeuristic {
-  _BarycenterHeuristic(this._portRanks, this.bary, LGraph graph, this.random)
-    : strategy = graph.getProperty(considerModelOrder),
+  _BarycenterHeuristic(
+    this._portRanks,
+    this.bary,
+    LGraph graph,
+    this.random,
+    this._generatedRanker,
+  ) : strategy = graph.getProperty(considerModelOrder),
       _forceModelOrder = graph.getProperty(forceNodeModelOrder);
+
+  final PortRanker? _generatedRanker;
 
   /// Shared port-ranks array (written by `_PortDistributor.calculatePortRanks`).
   final List<double> _portRanks;
@@ -531,8 +553,12 @@ class _BarycenterHeuristic {
     final isFirst = freeLayerIndex == (forwardSweep ? 0 : order.length - 1);
     if (!isFirst) {
       final fixedLayerIndex = freeLayerIndex + (forwardSweep ? -1 : 1);
-      final portType = forwardSweep ? _PortType.output : _PortType.input;
-      _calculatePortRanks(order[fixedLayerIndex], portType, _portRanks);
+      if (_useGeneratedPortDistribution) {
+        _generatedRanker!.calculate(order[fixedLayerIndex], forwardSweep);
+      } else {
+        final portType = forwardSweep ? _PortType.output : _PortType.input;
+        _calculatePortRanks(order[fixedLayerIndex], portType, _portRanks);
+      }
     }
 
     final firstNodeInLayer = order[freeLayerIndex].isEmpty

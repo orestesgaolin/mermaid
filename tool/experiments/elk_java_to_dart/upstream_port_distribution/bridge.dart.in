@@ -1,0 +1,47 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/port_ranks.dart';
+import 'lib/src/layered/intermediate_ports.dart' show portDummy;
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/port_distribution.dart';
+
+void main() {
+  final fixture = jsonDecode(stdin.readLineSync()!) as List;
+  final graph = LGraph();
+  final nodes = <LNode>[];
+  final ports = <int, LPort>{};
+  final links = <(LPort, int, int)>[];
+  for (final layerSpec in fixture[1]) {
+    final layer = Layer(graph)..id = graph.layers.length;
+    graph.layers.add(layer);
+    for (final spec in layerSpec) {
+      final node = LNode(graph)..id = spec[0]..layer = layer;
+      node.setProperty(portDistributionOrderFixed, spec[1]);
+      if (spec[2]) node.nestedGraph = LGraph()..parentNode = node;
+      if (spec[3]) node.type = NodeType.northSouthPort;
+      layer.nodes.add(node);
+      nodes.add(node);
+      for (final p in spec[4]) {
+        final port = LPort(node)..id = p[0]..side = PortSide.values[p[1]];
+        ports[port.id] = port;
+        node.ports.add(port);
+        links.add((port, p[2], p[3]));
+      }
+    }
+  }
+  for (final (port, dummy, origin) in links) {
+    if (dummy >= 0) port.setProperty(portDummy, nodes[dummy]);
+    if (origin >= 0) port.setProperty(northSouthOriginPort, ports[origin]!);
+  }
+  for (final e in fixture[2]) {
+    LEdge()..source = ports[e[0]]!..target = ports[e[1]]!;
+  }
+  final order = [for (final layer in graph.layers) layer.nodes];
+  final ranker = PortRanker(List<double>.filled(ports.length, 0), nodeRelative: fixture[0]);
+  final distributor = PortDistributor(ranker, order);
+  for (var line = stdin.readLineSync(); line != null; line = stdin.readLineSync()) {
+    final step = jsonDecode(line) as List;
+    distributor.distributePortsWhileSweeping(order, step[0], step[1]);
+    print([for (final n in nodes) for (final p in n.ports) p.id].join(','));
+  }
+}
