@@ -5,6 +5,13 @@ mermaid.js 11.17.2:
 
 - Flowcharts no longer throw "please add target Node" when an edge names a
   subgraph nested inside a subgraph with its own `direction`.
+- Flowchart edges that end on a subgraph stop where their own route meets
+  the subgraph border (upstream `cutPathAtIntersect`). Before, the end was
+  intersected from the subgraph centre, so the curve bent sideways or hooked
+  back into the border.
+- Long flowchart edges into a subgraph member keep their straight run.
+  Before, the bend added in front of the subgraph title replaced the whole
+  run, and the edge became one long diagonal.
 - Flowchart node labels written as blank brackets (`id[ ]`) stay blank
   instead of showing the id.
 - A literal `\n` in a plain flowchart or block label is a line break, as in

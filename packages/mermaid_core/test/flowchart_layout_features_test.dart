@@ -654,6 +654,82 @@ flowchart TD
       );
     });
   });
+  // Both cases are reduced from a real-world flowchart (lenamonj/jeffy-loop
+  // media/flowchart.mmd), where mermaid.js 11.17.2 draws both edges along
+  // their dagre route.
+  group('edges into subgraphs keep their route', () {
+    List<Point> pathOf(RenderScene scene, String idPrefix) {
+      final group = flatten(scene.nodes)
+          .map((e) => e.$2)
+          .whereType<SceneGroup>()
+          .firstWhere((g) => (g.id ?? '').startsWith(idPrefix));
+      return [
+        for (final c
+            in group.children
+                .whereType<SceneShape>()
+                .map((s) => s.geometry)
+                .whereType<PathGeometry>()
+                .first
+                .commands)
+          if (c is! ClosePath) endPointOf(c),
+      ];
+    }
+
+    test('an edge to a subgraph ends where its route meets the border', () {
+      // Before, the end point was intersected from the cluster centre, so the
+      // curve left its route and bent sideways (or hooked) into the border.
+      final scene = layout(
+        parseFlowchart('''
+flowchart TD
+  subgraph WORK
+    LOAD --> OPEN
+    OPEN --> EXEC --> RECORD
+    OPEN --> EVAL --> PROMISE
+  end
+  subgraph ENGINE
+    PROM --> CHECKS
+    PROM --> BUDGET
+    BUDGET --> STALL --> REFEED
+  end
+  RECORD --> ENGINE
+  PROMISE --> ENGINE
+  REFEED --> LOAD
+'''),
+      );
+      final points = pathOf(scene, 'edge_RECORD_ENGINE');
+      final tail = points.sublist(points.length - 4);
+      for (final p in tail) {
+        expect(p.x, closeTo(tail.first.x, 0.5));
+      }
+    });
+
+    test('a long edge into a subgraph member keeps its straight run', () {
+      // Before, the bend added in front of the cluster title replaced the
+      // whole vertical dummy chain, and the edge became one long diagonal.
+      final scene = layout(
+        parseFlowchart('''
+flowchart TD
+  A --> B --> C --> D --> E --> F
+  subgraph S
+    N
+    M
+  end
+  F --> N
+  A -.->|writes| M
+'''),
+      );
+      final points = pathOf(scene, 'edge_A_M');
+      final end = points.last;
+      final run = points.where(
+        (p) => p.y > points.first.y + 100 && p.y < end.y - 40,
+      );
+      expect(run, isNotEmpty);
+      for (final p in run) {
+        expect(p.x, closeTo(end.x, 0.5));
+      }
+    });
+  });
+
   group('subgraph styles', () {
     // From real-world diagrams (nf-core, NVIDIA cuda-python CI): `style` and
     // `class` on a subgraph id restyle the cluster box and its title, as in
