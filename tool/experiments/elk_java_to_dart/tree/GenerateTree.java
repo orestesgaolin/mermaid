@@ -105,7 +105,8 @@ class GenerateTree {
             var unit = task.parse().iterator().next();
             if (!errors.getDiagnostics().isEmpty()) throw new IllegalArgumentException(errors.getDiagnostics().toString());
             var source = Files.readString(Path.of(args[0]));
-            var license = source.substring(0, source.indexOf("*/") + 2);
+            var license = source.substring(0, source.indexOf("*/") + 2).lines()
+                    .map(String::stripTrailing).collect(java.util.stream.Collectors.joining("\n"));
             var result = new GenerateTree().translate((ClassTree) unit.getTypeDecls().get(0));
             Files.writeString(Path.of(args[1]), license + "\n// Generated from upstream BinaryIndexedTree.java.\n" + result);
         }

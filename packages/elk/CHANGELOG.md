@@ -1,3 +1,9 @@
+## Unreleased
+
+- Generate core barycenter and crossing-count routines from Eclipse ELK 0.12.2.
+  Layout remains synchronous and pure Dart. Barycenter perturbations and port
+  ranks now follow upstream Java float rounding, which can affect close ties.
+
 ## 0.3.0
 
 - `layered`: keep the model-order transitive closure out of the plain barycenter

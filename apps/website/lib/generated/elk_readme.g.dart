@@ -7,9 +7,10 @@ const elkReadmeHtml = r'''
 <p><code>elk</code> is a pure Dart implementation of layered graph layout. It provides an
 elkjs-style graph model and supports compound graphs, ports, configurable
 spacing, model-order constraints, and orthogonal edge routing.</p>
-<p>The implementation follows the same algorithm family as Eclipse Layout Kernel
-and elkjs, but it is not a translation of either project and does not promise
-identical coordinates.</p>
+<p>The layered engine combines handwritten Dart with crossing-minimization routines
+generated from Eclipse Layout Kernel 0.12.2 Java sources. All layout code runs
+in Dart. The package uses its own defaults and can produce different coordinates
+from elkjs.</p>
 <h2 id="use">Use</h2>
 <pre><code class="language-dart">import 'package:elk/elk.dart';
 

@@ -105,6 +105,29 @@ for release, (source_hash, binary_hash) in pins.items():
         f"{release}: {len(java)}/{len(java)} Dart native permutations matched JVM"
     )
     results.append(native)
+# The shipping Dart API currently supports plain model indices. Compare that
+# mode directly with the corresponding published JVM results, retaining ties,
+# missing scores, separate-layer constraints and Java's double edge cases.
+typed = scratch / "typed"
+typed.mkdir(exist_ok=True)
+shutil.copytree(source.parents[3] / "packages/elk/lib", typed / "lib", dirs_exist_ok=True)
+shutil.copyfile(source / "typed_harness.dart.in", typed / "typed_harness.dart")
+current_jvm = (scratch / "0.12.2/jvm.out").read_text().splitlines()
+supported = [
+    (item, expected)
+    for item, expected in zip(cases.read_text().splitlines(), current_jvm, strict=True)
+    if item.split("|")[1] == "MODEL_ORDER"
+]
+inputs = typed / "inputs.txt"
+inputs.write_text("\n".join(item for item, _ in supported) + "\n")
+exe = typed / "sort"
+run([dart, "compile", "exe", "typed_harness.dart", "-o", exe], typed)
+run([exe, inputs], typed, typed / "dart.out")
+expected = [output for _, output in supported]
+actual = (typed / "dart.out").read_text().splitlines()
+if not expected or actual != expected:
+    raise RuntimeError(f"Shipping typed sorter: {differences(actual, expected)} differences")
+reports.append(f"Shipping typed sorter: {len(expected)} model-order permutations matched ELK 0.12.2")
 reports.append(f"{differences(*results)} permutations changed across releases")
 summary = "\n".join(reports) + "\n"
 (scratch / "results.txt").write_text(summary)

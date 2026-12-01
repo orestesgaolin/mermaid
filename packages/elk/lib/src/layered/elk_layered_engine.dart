@@ -574,8 +574,10 @@ class _Engine {
           if (byId[id] != null) byId[id]!,
       ]);
       internal.setProperty(barycenterAssociates, [
+        // A self-reference contributes no additional incident edges. Keep the
+        // Dart input convention when constructing ELK's association list.
         for (final id in node.barycenterAssociates)
-          if (byId[id] != null) byId[id]!,
+          if (id != node.id && byId[id] != null) byId[id]!,
       ]);
     }
 

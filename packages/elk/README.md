@@ -4,9 +4,10 @@
 elkjs-style graph model and supports compound graphs, ports, configurable
 spacing, model-order constraints, and orthogonal edge routing.
 
-The implementation follows the same algorithm family as Eclipse Layout Kernel
-and elkjs, but it is not a translation of either project and does not promise
-identical coordinates.
+The layered engine combines handwritten Dart with crossing-minimization routines
+generated from Eclipse Layout Kernel 0.12.2 Java sources. All layout code runs
+in Dart. The package uses its own defaults and can produce different coordinates
+from elkjs.
 
 ## Use
 

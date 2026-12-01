@@ -33,6 +33,9 @@
 /// behaviour finds crossing-free layouts where they exist, as ELK does.
 library;
 
+import 'barycenter_calculation.dart';
+import 'generated/binary_indexed_tree.dart';
+import 'generated/model_order_sort.dart';
 import 'java_random.dart';
 import 'lgraph.dart';
 import 'phase.dart';
@@ -349,11 +352,11 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     return count;
   }
 
-  /// Allocate a [_BarycenterState] for every node, indexed by [layer][node].
-  List<List<_BarycenterState>> _initBarycenterState(List<List<LNode>> order) {
+  /// Allocate a [BarycenterState] for every node, indexed by [layer][node].
+  List<List<BarycenterState>> _initBarycenterState(List<List<LNode>> order) {
     return [
       for (final layer in order)
-        [for (final node in layer) _BarycenterState(node)],
+        [for (final node in layer) BarycenterState(node)],
     ];
   }
 
@@ -427,12 +430,14 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
   void _sortByBarycenter(
     List<List<LNode>> order,
     int layerIdx,
-    List<List<_BarycenterState>> bary, {
+    List<List<BarycenterState>> bary, {
     _BarycenterHeuristic? crossMin,
   }) {
     final stateList = bary[layerIdx];
     if (crossMin != null && crossMin.preferNodeOrder) {
-      order[layerIdx].sort((a, b) => crossMin._compareNodes(a, b, stateList));
+      order[layerIdx].sort(
+        (a, b) => crossMin._ordering.compare(a, b, stateList),
+      );
     } else {
       order[layerIdx].sort((a, b) {
         final sa = stateList[a.id];
@@ -456,15 +461,6 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
 // Barycenter heuristic
 // (BarycenterHeuristic.java — inner calculation methods)
 // ---------------------------------------------------------------------------
-
-class _BarycenterState {
-  _BarycenterState(this.node);
-  final LNode node;
-  double summedWeight = 0;
-  int degree = 0;
-  double? barycenter;
-  bool visited = false;
-}
 
 class _ConstraintGroup {
   _ConstraintGroup(this.nodes, this.summedWeight, this.degree, this.barycenter);
@@ -505,7 +501,7 @@ class _BarycenterHeuristic {
   final JavaRandom random;
 
   /// Per-layer per-node barycenter state; indexed [layer][node.id].
-  final List<List<_BarycenterState>> bary;
+  final List<List<BarycenterState>> bary;
 
   /// Selected model-order preprocessing strategy.
   final ModelOrderStrategy strategy;
@@ -519,15 +515,10 @@ class _BarycenterHeuristic {
   /// used instead of stable sort so that model order dominates for real nodes.
   final bool _forceModelOrder;
 
-  // Transitive ordering caches for ModelOrderBarycenterHeuristic.
-  // Mirrors the per-sort `biggerThan` / `smallerThan` maps.
-  final Map<LNode, Set<LNode>> _biggerThan = {};
-  final Map<LNode, Set<LNode>> _smallerThan = {};
-
-  /// ELK adds a small random perturbation in `[-RANDOM_AMOUNT/2, +RANDOM_AMOUNT/2]`
-  /// to each computed barycenter to increase the diversity of solutions across
-  /// the `thoroughness` restarts. `BarycenterHeuristic.RANDOM_AMOUNT = 0.07f`.
-  static const double _randomAmount = 0.07;
+  late final _ordering = ModelOrderSort(
+    modelOrder,
+    preferNodeOrder: preferNodeOrder,
+  );
 
   /// Mirrors `ICrossingMinimizationHeuristic.minimizeCrossings`.
   void minimizeCrossings(
@@ -552,18 +543,23 @@ class _BarycenterHeuristic {
         !isFirstSweep || (firstNodeInLayer?.type == NodeType.externalPort);
 
     final layer = order[freeLayerIndex];
-    _calculateBarycenters(layer, freeLayerIndex, forwardSweep);
-    _fillInUnknownBarycenters(layer, freeLayerIndex, preOrdered);
+    BarycenterCalculation(
+        bary[freeLayerIndex],
+        _portRanks,
+        random,
+        barycenterAssociates,
+      )
+      ..calculateBarycenters(layer, forwardSweep)
+      ..fillInUnknownBarycenters(layer, preOrdered);
 
     if (layer.length > 1) {
       if (_forceModelOrder) {
         // Insertion sort: no real node may move past another real node against
         // model order. Faithful to ModelOrderBarycenterHeuristic.insertionSort.
-        _insertionSort(layer, freeLayerIndex);
-        _clearTransitiveOrdering();
+        _ordering.sort(layer, bary[freeLayerIndex]);
       } else {
         final stateList = bary[freeLayerIndex];
-        layer.sort((a, b) => _compareNodes(a, b, stateList));
+        layer.sort((a, b) => _ordering.compare(a, b, stateList));
         _resolveConstraints(layer, freeLayerIndex);
       }
     }
@@ -632,258 +628,6 @@ class _BarycenterHeuristic {
     layer
       ..clear()
       ..addAll([for (final group in groups) ...group.nodes]);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Model-order comparator (faithful to ModelOrderBarycenterHeuristic)
-  // ---------------------------------------------------------------------------
-
-  /// Compares two nodes: model order takes priority (when both have it and
-  /// `useModelOrder` is set), falling back to barycenter.
-  /// Mirrors the `barycenterStateComparator` lambda in
-  /// `ModelOrderBarycenterHeuristic` (without the group-model-order sub-path
-  /// which is not ported).
-  int _compareNodes(LNode n1, LNode n2, List<_BarycenterState> stateList) {
-    if (!preferNodeOrder) {
-      return _compareByBarycenter(n1, n2, stateList);
-    }
-
-    // First check transitive ordering already established in this sort pass.
-    final transitiveResult = _compareByTransitiveDeps(n1, n2);
-    if (transitiveResult != 0) return transitiveResult;
-
-    // Both have model order → compare by model order index.
-    if (n1.hasProperty(modelOrder) && n2.hasProperty(modelOrder)) {
-      final mo1 = n1.getProperty(modelOrder);
-      final mo2 = n2.getProperty(modelOrder);
-      final cmp = mo1.compareTo(mo2);
-      if (cmp < 0) {
-        _updateBiggerAndSmaller(n1, n2);
-        return cmp;
-      } else if (cmp > 0) {
-        _updateBiggerAndSmaller(n2, n1);
-        return cmp;
-      }
-      // Equal model orders: fall through to barycenter.
-    }
-    // One or both nodes have no model order → fall back to barycenter.
-    return _compareByBarycenter(n1, n2, stateList);
-  }
-
-  int _compareByBarycenter(
-    LNode n1,
-    LNode n2,
-    List<_BarycenterState> stateList,
-  ) {
-    final sa = stateList[n1.id];
-    final sb = stateList[n2.id];
-    final ba = sa.barycenter;
-    final bb = sb.barycenter;
-    if (ba != null && bb != null) {
-      final cmp = ba.compareTo(bb);
-      if (preferNodeOrder) {
-        if (cmp < 0) {
-          _updateBiggerAndSmaller(n1, n2);
-        } else if (cmp > 0) {
-          _updateBiggerAndSmaller(n2, n1);
-        }
-      }
-      return cmp;
-    }
-    if (ba != null) {
-      if (preferNodeOrder) _updateBiggerAndSmaller(n1, n2);
-      return -1;
-    }
-    if (bb != null) {
-      if (preferNodeOrder) _updateBiggerAndSmaller(n2, n1);
-      return 1;
-    }
-    return 0;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Transitive ordering (ModelOrderBarycenterHeuristic.biggerThan/smallerThan)
-  // ---------------------------------------------------------------------------
-
-  int _compareByTransitiveDeps(LNode n1, LNode n2) {
-    final n1BiggerThan = _biggerThan.putIfAbsent(n1, () => {});
-    final n2BiggerThan = _biggerThan.putIfAbsent(n2, () => {});
-    _smallerThan.putIfAbsent(n1, () => {});
-    _smallerThan.putIfAbsent(n2, () => {});
-
-    if (n1BiggerThan.contains(n2)) return 1;
-    if (n2BiggerThan.contains(n1)) return -1;
-
-    final n1SmallerThan = _smallerThan[n1]!;
-    final n2SmallerThan = _smallerThan[n2]!;
-
-    if (n1SmallerThan.contains(n2)) return -1;
-    if (n2SmallerThan.contains(n1)) return 1;
-
-    return 0;
-  }
-
-  /// Mirrors `ModelOrderBarycenterHeuristic.updateBiggerAndSmallerAssociations`.
-  void _updateBiggerAndSmaller(LNode bigger, LNode smaller) {
-    final biggerBT = _biggerThan.putIfAbsent(bigger, () => {});
-    final smallerBT = _biggerThan.putIfAbsent(smaller, () => {});
-    final biggerST = _smallerThan.putIfAbsent(bigger, () => {});
-    final smallerST = _smallerThan.putIfAbsent(smaller, () => {});
-
-    biggerBT.add(smaller);
-    smallerST.add(bigger);
-
-    for (final verySmall in List.of(smallerBT)) {
-      biggerBT.add(verySmall);
-      _smallerThan.putIfAbsent(verySmall, () => {}).add(bigger);
-      _smallerThan[verySmall]!.addAll(biggerST);
-    }
-    for (final veryBig in List.of(biggerST)) {
-      smallerST.add(veryBig);
-      _biggerThan.putIfAbsent(veryBig, () => {}).add(smaller);
-      _biggerThan[veryBig]!.addAll(smallerBT);
-    }
-  }
-
-  void _clearTransitiveOrdering() {
-    _biggerThan.clear();
-    _smallerThan.clear();
-  }
-
-  // ---------------------------------------------------------------------------
-  // Insertion sort (ModelOrderBarycenterHeuristic.insertionSort)
-  // ---------------------------------------------------------------------------
-
-  /// Insertion sort that respects transitive model-order constraints: a real
-  /// node (one with a `modelOrder` property) is never moved past another real
-  /// node if their model orders conflict — dummy nodes (long edges, etc.) are
-  /// still freely placed by barycenter.
-  ///
-  /// Mirrors `ModelOrderBarycenterHeuristic.insertionSort`.
-  void _insertionSort(List<LNode> layer, int layerIndex) {
-    final stateList = bary[layerIndex];
-    for (var i = 1; i < layer.length; i++) {
-      final temp = layer[i];
-      var j = i;
-      while (j > 0 && _compareNodes(layer[j - 1], temp, stateList) > 0) {
-        layer[j] = layer[j - 1];
-        j--;
-      }
-      layer[j] = temp;
-    }
-    _clearTransitiveOrdering();
-  }
-
-  void _calculateBarycenters(List<LNode> layer, int layerIndex, bool forward) {
-    for (final node in layer) {
-      bary[layerIndex][node.id].visited = false;
-    }
-    for (final node in layer) {
-      _calculateBarycenter(node, layerIndex, forward);
-    }
-  }
-
-  void _calculateBarycenter(LNode node, int layerIndex, bool forward) {
-    final state = bary[layerIndex][node.id];
-    if (state.visited) return;
-    state.visited = true;
-    state.degree = 0;
-    state.summedWeight = 0;
-    state.barycenter = null;
-
-    for (final freePort in node.ports) {
-      // Predecessor ports when forward (ports of nodes in the fixed left layer);
-      // successor ports when backward.
-      final connectedPorts = forward
-          ? freePort.incomingEdges.map((e) => e.source).whereType<LPort>()
-          : freePort.outgoingEdges.map((e) => e.target).whereType<LPort>();
-
-      for (final fixedPort in connectedPorts) {
-        final fixedNode = fixedPort.node;
-        if (fixedNode.layer == node.layer) {
-          // In-layer edge: recurse and inherit the other node's barycenter.
-          if (fixedNode != node) {
-            // Determine the layer index of the fixed node.
-            // Since all in-layer nodes share the same Layer object, layerIndex is correct.
-            _calculateBarycenter(fixedNode, layerIndex, forward);
-            state.degree += bary[layerIndex][fixedNode.id].degree;
-            state.summedWeight += bary[layerIndex][fixedNode.id].summedWeight;
-          }
-        } else {
-          // Cross-layer edge: use the port's pre-computed rank.
-          state.summedWeight += _portRanks[fixedPort.id];
-          state.degree++;
-        }
-      }
-    }
-    for (final associate
-        in node.getProperty(barycenterAssociates) ?? const []) {
-      if (associate.layer != node.layer || associate == node) continue;
-      _calculateBarycenter(associate, layerIndex, forward);
-      final associateState = bary[layerIndex][associate.id];
-      state.degree += associateState.degree;
-      state.summedWeight += associateState.summedWeight;
-    }
-
-    if (state.degree > 0) {
-      // Small random perturbation, exactly as ELK: increases solution diversity
-      // so the thoroughness restarts can escape tie-broken local optima.
-      state.summedWeight +=
-          random.nextFloat() * _randomAmount - _randomAmount / 2;
-      state.barycenter = state.summedWeight / state.degree;
-    }
-  }
-
-  /// Mirrors `BarycenterHeuristic.fillInUnknownBarycenters`.
-  void _fillInUnknownBarycenters(
-    List<LNode> layer,
-    int layerIndex,
-    bool preOrdered,
-  ) {
-    if (preOrdered) {
-      // Use the midpoint between neighbouring known values.
-      double lastValue = -1;
-      for (var idx = 0; idx < layer.length; idx++) {
-        final node = layer[idx];
-        final state = bary[layerIndex][node.id];
-        if (state.barycenter == null) {
-          double nextValue = lastValue + 1;
-          // Look ahead for next defined value.
-          for (var j = idx + 1; j < layer.length; j++) {
-            final nb = bary[layerIndex][layer[j].id].barycenter;
-            if (nb != null) {
-              nextValue = nb;
-              break;
-            }
-          }
-          final value = (lastValue + nextValue) / 2;
-          state.barycenter = value;
-          state.summedWeight = value;
-          state.degree = 1;
-          lastValue = value;
-        } else {
-          lastValue = state.barycenter!;
-        }
-      }
-    } else {
-      // No previous ordering: ELK gives each barycenter-less node a random
-      // placement `random.nextFloat() * maxBary - 1`.
-      double maxBary = 0;
-      for (final node in layer) {
-        final b = bary[layerIndex][node.id].barycenter;
-        if (b != null && b > maxBary) maxBary = b;
-      }
-      maxBary += 2;
-      for (final node in layer) {
-        final state = bary[layerIndex][node.id];
-        if (state.barycenter == null) {
-          final value = random.nextFloat() * maxBary - 1;
-          state.barycenter = value;
-          state.summedWeight = value;
-          state.degree = 1;
-        }
-      }
-    }
   }
 }
 
@@ -1437,7 +1181,7 @@ class _CrossingsCounter {
           numBetweenLayerEdges++;
         }
       }
-      crossings += tree.size * numBetweenLayerEdges;
+      crossings += tree.size() * numBetweenLayerEdges;
       for (final ep in ends) {
         tree.add(ep);
       }
@@ -1450,59 +1194,20 @@ class _CrossingsCounter {
 // Binary indexed tree (Fenwick tree) — BinaryIndexedTree.java
 // ---------------------------------------------------------------------------
 
-class _BinaryIndexedTree {
-  _BinaryIndexedTree(int maxNum)
-    : _maxNum = maxNum,
-      _binarySums = List<int>.filled(maxNum + 1, 0),
-      _numsPerIndex = List<int>.filled(maxNum, 0);
+// The Dart graph adapter can pass an out-of-range position for an edge
+// outside the active port list. Preserve its existing add/remove semantics.
+class _BinaryIndexedTree extends BinaryIndexedTree {
+  _BinaryIndexedTree(this.capacity) : super(capacity);
+  final int capacity;
 
-  final int _maxNum;
-  final List<int> _binarySums;
-  final List<int> _numsPerIndex;
-  int _size = 0;
-
-  int get size => _size;
-  bool get isEmpty => _size == 0;
-
+  @override
   void add(int index) {
-    if (index < 0 || index >= _maxNum) return;
-    _size++;
-    _numsPerIndex[index]++;
-    var i = index + 1;
-    while (i < _binarySums.length) {
-      _binarySums[i]++;
-      i += i & -i;
-    }
+    if (index >= 0 && index < capacity) super.add(index);
   }
 
-  /// Returns the sum of entries at indices < [index] (i.e., rank).
-  int rank(int index) {
-    var i = index;
-    var sum = 0;
-    while (i > 0) {
-      sum += _binarySums[i];
-      i -= i & -i;
-    }
-    return sum;
-  }
-
+  @override
   void removeAll(int index) {
-    if (index < 0 || index >= _maxNum) return;
-    final numEntries = _numsPerIndex[index];
-    if (numEntries == 0) return;
-    _numsPerIndex[index] = 0;
-    _size -= numEntries;
-    var i = index + 1;
-    while (i < _binarySums.length) {
-      _binarySums[i] -= numEntries;
-      i += i & -i;
-    }
-  }
-
-  void clear() {
-    _binarySums.fillRange(0, _binarySums.length, 0);
-    _numsPerIndex.fillRange(0, _numsPerIndex.length, 0);
-    _size = 0;
+    if (index >= 0 && index < capacity) super.removeAll(index);
   }
 }
 
