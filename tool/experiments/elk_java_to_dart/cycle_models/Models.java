@@ -13,7 +13,8 @@ import org.eclipse.elk.graph.*;
 import org.eclipse.elk.alg.layered.options.*;
 
 public class Models {
-    private static void run(Path root, Path file, CycleBreakingStrategy strategy) {
+    public static String currentCase;
+    private static void run(Path root, Path file, CycleBreakingStrategy strategy, String name) {
         var resources = new ResourceSetImpl();
         resources.getResourceFactoryRegistry().getExtensionToFactoryMap().put("elkg", new ElkGraphResourceFactory());
         var resource = resources.getResource(URI.createFileURI(file.toAbsolutePath().toString()), true);
@@ -22,7 +23,7 @@ public class Models {
         config.configure(ElkNode.class).setProperty(CoreOptions.ALGORITHM, LayeredOptions.ALGORITHM_ID)
                 .setProperty(LayeredOptions.CYCLE_BREAKING_STRATEGY, strategy);
         ElkUtil.applyVisitors(graph, config);
-        Capture.model = root.relativize(file).toString();
+        currentCase = name + "\t" + root.relativize(file);
         new RecursiveGraphLayoutEngine().layout(graph, new BasicProgressMonitor());
     }
 
@@ -36,10 +37,9 @@ public class Models {
         }
         if (models.size() != 550) throw new IllegalStateException("Expected 550 Ptolemy models");
         for (String name : List.of("greedy", "depthFirst", "interactive", "modelOrder", "greedyModelOrder")) {
-            Capture.strategy = name;
             CycleBreakingStrategy strategy = CycleBreakingStrategy.valueOf(
                     name.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT));
-            for (Path file : models) run(root, file, strategy);
+            for (Path file : models) run(root, file, strategy, name);
         }
     }
 }

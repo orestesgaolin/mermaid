@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Use network-simplex layer assignment generated from ELK 0.12.2 by default.
+  This corrects the layer of one node in the official Trilateration model.
+
 - Add an experimental pure-Dart cycle-breaking stage generated from ELK 0.12.2
   for all five supported strategies (`-Delk.experimental.cycleBreaking=true`).
 

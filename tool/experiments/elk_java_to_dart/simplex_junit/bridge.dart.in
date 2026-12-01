@@ -1,0 +1,17 @@
+import 'dart:io';
+import 'lib/src/layered/generated/network_simplex.dart';
+import 'lib/src/layered/lgraph.dart';
+
+void main() {
+  final count = int.parse(stdin.readLineSync()!);
+  final graph = NGraph();
+  final owner = LGraph();
+  final nodes = List.generate(count, (_) => NNode(graph, LNode(owner)));
+  for (String? line = stdin.readLineSync(); line != null; line = stdin.readLineSync()) {
+    final parts = line.split(' ');
+    NEdge(nodes[int.parse(parts[0])], nodes[int.parse(parts[1])],
+        delta: int.parse(parts[2]), weight: double.parse(parts[3]));
+  }
+  NetworkSimplex(graph, iterationLimit: 0x7fffffff, previousLayering: null, balance: false).execute();
+  stdout.writeln(nodes.map((n) => n.layer).join(' '));
+}

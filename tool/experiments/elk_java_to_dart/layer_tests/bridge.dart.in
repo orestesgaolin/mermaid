@@ -1,0 +1,52 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/network_simplex_layerer.dart';
+import 'lib/src/layered/lgraph.dart';
+
+Map<String, Object> measure(Map input) {
+  final graph = LGraph()..setProperty(layerThoroughness, input['thoroughness'] as int);
+  final nodes = [for (final id in input['nodeIds']) LNode(graph)..id = id];
+  graph.layerlessNodes.addAll(nodes);
+  final ports = <LPort>[];
+  for (final p in input['ports']) {
+    final node = nodes[p[0] as int];
+    final port = LPort(node)..id = p[1];
+    node.ports.add(port);
+    ports.add(port);
+  }
+  final edges = <LEdge>[];
+  for (final e in input['edges']) {
+    final edge = LEdge()
+      ..source = ports[e[0]]..target = ports[e[1]]..id = e[2]..reversed = e[4];
+    edge.setProperty(layerPriorityShortness, e[3] as int);
+    edges.add(edge);
+  }
+  // DFS order depends on the original per-port adjacency insertion order.
+  for (var i = 0; i < ports.length; i++) {
+    final p = input['ports'][i];
+    ports[i].incomingEdges..clear()..addAll([for (final j in p[2]) edges[j]]);
+    ports[i].outgoingEdges..clear()..addAll([for (final j in p[3]) edges[j]]);
+  }
+  GeneratedNetworkSimplexLayerer().process(graph);
+  final nodeIndex = {for (var i = 0; i < nodes.length; i++) nodes[i]: i};
+  final portIndex = {for (var i = 0; i < ports.length; i++) ports[i]: i};
+  final edgeIndex = {for (var i = 0; i < edges.length; i++) edges[i]: i};
+  return {
+    'layers': [for (final layer in graph.layers) [for (final n in layer.nodes) nodeIndex[n]]],
+    'layerless': [for (final n in graph.layerlessNodes) nodeIndex[n]],
+    'nodeIds': [for (final n in nodes) n.id],
+    'nodeLayers': [for (final n in nodes) n.layer?.index ?? -1],
+    'nodePorts': [for (final n in nodes) [for (final p in n.ports) portIndex[p]]],
+    'ports': [for (final p in ports) [nodeIndex[p.node], p.id,
+      [for (final e in p.incomingEdges) edgeIndex[e]],
+      [for (final e in p.outgoingEdges) edgeIndex[e]]]],
+    'edges': [for (final e in edges) [portIndex[e.source], portIndex[e.target], e.id,
+      e.getProperty(layerPriorityShortness), e.reversed]],
+  };
+}
+
+void main() {
+  for (String? line = stdin.readLineSync(); line != null; line = stdin.readLineSync()) {
+    print(jsonEncode(measure(jsonDecode(line) as Map)));
+  }
+}

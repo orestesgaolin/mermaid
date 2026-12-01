@@ -1,6 +1,6 @@
 # Generating Dart layout stages from ELK
 
-The ELK package ships native Dart for barycenter calculation, unknown-value placement, the node model-order comparator and sorter, the binary indexed tree, and the loops that count edge crossings between and within layers. A compile-time experiment adds generated port ranks and barycenter-based port ordering. The generated code uses the existing typed nodes and layer state. Generation and JVM validation use Java and Python at development time.
+The ELK package ships native Dart for network-simplex layer assignment, barycenter calculation, unknown-value placement, the node model-order comparator and sorter, the binary indexed tree, and the loops that count edge crossings between and within layers. A compile-time experiment adds generated port ranks and barycenter-based port ordering. The generated code uses the existing typed nodes and layer state. Generation and JVM validation use Java and Python at development time.
 
 ## Reproduce
 
@@ -16,6 +16,8 @@ The script downloads pinned Eclipse ELK Layered Maven artifacts, prints the temp
 
 The CI job **Upstream ELK tests and regeneration** runs the reproduction command on pull requests and pushes to main. The package validation job runs the checked-in Dart tests. Both use the same shipping Dart sources. Set `ELK_UPSTREAM_DIR` and `ELK_MODELS_DIR` to reuse clean local checkouts of the revisions below.
 
+- **NetworkSimplexTest.** The original Java test builds 25 graphs of 4,000 nodes with weighted edges and minimum spans. The harness compares every Dart rank with Java, then runs the upstream edge assertions on the Dart results.
+- **BasicLayerAssignmentTest.** The harness applies the three upstream assertions to the Dart results on 448 seeded graphs and on 12,690 stage inputs captured from 550 official models. Exact comparisons also cover 64 seeded inputs with self-loops. They check layer membership, order within each layer, and port and edge state. The public Dart layout uses this generated stage by default.
 - **CrossingsCounterTest and InLayerEdgeTwoNodeCrossingCounterTest.** The 34 active upstream cases run on Java and again with the two counting routines running in native Dart. Java prepares the port ordering and executes the original assertions. A deliberate one-count error fails all 34 tests.
 - **BinaryIndexedTreeTest.** All three upstream Java test methods are translated into Dart test operations and expectations. Regeneration checks the Java source hash and compares the resulting Dart file with the checked-in test. Package tests execute all seven expectations against the generated Dart tree. The upstream JUnit classes also run against the published Java release as a control.
 - **BarycenterHeuristicTest.** The unchanged seven JUnit tests run on stock Java, then again with barycenter calculation and unknown-value placement delegated to a native Dart executable. The adapter sends the actual intermediate layer, ports, associations and ranks, forwards the upstream mock random draws, and returns Dart state to the Java fixture. Six tests call Dart; the initial random-order test exercises only Java. The remaining graph processing and assertions run on the JVM.

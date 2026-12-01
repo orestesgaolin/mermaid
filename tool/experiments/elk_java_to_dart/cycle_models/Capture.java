@@ -8,8 +8,6 @@ import org.eclipse.elk.alg.layered.options.InternalProperties;
 
 /** Observe stock Java P1 without changing its random stream or graph. */
 public final class Capture {
-    static String model;
-    static String strategy;
     private static final Field SEED;
     static {
         try {
@@ -32,8 +30,8 @@ public final class Capture {
 
     public static StageSnapshot before(LGraph graph) {
         StageSnapshot snapshot = new StageSnapshot(graph);
-        System.out.println(model);
-        System.out.println(snapshot.input(strategy, equivalentSeed(graph)));
+        System.out.println(Models.currentCase);
+        System.out.println(snapshot.input(Models.currentCase.split("\t", 2)[0], equivalentSeed(graph)));
         return snapshot;
     }
 
