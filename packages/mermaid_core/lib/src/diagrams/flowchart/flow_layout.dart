@@ -417,9 +417,12 @@ _Fragment _layoutGraph(
     removedSubgraphs
       ..add(root)
       ..addAll(descIdx);
+    // Nested subgraph ids are members too: an edge that names a nested
+    // cluster (`b --> nested`) belongs to the fragment, and an outside edge
+    // to it resolves to this cluster's synthetic node.
     final memberIds = <String>{
       ...sgs[root].nodeIds,
-      for (final d in descIdx) ...sgs[d].nodeIds,
+      for (final d in descIdx) ...[...sgs[d].nodeIds, sgs[d].id],
     };
     for (final id in memberIds) {
       absorbedBy[id] = root;
@@ -438,6 +441,7 @@ _Fragment _layoutGraph(
           title: orig.title,
           nodeIds: orig.nodeIds,
           direction: orig.direction,
+          classes: orig.classes,
           parentIndex: orig.parentIndex == root
               ? null
               : remap[orig.parentIndex!],
@@ -969,6 +973,7 @@ _Fragment _layoutGraph(
         config.subGraphTitleMarginTop +
         _clusterTitleOffset(clusterTitleStyle.fontSize, titleSize);
     clusterRects[sg.id] = rect;
+    final clusterStyle = _resolveClusterStyle(sg, graph, theme);
     clusterGroups.add(
       SceneGroup(
         id: sg.id,
@@ -977,13 +982,13 @@ _Fragment _layoutGraph(
         children: [
           SceneShape(
             geometry: RectGeometry(rect),
-            fill: Fill(theme.clusterBkg),
-            stroke: Stroke(color: theme.clusterBorder),
+            fill: Fill(clusterStyle.fill),
+            stroke: clusterStyle.sceneStroke,
           ),
           if (clusterTitleRich[sg.id] case final rich?)
             ...rich.render(
               Point(rect.center.x, titleTop + titleSize.height / 2),
-              theme.titleColor,
+              clusterStyle.textColor,
             )
           else if (sg.title.isNotEmpty)
             SceneText(
@@ -996,7 +1001,7 @@ _Fragment _layoutGraph(
                 titleSize.height,
               ),
               style: clusterTitleStyle,
-              color: theme.titleColor,
+              color: clusterStyle.textColor,
             ),
         ],
       ),
@@ -1008,11 +1013,12 @@ _Fragment _layoutGraph(
   for (final cluster in isolatedClusters.values) {
     final p = placed[cluster.subgraph.id]!;
     final rect = Rect.fromCenter(p.center, cluster.width, cluster.height);
+    final clusterStyle = _resolveClusterStyle(cluster.subgraph, graph, theme);
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(theme.clusterBkg),
-        stroke: Stroke(color: theme.clusterBorder),
+        fill: Fill(clusterStyle.fill),
+        stroke: clusterStyle.sceneStroke,
       ),
       if (cluster.titleRich case final rich?)
         ...rich.render(
@@ -1026,7 +1032,7 @@ _Fragment _layoutGraph(
                 ) +
                 cluster.titleSize.height / 2,
           ),
-          theme.titleColor,
+          clusterStyle.textColor,
         )
       else if (cluster.subgraph.title.isNotEmpty)
         SceneText(
@@ -1044,7 +1050,7 @@ _Fragment _layoutGraph(
             cluster.titleSize.height,
           ),
           style: clusterTitleStyle,
-          color: theme.titleColor,
+          color: clusterStyle.textColor,
         ),
     ];
     final dx = rect.left + _clusterPadding - cluster.fragment.bounds.left;
@@ -1752,6 +1758,25 @@ class _NodeStyle {
 
   Stroke get sceneStroke =>
       Stroke(color: stroke, width: strokeWidth, dash: dash);
+
+  /// Applies CSS-like `classDef`/`style` properties over the current values.
+  void apply(Map<String, String>? props) {
+    if (props == null) return;
+    props.forEach((key, value) {
+      switch (key.trim()) {
+        case 'fill':
+          fill = Color.tryParse(value) ?? fill;
+        case 'stroke':
+          stroke = Color.tryParse(value) ?? stroke;
+        case 'color':
+          textColor = Color.tryParse(value) ?? textColor;
+        case 'stroke-width':
+          strokeWidth = _parsePx(value) ?? strokeWidth;
+        case 'stroke-dasharray':
+          dash = _parseDashArray(value) ?? dash;
+      }
+    });
+  }
 }
 
 _NodeStyle _resolveNodeStyle(
@@ -1766,29 +1791,33 @@ _NodeStyle _resolveNodeStyle(
     textColor: theme.textColor,
   );
 
-  void apply(Map<String, String>? props) {
-    if (props == null) return;
-    props.forEach((key, value) {
-      switch (key.trim()) {
-        case 'fill':
-          style.fill = Color.tryParse(value) ?? style.fill;
-        case 'stroke':
-          style.stroke = Color.tryParse(value) ?? style.stroke;
-        case 'color':
-          style.textColor = Color.tryParse(value) ?? style.textColor;
-        case 'stroke-width':
-          style.strokeWidth = _parsePx(value) ?? style.strokeWidth;
-        case 'stroke-dasharray':
-          style.dash = _parseDashArray(value) ?? style.dash;
-      }
-    });
-  }
-
-  apply(graph.classDefs['default']);
+  style.apply(graph.classDefs['default']);
   for (final c in node.classes) {
-    apply(graph.classDefs[c]);
+    style.apply(graph.classDefs[c]);
   }
-  apply(node.styles);
+  style.apply(node.styles);
+  return style;
+}
+
+/// The chrome of a subgraph box. As in mermaid.js FlowDB.getData, a cluster
+/// takes the classes assigned to it (not `default`) and the `style` of the
+/// vertex with its id; `color` styles the title.
+_NodeStyle _resolveClusterStyle(
+  FlowSubgraph sg,
+  FlowGraph graph,
+  MermaidTheme theme,
+) {
+  final style = _NodeStyle(
+    fill: theme.clusterBkg,
+    stroke: theme.clusterBorder,
+    strokeWidth: 1,
+    textColor: theme.titleColor,
+  );
+  final vertex = graph.nodes[sg.id];
+  for (final c in {...sg.classes, ...?vertex?.classes}) {
+    style.apply(graph.classDefs[c]);
+  }
+  style.apply(vertex?.styles);
   return style;
 }
 

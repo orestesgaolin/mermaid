@@ -372,6 +372,49 @@ gantt
     });
   });
 
+  // From a real-world timing chart (servicetitan/Stl.Fusion docs); dates and
+  // axis labels as mermaid.js 11.17.2 renders them.
+  group('gantt seconds and forward references', () {
+    const source = '''
+gantt
+  dateFormat s
+  axisFormat %S
+  section Out
+    Invalidated : done, i0, after a1, 1s
+    Delay       : after i0, 3s
+  section State
+    Computing   : crit, a0, 0, 1s
+    Consistent  : a1, after a0, 10s
+    Later       : b0, 27, 9s
+''';
+    test('`dateFormat s` places tasks by second', () {
+      final g = parseGanttChart(source);
+      final state = g.sections[1].tasks;
+      expect(state[0].start, DateTime(1970));
+      expect(state[2].start, DateTime(1970, 1, 1, 0, 0, 27));
+    });
+    test('`after` may name a task declared later', () {
+      final g = parseGanttChart(source);
+      final out = g.sections[0].tasks;
+      expect(out[0].start, DateTime(1970, 1, 1, 0, 0, 11));
+      expect(out[1].start, DateTime(1970, 1, 1, 0, 0, 12));
+      expect(out[1].end, DateTime(1970, 1, 1, 0, 0, 15));
+    });
+    test('the axis ticks every 5 s as d3 scaleTime does', () {
+      final scene = layoutGanttChart(
+        parseGanttChart(source),
+        measurer: measurer,
+        theme: theme,
+      );
+      final labels = textsOf(scene.nodes).map((t) => t.text).toSet();
+      expect(
+        labels,
+        containsAll(['00', '05', '10', '15', '20', '25', '30', '35']),
+      );
+      expect(labels, isNot(contains('S')));
+    });
+  });
+
   group('gantt layout', () {
     test('bars positioned by time, axis labels present', () {
       final scene = layoutGanttChart(

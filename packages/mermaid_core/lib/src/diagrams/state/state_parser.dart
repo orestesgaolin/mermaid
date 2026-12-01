@@ -40,7 +40,6 @@ class _StateParser {
   final transitions = <StateTransition>[];
   final notes = <StateNote>[];
   final classDefs = <String, Map<String, String>>{};
-  final _authoritativeStates = <String>{};
   var direction = FlowDirection.tb;
   String? title;
 
@@ -297,23 +296,20 @@ class _StateParser {
     return node;
   }
 
+  /// A state mentioned inside a composite moves into it, whether it was
+  /// created by an earlier reference or declared earlier (`id: text` at the
+  /// root, or inside another composite). This matches mermaid.js 11.17.2,
+  /// whose dataFetcher merges every occurrence with `Object.assign` in
+  /// document order: the last composite that mentions a state owns it, and a
+  /// root-level mention never clears the parent.
   StateNode _reference(String id) {
-    if (_scope.last.isNotEmpty &&
-        states.containsKey(id) &&
-        !_authoritativeStates.contains(id)) {
+    if (_scope.last.isNotEmpty && states.containsKey(id)) {
       _reparentToCurrentScope(id);
     }
     return _ensure(id);
   }
 
-  StateNode _declare(String id) {
-    if (_scope.last.isNotEmpty && states.containsKey(id)) {
-      _reparentToCurrentScope(id);
-    }
-    final node = _ensure(id);
-    _authoritativeStates.add(id);
-    return node;
-  }
+  StateNode _declare(String id) => _reference(id);
 
   void _reparentToCurrentScope(String id) {
     final node = states[id]!;

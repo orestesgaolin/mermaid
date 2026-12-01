@@ -629,7 +629,7 @@ void _writePaint(
     b.write(' fill="');
     _writeColor(b, fill.color);
     b.writeCharCode(_quote);
-    if (fill.color.alpha < 255 && fill.color.alpha > 0) {
+    if (fill.color.alpha < 255) {
       b.write(' fill-opacity="');
       _writeNum(b, fill.color.alpha / 255);
       b.writeCharCode(_quote);
@@ -642,7 +642,7 @@ void _writePaint(
       b.write(' stroke="');
       _writeColor(b, stroke.color);
       b.writeCharCode(_quote);
-      if (stroke.color.alpha < 255 && stroke.color.alpha > 0) {
+      if (stroke.color.alpha < 255) {
         b.write(' stroke-opacity="');
         _writeNum(b, stroke.color.alpha / 255);
         b.writeCharCode(_quote);

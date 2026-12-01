@@ -74,7 +74,16 @@ class ParityCase {
 
 /// Loads every curated sample and upstream fixture, resolved against [root]
 /// (the workspace root, see `workspace.dart`).
+///
+/// When the `MERMAID_PARITY_CORPUS` environment variable names a directory,
+/// the built-in list is replaced by every `*.mmd` file in that directory. Use
+/// it to review an external corpus, for example diagrams collected from
+/// public repositories, without checking them in.
 List<ParityCase> loadParityCases(Directory root) {
+  final external = Platform.environment['MERMAID_PARITY_CORPUS'];
+  if (external != null && external.isNotEmpty) {
+    return _loadExternalCases(Directory(external));
+  }
   final result = <ParityCase>[];
   for (final id in curatedParityIds) {
     final sample = samples.singleWhere((sample) => sample.id == id);
@@ -107,6 +116,32 @@ List<ParityCase> loadParityCases(Directory root) {
     );
   }
   return result;
+}
+
+List<ParityCase> _loadExternalCases(Directory directory) {
+  if (!directory.existsSync()) {
+    throw StateError('Missing external parity corpus: ${directory.path}');
+  }
+  final files =
+      directory
+          .listSync()
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.mmd'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  return [
+    for (final file in files)
+      () {
+        final name = file.uri.pathSegments.last.replaceFirst('.mmd', '');
+        return ParityCase(
+          id: 'external-$name',
+          title: _titleCase(name),
+          family: name.replaceFirst(RegExp(r'_\d+$'), ''),
+          origin: file.path,
+          source: file.readAsStringSync().trim(),
+        );
+      }(),
+  ];
 }
 
 String _titleCase(String value) => value

@@ -6,6 +6,7 @@ import 'support/fixtures.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/flow_layout.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/flow_model.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
+import 'package:mermaid_core/src/color.dart';
 import 'package:mermaid_core/src/geometry.dart';
 import 'package:mermaid_core/src/ir/scene.dart';
 import 'package:mermaid_core/src/text/approximate_text_measurer.dart';
@@ -653,6 +654,74 @@ flowchart TD
       );
     });
   });
+  group('subgraph styles', () {
+    // From real-world diagrams (nf-core, NVIDIA cuda-python CI): `style` and
+    // `class` on a subgraph id restyle the cluster box and its title, as in
+    // mermaid.js 11.17.2.
+    (SceneShape, SceneText) chrome(RenderScene scene, String id) {
+      final group = flatten(scene.nodes)
+          .map((e) => e.$2)
+          .whereType<SceneGroup>()
+          .singleWhere((g) => g.id == id && g.role == SceneGroupRole.cluster);
+      return (
+        group.children.whereType<SceneShape>().first,
+        group.children.whereType<SceneText>().first,
+      );
+    }
+
+    for (final direction in ['', 'direction LR']) {
+      test(
+        'style and class apply ${direction.isEmpty ? 'in place' : 'to a direction fragment'}',
+        () {
+          final scene = layout(
+            parseFlowchart('''
+flowchart TB
+  classDef blue fill:#bbdefb,stroke:#1565c0,color:#0d47a1
+  subgraph A[Alpha]
+    $direction
+    a1
+  end
+  subgraph B[Beta]
+    b1
+  end
+  subgraph C[Gamma]
+    c1
+  end
+  style A fill:#ffcdd2,stroke:#c62828,stroke-width:2px,stroke-dasharray:5 5,color:#b71c1c
+  class B blue
+  style C fill:#FFFFFF00,stroke:#000000;
+'''),
+          );
+          final (a, aTitle) = chrome(scene, 'A');
+          expect(a.fill!.color, Color(0xffffcdd2));
+          expect(a.stroke!.color, Color(0xffc62828));
+          expect(a.stroke!.width, 2);
+          expect(a.stroke!.dash, [5, 5]);
+          expect(aTitle.color, Color(0xffb71c1c));
+          final (b, bTitle) = chrome(scene, 'B');
+          expect(b.fill!.color, Color(0xffbbdefb));
+          expect(bTitle.color, Color(0xff0d47a1));
+          final (c, _) = chrome(scene, 'C');
+          expect(c.fill!.color.alpha, 0);
+        },
+      );
+    }
+
+    test('the default classDef does not restyle clusters', () {
+      final scene = layout(
+        parseFlowchart('''
+flowchart TB
+  classDef default fill:#ff0000
+  subgraph A
+    a1
+  end
+'''),
+      );
+      final (a, _) = chrome(scene, 'A');
+      expect(a.fill!.color, MermaidTheme.defaultTheme.clusterBkg);
+    });
+  });
+
   group('empty subgraphs', () {
     // Mermaid draws a subgraph without members as a zero-height rect, title
     // width + 8 wide, and edges end at it. This crashed with a null check.

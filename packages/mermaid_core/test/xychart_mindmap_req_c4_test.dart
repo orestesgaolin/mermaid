@@ -170,6 +170,22 @@ mindmap
       expect(m.root.children[0].children.single.label.text, 'Deeper');
       expect(m.root.children[1].shape, MindmapShape.rect);
     });
+    // From a real-world mindmap (agi-now/buffett-skills README); labels as
+    // mermaid.js 11.17.2 renders them.
+    test('an id with spaces before a shape is not part of the label', () {
+      final m = parseMindmap('''
+mindmap
+  root((Root))
+    Key Risks (max 3)
+    Industry Playbook 08 (as needed)
+    Plain words
+''');
+      expect(m.root.children.map((c) => (c.label.text, c.shape)), [
+        ('max 3', MindmapShape.rounded),
+        ('as needed', MindmapShape.rounded),
+        ('Plain words', MindmapShape.plain),
+      ]);
+    });
     test('icon decorations are tolerated', () {
       final m = parseMindmap(
         'mindmap\n  root\n    A\n    ::icon(fa fa-book)\n    B',

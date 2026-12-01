@@ -47,6 +47,12 @@ const _requiredFonts = <String, String>{
   'trebuchet ms': '/System/Library/Fonts/Supplemental/Trebuchet MS.ttf',
   'Arial Unicode MS': '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
   'monospace': '/System/Library/Fonts/SFNSMono.ttf',
+  // Families real-world `%%{init}%%` font lists name. Chrome on macOS maps
+  // the generic `sans-serif` (the C4 default `"Open Sans", sans-serif` ends
+  // there too) to Helvetica.
+  'Arial': '/System/Library/Fonts/Supplemental/Arial.ttf',
+  'Helvetica': '/System/Library/Fonts/Helvetica.ttc',
+  'sans-serif': '/System/Library/Fonts/Helvetica.ttc',
 };
 
 void main() {
@@ -76,7 +82,10 @@ void main() {
 
   test('builds the parity review batch', () async {
     final root = workspaceRoot();
-    final output = Directory('${root.path}/build/parity_review');
+    final output = Directory(
+      Platform.environment['MERMAID_PARITY_OUTPUT'] ??
+          '${root.path}/build/parity_review',
+    );
     final assets = Directory('${output.path}/assets')
       ..createSync(recursive: true);
     final cases = loadParityCases(root);

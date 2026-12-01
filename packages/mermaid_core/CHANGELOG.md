@@ -1,3 +1,33 @@
+## Unreleased
+
+Fixes found by comparing 57 real-world diagrams from public repositories with
+mermaid.js 11.17.2:
+
+- Flowcharts no longer throw "please add target Node" when an edge names a
+  subgraph nested inside a subgraph with its own `direction`.
+- Flowchart node labels written as blank brackets (`id[ ]`) stay blank
+  instead of showing the id.
+- A literal `\n` in a plain flowchart or block label is a line break, as in
+  mermaid.js. Markdown strings keep it as text.
+- `style <subgraphId> ...` and `class <subgraphId> <className>` restyle the
+  subgraph box (fill, stroke, width, dash) and its title color.
+- SVG output writes `fill-opacity="0"` / `stroke-opacity="0"` for fully
+  transparent colors such as `#FFFFFF00`; before, they were drawn opaque.
+- State diagrams: a state described at the root (`a: text`) or in another
+  composite moves into the last composite state that mentions it, as in
+  mermaid.js. Before, such states stayed outside the composite.
+- Architecture diagrams accept icon names with `:` and `-`
+  (`azure:nat`, `logos:aws-s3`). Before, those `service` and `group` lines
+  were dropped. Icons that no registered pack holds are drawn as mermaid's
+  unknown icon (a blue box with "?").
+- Mindmap node ids may contain spaces: `Key Risks (max 3)` is a rounded node
+  labelled "max 3".
+- Gantt: `dateFormat` accepts the one-digit and other dayjs tokens (`s`, `m`,
+  `H`, `D`, `M`, `YY`, `SSS`, `X`, `x`, `A`), `axisFormat` accepts `%S`, `%L`,
+  `%y`, `%B`, `%A`, `%I`, `%p`, `%j` and `%w`, `after` may name a task
+  declared later, and the default axis ticks follow d3 `scaleTime().ticks()`
+  (for example every 5 s for a 36 s chart).
+
 ## 0.5.0
 
 - **Breaking:** the output of ELK layouts changes. Flowcharts with

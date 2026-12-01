@@ -352,6 +352,9 @@ BlockNode _parseNode(String spec) {
   if (label.length >= 2 && label.startsWith('"') && label.endsWith('"')) {
     label = label.substring(1, label.length - 1);
   }
+  // mermaid.js (nonMarkdownToHTML) treats a literal `\n` in a plain label
+  // as a line break.
+  if (!label.startsWith('`')) label = label.replaceAll(r'\n', '<br>');
   // mermaid.js shows block labels as HTML labels.
   final parsed = parseHtmlLabel(label);
   final nodeLabel = parsed.isEmpty ? LabelText(id) : parsed;

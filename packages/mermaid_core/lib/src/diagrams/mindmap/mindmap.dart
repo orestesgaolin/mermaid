@@ -31,8 +31,11 @@ final _mindmapClassDef = RegExp(
 );
 final _iconLine = RegExp(r'^::icon\(\s*(.+?)\s*\)$');
 final _whitespaceRun = RegExp(r'\s+');
+// The id runs up to the first shape delimiter and may hold spaces, as the
+// upstream lexer's NODE_ID `[^\(\[\n\)\{\}]+`: `Key Risks (max 3)` is a
+// rounded node labelled "max 3".
 final _nodeShape = RegExp(
-  r'^([\wÀ-￿-]*)\s*'
+  r'^([^()\[\]{}]*?)\s*'
   r'(\(\(|\)\)|\(-|\)|\(|\[|\{\{)(.*?)(\)\)|\(\(|-\)|\(|\)|\]|\}\})\s*$',
 );
 

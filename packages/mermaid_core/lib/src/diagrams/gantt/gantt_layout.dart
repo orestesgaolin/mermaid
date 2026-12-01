@@ -671,32 +671,133 @@ List<DateTime> _ticks(
     }
     return out;
   }
-  final span = max.difference(min);
-  Duration step;
-  if (span <= const Duration(hours: 12)) {
-    step = const Duration(hours: 1);
-  } else if (span <= const Duration(days: 2)) {
-    step = const Duration(hours: 6);
-  } else if (span <= const Duration(days: 16)) {
-    step = const Duration(days: 1);
-  } else if (span <= const Duration(days: 40)) {
-    step = const Duration(days: 2);
-  } else if (span <= const Duration(days: 110)) {
-    step = const Duration(days: 7);
-  } else if (span <= const Duration(days: 365)) {
-    step = const Duration(days: 30);
-  } else {
-    step = const Duration(days: 90);
+  return _d3TimeTicks(min, max);
+}
+
+/// d3-time `tickIntervals`: (unit, step, approximate duration in ms).
+const _second = 1000, _minute = 60 * _second, _hour = 60 * _minute;
+const _day = 24 * _hour, _week = 7 * _day, _month = 30 * _day;
+const _year = 365 * _day;
+const _tickIntervals = <(String, int, int)>[
+  ('second', 1, _second),
+  ('second', 5, 5 * _second),
+  ('second', 15, 15 * _second),
+  ('second', 30, 30 * _second),
+  ('minute', 1, _minute),
+  ('minute', 5, 5 * _minute),
+  ('minute', 15, 15 * _minute),
+  ('minute', 30, 30 * _minute),
+  ('hour', 1, _hour),
+  ('hour', 3, 3 * _hour),
+  ('hour', 6, 6 * _hour),
+  ('hour', 12, 12 * _hour),
+  ('day', 1, _day),
+  ('day', 2, 2 * _day),
+  ('week', 1, _week),
+  ('month', 1, _month),
+  ('month', 3, 3 * _month),
+  ('year', 1, _year),
+];
+
+/// d3-array `tickStep`.
+double _tickStep(double start, double stop, int count) {
+  final step0 = (stop - start).abs() / count;
+  var step1 = math.pow(10, (math.log(step0) / math.ln10).floor()).toDouble();
+  final error = step0 / step1;
+  if (error >= math.sqrt(50)) {
+    step1 *= 10;
+  } else if (error >= math.sqrt(10)) {
+    step1 *= 5;
+  } else if (error >= math.sqrt(2)) {
+    step1 *= 2;
   }
-  // Align the first tick to a step boundary after min.
-  var tick = DateTime(min.year, min.month, min.day);
-  if (step.inHours < 24) {
-    tick = DateTime(min.year, min.month, min.day, min.hour);
+  return step1;
+}
+
+/// Port of d3 `scaleTime().domain([min, max]).ticks()` (count 10), which
+/// mermaid.js gantt uses when no `tickInterval` is set: picks the interval
+/// closest to span / 10 and returns its boundaries inside the domain, in
+/// local time.
+List<DateTime> _d3TimeTicks(DateTime min, DateTime max) {
+  const count = 10;
+  final startMs = min.millisecondsSinceEpoch;
+  final stopMs = max.millisecondsSinceEpoch;
+  final target = (stopMs - startMs).abs() / count;
+  var i = 0;
+  while (i < _tickIntervals.length && _tickIntervals[i].$3 <= target) {
+    i++;
+  }
+  final String unit;
+  final int step;
+  if (i == _tickIntervals.length) {
+    unit = 'year';
+    step = math.max(
+      1,
+      _tickStep(startMs / _year, stopMs / _year, count).round(),
+    );
+  } else if (i == 0) {
+    unit = 'millisecond';
+    step = math.max(
+      1,
+      _tickStep(startMs.toDouble(), stopMs.toDouble(), count).round(),
+    );
+  } else {
+    final pick =
+        target / _tickIntervals[i - 1].$3 < _tickIntervals[i].$3 / target
+        ? _tickIntervals[i - 1]
+        : _tickIntervals[i];
+    unit = pick.$1;
+    step = pick.$2;
+  }
+
+  // Floor of [min] to the unit, then walk unit by unit, keeping boundaries
+  // whose field is a multiple of [step] (d3 `interval.every`).
+  DateTime floor(DateTime d) => switch (unit) {
+    'millisecond' => d,
+    'second' => DateTime(d.year, d.month, d.day, d.hour, d.minute, d.second),
+    'minute' => DateTime(d.year, d.month, d.day, d.hour, d.minute),
+    'hour' => DateTime(d.year, d.month, d.day, d.hour),
+    'day' => DateTime(d.year, d.month, d.day),
+    'week' => DateTime(d.year, d.month, d.day - d.weekday % 7),
+    'month' => DateTime(d.year, d.month),
+    _ => DateTime(d.year),
+  };
+  DateTime next(DateTime d) => switch (unit) {
+    'millisecond' => d.add(Duration(milliseconds: step)),
+    'second' => DateTime(
+      d.year,
+      d.month,
+      d.day,
+      d.hour,
+      d.minute,
+      d.second + 1,
+    ),
+    'minute' => DateTime(d.year, d.month, d.day, d.hour, d.minute + 1),
+    'hour' => DateTime(d.year, d.month, d.day, d.hour + 1),
+    'day' => DateTime(d.year, d.month, d.day + 1),
+    'week' => DateTime(d.year, d.month, d.day + 7),
+    'month' => DateTime(d.year, d.month + 1),
+    _ => DateTime(d.year + 1),
+  };
+  bool keep(DateTime d) => switch (unit) {
+    'millisecond' => d.millisecondsSinceEpoch % step == 0,
+    'second' => d.second % step == 0,
+    'minute' => d.minute % step == 0,
+    'hour' => d.hour % step == 0,
+    'day' => (d.day - 1) % step == 0,
+    'week' => true,
+    'month' => (d.month - 1) % step == 0,
+    _ => d.year % step == 0,
+  };
+
+  var tick = floor(min);
+  if (unit == 'millisecond') {
+    tick = DateTime.fromMillisecondsSinceEpoch((startMs / step).ceil() * step);
   }
   final out = <DateTime>[];
-  while (!tick.isAfter(max)) {
-    if (!tick.isBefore(min)) out.add(tick);
-    tick = tick.add(step);
+  while (!tick.isAfter(max) && out.length < 1000) {
+    if (!tick.isBefore(min) && keep(tick)) out.add(tick);
+    tick = next(tick);
   }
   return out;
 }

@@ -160,8 +160,26 @@ void main() {
         ),
       );
     });
+    // From a real-world diagram (ubuntu/adsys docs): states described at
+    // the root and then used only inside a composite belong to it.
+    test('a composite adopts states described at the root', () {
+      final d = parse('''
+a: Alpha
+state S {
+  a --> b
+}
+S --> c
+a --> c
+''');
+      expect(d.states['a']!.parent, 'S');
+      expect(d.states['a']!.label.text, 'Alpha');
+      expect(d.states['b']!.parent, 'S');
+      expect(d.states['c']!.parent, isNull);
+    });
+    // mermaid.js 11.17.2 renders both `Declared` and `Adopted` inside
+    // `Second`: the last composite that mentions a state owns it.
     test(
-      'adoption updates regions without moving declared cross-boundary states',
+      'the last composite that mentions a state adopts it, regions included',
       () {
         final d = parse('''
 state First {
@@ -175,7 +193,11 @@ state Second {
   Adopted --> [*]
 }
 ''');
-        expect(d.states['Declared']!.parent, 'First');
+        expect(d.states['Declared']!.parent, 'Second');
+        expect(
+          d.states['First']!.regions.expand((region) => region),
+          isNot(contains('Declared')),
+        );
         expect(d.states['Adopted']!.parent, 'Second');
         expect(d.states['First']!.children, isNot(contains('Adopted')));
         expect(
