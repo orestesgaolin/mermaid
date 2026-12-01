@@ -58,7 +58,18 @@ class Mermaid {
   /// Throws [MermaidParseException] on syntax errors and
   /// [UnsupportedError] for not-yet-ported diagram types.
   RenderScene render(String source) {
-    final scene = _layout(source);
+    var scene = _layout(source);
+    // Diagrams paint the theme background as their canvas; an explicit
+    // `themeVariables.background` must not recolour it (see
+    // [canvasBackground]).
+    final themed = resolveTheme(source, theme).background;
+    if (scene.background == themed) {
+      scene = RenderScene(
+        size: scene.size,
+        nodes: scene.nodes,
+        background: canvasBackground(source, theme),
+      );
+    }
     // `look: 'handDrawn'` re-renders the scene in a sketchy style.
     final look = resolveLook(source);
     if (look.isHandDrawn) {

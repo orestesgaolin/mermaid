@@ -41,6 +41,7 @@ class _StateParser {
   final notes = <StateNote>[];
   final classDefs = <String, Map<String, String>>{};
   var direction = FlowDirection.tb;
+  final compositeDirections = <String, FlowDirection>{};
   String? title;
 
   /// Stack of open composite state ids ('' = root scope).
@@ -80,6 +81,7 @@ class _StateParser {
       notes: notes,
       classDefs: classDefs,
       direction: direction,
+      compositeDirections: compositeDirections,
       title: title,
     );
   }
@@ -121,12 +123,19 @@ class _StateParser {
 
     m = _directionLine.firstMatch(line);
     if (m != null) {
-      direction = switch (m.group(1)!) {
+      final value = switch (m.group(1)!) {
         'BT' => FlowDirection.bt,
         'LR' => FlowDirection.lr,
         'RL' => FlowDirection.rl,
         _ => FlowDirection.tb,
       };
+      // Inside a composite, `direction` applies to that composite only
+      // (upstream dataFetcher getDir reads the composite's own doc).
+      if (_scope.last.isEmpty) {
+        direction = value;
+      } else {
+        compositeDirections[_scope.last] = value;
+      }
       return;
     }
 

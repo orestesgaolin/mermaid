@@ -23,6 +23,17 @@ mermaid.js 11.17.2:
 - State diagrams: a state described at the root (`a: text`) or in another
   composite moves into the last composite state that mentions it, as in
   mermaid.js. Before, such states stayed outside the composite.
+- **Breaking:** state diagram layout changes. A composite state that no
+  transition crosses is laid out on its own and placed as one box, as
+  mermaid.js does with dagre, so transitions between composites stack them
+  instead of placing them side by side. Composite boxes grow to hold their
+  transition labels and the transitions routed through them. `auto` layout
+  uses ELK only when nested composites with crossing transitions remain.
+- State diagrams: `direction` inside a composite applies to that composite
+  only. Before, it changed the direction of the whole diagram.
+- `themeVariables.background` no longer recolours the canvas; the canvas
+  keeps the background of the named theme (or the app theme). mermaid.js
+  uses the variable only for derived colours such as state fills.
 - Architecture diagrams accept icon names with `:` and `-`
   (`azure:nat`, `logos:aws-s3`). Before, those `service` and `group` lines
   were dropped. Icons that no registered pack holds are drawn as mermaid's
