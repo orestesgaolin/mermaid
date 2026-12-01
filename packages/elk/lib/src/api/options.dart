@@ -18,7 +18,22 @@ enum ElkDirection {
 /// Strategy used to assign in-layer coordinates. ELK's default is
 /// Brandes–Köpf; the others are accepted for API parity but currently fall
 /// back to Brandes–Köpf placement.
-enum ElkNodePlacement { brandesKoepf, networkSimplex, linearSegments, simple }
+enum ElkNodeFlexibility {
+  none, portPosition, sizeWherePermitted, size;
+
+  static ElkNodeFlexibility? parse(Object? value) => switch (value?.toString().toUpperCase()) {
+    "NONE" => none, "PORT_POSITION" => portPosition,
+    "SIZE_WHERE_PERMITTED" => sizeWherePermitted, "SIZE" => size, _ => null,
+  };
+}
+
+enum ElkNodePlacement {
+  brandesKoepf, networkSimplex, linearSegments, simple;
+  static ElkNodePlacement? parse(Object? value) => switch(value?.toString().toUpperCase()) {
+    'SIMPLE' => simple, 'LINEAR_SEGMENTS' => linearSegments,
+    'NETWORK_SIMPLEX' => networkSimplex, 'BRANDES_KOEPF' => brandesKoepf, _ => null,
+  };
+}
 
 /// Fixed alignment for the Brandes–Köpf placement. `none` balances across all
 /// four alignments (ELK's default and the most stable choice).
@@ -83,6 +98,16 @@ class ElkLayoutOptions {
     this.padding = const ElkPadding(),
     ElkDirection? direction,
     this.spacingBaseValue = 40,
+    this.aspectRatio = 1.6,
+    this.separateConnectedComponents = false,
+    this.spacingComponentComponent = 20,
+    this.spacingEdgeNodeBetweenLayers,
+    this.spacingEdgeEdgeBetweenLayers,
+    this.greedySwitchEnabled = true,
+    this.greedySwitchThreshold = 40,
+    this.recomputeNodePlacement,
+    this.defaultNodeFlexibility = ElkNodeFlexibility.none,
+    this.deflectionDampening = 0.3,
     this.nodePlacement = ElkNodePlacement.brandesKoepf,
     this.fixedAlignment = ElkFixedAlignment.none,
     ElkHierarchyHandling? hierarchyHandling,
@@ -122,7 +147,17 @@ class ElkLayoutOptions {
   /// Base spacing unit; ELK derives the concrete node/edge/layer spacings from
   /// it when those are not set explicitly. See [resolvedNodeNode] etc.
   final double spacingBaseValue;
+  final double aspectRatio;
+  final bool separateConnectedComponents;
+  final double spacingComponentComponent;
+  final double? spacingEdgeNodeBetweenLayers;
+  final double? spacingEdgeEdgeBetweenLayers;
 
+  final bool greedySwitchEnabled;
+  final int greedySwitchThreshold;
+  final ElkNodePlacement? recomputeNodePlacement;
+  final ElkNodeFlexibility defaultNodeFlexibility;
+  final double deflectionDampening;
   final ElkNodePlacement nodePlacement;
   final ElkFixedAlignment fixedAlignment;
 
@@ -179,7 +214,7 @@ class ElkLayoutOptions {
   /// in that precedence order. Layered spacing uses `layered.spacing.*`; the
   /// legacy `spacing.nodeNodeBetweenLayers` key is also accepted.
   /// Unknown keys are ignored; absent ones keep their defaults.
-  factory ElkLayoutOptions.fromElkJson(Map<String, dynamic> m) {
+  factory ElkLayoutOptions.fromElkJson(Map<String, dynamic> m, {bool root = true}) {
     double? asNum(Object? v) =>
         v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
     bool asBool(Object? v) => v == true || v == 'true';
@@ -215,16 +250,36 @@ class ElkLayoutOptions {
       return null;
     }
 
+    // ELK scales dependent spacing defaults only when the base option is set.
+    final base = asNum(layeredOption('spacing.baseValue') ?? option('spacing.baseValue')) ?? 20;
+    final scale = base / 20;
+    final ratio = asNum(option('aspectRatio')) ?? 1.6;
     return ElkLayoutOptions(
       algorithm: (option('algorithm') ?? 'layered').toString(),
-      padding: ElkPadding._fromJson(option('padding')),
-      direction: directionValue == null ? null : dir(directionValue),
-      spacingBaseValue: asNum(option('spacing.baseValue')) ?? 40,
+      padding: option('padding') == null
+          ? const ElkPadding(left: 12, top: 12, right: 12, bottom: 12)
+          : ElkPadding._fromJson(option('padding')),
+      direction: directionValue == null || directionValue == 'UNDEFINED'
+          ? (root ? (ratio >= 1 ? ElkDirection.right : ElkDirection.down) : null)
+          : dir(directionValue),
+      spacingBaseValue: base,
+      aspectRatio: ratio,
+      separateConnectedComponents: option('separateConnectedComponents') == null ||
+          asBool(option('separateConnectedComponents')),
+      spacingComponentComponent: asNum(option('spacing.componentComponent')) ?? base,
+      spacingEdgeNodeBetweenLayers: asNum(layeredOption('spacing.edgeNodeBetweenLayers')) ?? 10 * scale,
+      spacingEdgeEdgeBetweenLayers: asNum(layeredOption('spacing.edgeEdgeBetweenLayers')) ?? 10 * scale,
+      defaultNodeFlexibility: ElkNodeFlexibility.parse(layeredOption('nodePlacement.networkSimplex.nodeFlexibility.default')) ?? ElkNodeFlexibility.none,
+      deflectionDampening: asNum(layeredOption('nodePlacement.linearSegments.deflectionDampening')) ?? 0.3,
+      nodePlacement: ElkNodePlacement.parse(layeredOption('nodePlacement.strategy')) ?? ElkNodePlacement.brandesKoepf,
+      greedySwitchEnabled: layeredOption('crossingMinimization.greedySwitch.type')?.toString().toUpperCase() != 'OFF',
+      greedySwitchThreshold: asNum(layeredOption('crossingMinimization.greedySwitch.activationThreshold'))?.toInt() ?? 40,
+      recomputeNodePlacement: ElkNodePlacement.parse(layeredOption('nodePlacement.networkSimplex.nodeFlexibility.recomputeNodePlacement')),
       fixedAlignment: align(layeredOption('nodePlacement.bk.fixedAlignment')),
       hierarchyHandling: hierarchyValue == null
-          ? null
+          ? (root ? ElkHierarchyHandling.separateChildren : null)
           : switch ('$hierarchyValue'.toUpperCase()) {
-              'INHERIT' => ElkHierarchyHandling.inherit,
+              'INHERIT' => root ? ElkHierarchyHandling.separateChildren : ElkHierarchyHandling.inherit,
               'SEPARATE_CHILDREN' => ElkHierarchyHandling.separateChildren,
               _ => ElkHierarchyHandling.includeChildren,
             },
@@ -249,17 +304,17 @@ class ElkLayoutOptions {
         layeredOption('crossingMinimization.forceNodeModelOrder'),
       ),
       spacingLabelLabel: asNum(option('spacing.labelLabel')) ?? 0,
-      spacingEdgeLabel: asNum(option('spacing.edgeLabel')) ?? 2,
+      spacingEdgeLabel: asNum(option('spacing.edgeLabel')) ?? 2 * scale,
       spacingNodeLabel:
           asNum(option('spacing.labelNode') ?? option('spacing.nodeLabel')) ??
-          5,
+          5 * scale,
       spacingPortLabel:
           asNum(
             option('spacing.labelPortHorizontal') ??
                 option('spacing.labelPortVertical') ??
                 option('spacing.portLabel'),
           ) ??
-          1,
+          scale,
       spacingPortsSurroundingTop:
           surroundingSide('top') ??
           asNum(option('spacing.portsSurrounding.top')) ??
@@ -275,11 +330,9 @@ class ElkLayoutOptions {
         layeredOption('spacing.nodeNodeBetweenLayers') ??
             option('spacing.nodeNodeBetweenLayers'),
       ),
-      spacingEdgeEdge: asNum(option('spacing.edgeEdge')) ?? 10,
+      spacingEdgeEdge: asNum(option('spacing.edgeEdge')) ?? 10 * scale,
       improveStraightness:
-          '${layeredOption('nodePlacement.bk.edgeStraightening')}'
-              .toUpperCase() ==
-          'IMPROVE_STRAIGHTNESS',
+          '${layeredOption('nodePlacement.bk.edgeStraightening')}'.toUpperCase() != 'NONE',
     );
   }
 
@@ -288,6 +341,16 @@ class ElkLayoutOptions {
     ElkPadding? padding,
     ElkDirection? direction,
     double? spacingBaseValue,
+    double? aspectRatio,
+    bool? separateConnectedComponents,
+    double? spacingComponentComponent,
+    double? spacingEdgeNodeBetweenLayers,
+    double? spacingEdgeEdgeBetweenLayers,
+    bool? greedySwitchEnabled,
+    int? greedySwitchThreshold,
+    ElkNodePlacement? recomputeNodePlacement,
+    ElkNodeFlexibility? defaultNodeFlexibility,
+    double? deflectionDampening,
     ElkNodePlacement? nodePlacement,
     ElkFixedAlignment? fixedAlignment,
     ElkHierarchyHandling? hierarchyHandling,
@@ -313,6 +376,16 @@ class ElkLayoutOptions {
       padding: padding ?? this.padding,
       direction: direction ?? directionOverride,
       spacingBaseValue: spacingBaseValue ?? this.spacingBaseValue,
+      aspectRatio: aspectRatio ?? this.aspectRatio,
+      separateConnectedComponents: separateConnectedComponents ?? this.separateConnectedComponents,
+      spacingComponentComponent: spacingComponentComponent ?? this.spacingComponentComponent,
+      spacingEdgeNodeBetweenLayers: spacingEdgeNodeBetweenLayers ?? this.spacingEdgeNodeBetweenLayers,
+      spacingEdgeEdgeBetweenLayers: spacingEdgeEdgeBetweenLayers ?? this.spacingEdgeEdgeBetweenLayers,
+      greedySwitchEnabled: greedySwitchEnabled ?? this.greedySwitchEnabled,
+      greedySwitchThreshold: greedySwitchThreshold ?? this.greedySwitchThreshold,
+      recomputeNodePlacement: recomputeNodePlacement ?? this.recomputeNodePlacement,
+      defaultNodeFlexibility: defaultNodeFlexibility ?? this.defaultNodeFlexibility,
+      deflectionDampening: deflectionDampening ?? this.deflectionDampening,
       nodePlacement: nodePlacement ?? this.nodePlacement,
       fixedAlignment: fixedAlignment ?? this.fixedAlignment,
       hierarchyHandling: hierarchyHandling ?? hierarchyHandlingOverride,

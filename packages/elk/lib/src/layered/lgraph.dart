@@ -115,6 +115,21 @@ class LPort extends LShape {
   LNode node;
   PortSide side = PortSide.undefined;
 
+  /// Java LPort.setSide also resets an inferred anchor to the new border.
+  void setSide(PortSide newSide) {
+    side = newSide;
+    if (explicitlySuppliedPortAnchor || newSide == PortSide.undefined) return;
+    final (x, y) = switch (newSide) {
+      PortSide.north => (size.x / 2, 0.0),
+      PortSide.east => (size.x, size.y / 2),
+      PortSide.south => (size.x / 2, size.y),
+      PortSide.west => (0.0, size.y / 2),
+      PortSide.undefined => (anchor.x, anchor.y),
+    };
+    anchor.x = x;
+    anchor.y = y;
+  }
+
   /// Offset of the edge anchor from the port's top-left.
   final KVector anchor = KVector();
   bool explicitlySuppliedPortAnchor = false;

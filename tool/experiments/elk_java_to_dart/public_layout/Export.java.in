@@ -1,0 +1,58 @@
+package comparison;
+
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import com.google.common.base.Strings;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.options.CoreOptions;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.util.persistence.ElkGraphResourceFactory;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.json.ElkGraphJson;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+
+public class Export {
+    private final boolean useDefaultEdgeConfig=true, useDefaultPortConfig=true, useDefaultNodeConfig=true, addRandomEdgeLabels=false;
+    private static final int DEFAULT_LABEL_FONT_SIZE=10;
+    // OFFICIAL_CONFIGURATION
+    public static void main(String[] args) throws Exception {
+        Path directory=Path.of(args[0]), output=Path.of(args[1]);
+        Files.createDirectories(output.resolve("in"));
+        Files.createDirectories(output.resolve("java"));
+        ElkGraphPackage.eINSTANCE.eClass();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        // Replay the original ModelOrderBarycenterHeuristicTest configuration, including its text sizes.
+        var official=new Export();
+        List<Path> models;
+        try (var all=Files.walk(directory)) {
+            models=all.filter(p->p.toString().endsWith(".elkg")).sorted().toList();
+        }
+        if(models.size()!=550) throw new IllegalStateException("Expected 550 pinned models");
+        for (Path path : models) {
+            var set=new ResourceSetImpl();
+            set.getResourceFactoryRegistry().getExtensionToFactoryMap().put("elkg",new ElkGraphResourceFactory());
+            var graph=(ElkNode)set.getResource(URI.createFileURI(path.toAbsolutePath().toString()),true).getContents().get(0);
+            var algorithm=new LayoutConfigurator();
+            algorithm.configure(ElkNode.class).setProperty(CoreOptions.ALGORITHM,LayeredOptions.ALGORITHM_ID);
+            ElkUtil.applyVisitors(graph,algorithm);
+            ElkUtil.applyVisitors(graph,official.preferEdgesWeightedConfigurator());
+            official.applyDefaultConfiguration(graph);
+            official.ensureSensibleLabelSize(graph);
+            String filename=directory.relativize(path).toString().replace('/','_')+".json";
+            Files.writeString(output.resolve("in").resolve(filename),json(graph));
+            new RecursiveGraphLayoutEngine().layout(graph,new BasicProgressMonitor());
+            Files.writeString(output.resolve("java").resolve(filename),json(graph));
+        }
+    }
+
+    private static String json(ElkNode graph) {
+        return ElkGraphJson.forGraph(graph).shortLayoutOptionKeys(false).omitZeroPositions(false).toJson();
+    }
+}

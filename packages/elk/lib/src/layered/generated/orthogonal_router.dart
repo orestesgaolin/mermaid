@@ -149,10 +149,11 @@ void _placeNodesHorizontally(Layer layer, double xoffset) {
 }
 
 class _Channel {
-  _Channel(this.edgeSpacing, this.random);
+  _Channel(this.edgeSpacing, this.random, [_RoutingDirectionStrategy? strategy])
+    : routingStrategy = strategy ?? _WestToEastRoutingStrategy();
   final double edgeSpacing;
   final JavaRandom random;
-  final routingStrategy = _WestToEastRoutingStrategy();
+  final _RoutingDirectionStrategy routingStrategy;
   late final double conflictThreshold = 0.5 * edgeSpacing;
   late double criticalConflictThreshold;
   static const tolerance = 1e-3, criticalThresholdFactor = 0.2;
@@ -845,16 +846,68 @@ class _AreaRating {
   int dependencies, crossings;
 }
 
-class _WestToEastRoutingStrategy {
+abstract class _RoutingDirectionStrategy {
   final createdJunctionPoints = <(double, double)>{};
   void clearCreatedJunctionPoints() => createdJunctionPoints.clear();
-  PortSide get sourcePortSide => PortSide.east;
-  PortSide get targetPortSide => PortSide.west;
+  PortSide get sourcePortSide;
+  PortSide get targetPortSide;
+  double getPortPositionOnHyperNode(LPort port);
+  void calculateBendPoints(
+    _HyperEdgeSegment segment,
+    double startPos,
+    double edgeSpacing,
+  );
 
+  void addJunctionPointIfNecessary(
+    LEdge edge,
+    _HyperEdgeSegment segment,
+    KVector pos,
+    bool vertical,
+  ) {
+    double p = vertical ? pos.y : pos.x;
+
+    if (createdJunctionPoints.contains((pos.x, pos.y))) {
+      return;
+    }
+
+    bool pointInsideEdgeSegment =
+        p > segment.startCoordinate && p < segment.endCoordinate;
+
+    bool pointAtSegmentBoundary = false;
+    if (segment.incomingCoords.isNotEmpty &&
+        segment.outgoingCoords.isNotEmpty) {
+      pointAtSegmentBoundary =
+          pointAtSegmentBoundary ||
+          (p - segment.incomingCoords.first).abs() < _Channel.tolerance &&
+              (p - segment.outgoingCoords.first).abs() < _Channel.tolerance;
+
+      pointAtSegmentBoundary =
+          pointAtSegmentBoundary ||
+          (p - segment.incomingCoords.last).abs() < _Channel.tolerance &&
+              (p - segment.outgoingCoords.last).abs() < _Channel.tolerance;
+    }
+
+    if (pointInsideEdgeSegment || pointAtSegmentBoundary) {
+      KVectorChain? points = edge.getProperty(junctionPoints);
+      if (points == null) {
+        points = KVectorChain();
+        edge.setProperty(junctionPoints, points);
+      }
+
+      KVector jpoint = pos.clone();
+      points.add(jpoint);
+      createdJunctionPoints.add((jpoint.x, jpoint.y));
+    }
+  }
+}
+
+class _WestToEastRoutingStrategy extends _RoutingDirectionStrategy {
   double getPortPositionOnHyperNode(LPort port) {
     return port.node.position.y + port.position.y + port.anchor.y;
   }
 
+  PortSide get sourcePortSide => PortSide.east;
+  PortSide get targetPortSide => PortSide.west;
   void calculateBendPoints(
     _HyperEdgeSegment segment,
     double startPos,
@@ -906,53 +959,131 @@ class _WestToEastRoutingStrategy {
       }
     }
   }
+}
 
-  void addJunctionPointIfNecessary(
-    LEdge edge,
+class _NorthToSouthRoutingStrategy extends _RoutingDirectionStrategy {
+  double getPortPositionOnHyperNode(LPort port) {
+    return port.node.position.x + port.position.x + port.anchor.x;
+  }
+
+  PortSide get sourcePortSide => PortSide.south;
+  PortSide get targetPortSide => PortSide.north;
+  void calculateBendPoints(
     _HyperEdgeSegment segment,
-    KVector pos,
-    bool vertical,
+    double startPos,
+    double edgeSpacing,
   ) {
-    double p = vertical ? pos.y : pos.x;
-
-    if (createdJunctionPoints.contains((pos.x, pos.y))) {
+    if (segment.isDummy) {
       return;
     }
 
-    bool pointInsideEdgeSegment =
-        p > segment.startCoordinate && p < segment.endCoordinate;
+    double segmentY = startPos + segment.routingSlot * edgeSpacing;
 
-    bool pointAtSegmentBoundary = false;
-    if (segment.incomingCoords.isNotEmpty &&
-        segment.outgoingCoords.isNotEmpty) {
-      pointAtSegmentBoundary =
-          pointAtSegmentBoundary ||
-          (p - segment.incomingCoords.first).abs() < _Channel.tolerance &&
-              (p - segment.outgoingCoords.first).abs() < _Channel.tolerance;
+    for (final port in segment.ports) {
+      double sourceX = port.absoluteAnchor.x;
 
-      pointAtSegmentBoundary =
-          pointAtSegmentBoundary ||
-          (p - segment.incomingCoords.last).abs() < _Channel.tolerance &&
-              (p - segment.outgoingCoords.last).abs() < _Channel.tolerance;
+      for (final edge in port.outgoingEdges) {
+        if (!edge.isSelfLoop) {
+          LPort target = edge.target!;
+          double targetX = target.absoluteAnchor.x;
+
+          if ((sourceX - targetX).abs() > _Channel.tolerance) {
+            double currentY = segmentY;
+            _HyperEdgeSegment currentSegment = segment;
+
+            KVector bend = KVector(sourceX, currentY);
+            edge.bendPoints.add(bend);
+            addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+
+            _HyperEdgeSegment? splitPartner = segment.splitPartner;
+            if (splitPartner != null) {
+              double splitX = splitPartner.incomingCoords[0];
+
+              bend = KVector(splitX, currentY);
+              edge.bendPoints.add(bend);
+              addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+
+              currentY = startPos + splitPartner.routingSlot * edgeSpacing;
+              currentSegment = splitPartner;
+
+              bend = KVector(splitX, currentY);
+              edge.bendPoints.add(bend);
+              addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+            }
+
+            bend = KVector(targetX, currentY);
+            edge.bendPoints.add(bend);
+            addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+          }
+        }
+      }
+    }
+  }
+}
+
+class _SouthToNorthRoutingStrategy extends _RoutingDirectionStrategy {
+  double getPortPositionOnHyperNode(LPort port) {
+    return port.node.position.x + port.position.x + port.anchor.x;
+  }
+
+  PortSide get sourcePortSide => PortSide.north;
+  PortSide get targetPortSide => PortSide.south;
+  void calculateBendPoints(
+    _HyperEdgeSegment segment,
+    double startPos,
+    double edgeSpacing,
+  ) {
+    if (segment.isDummy) {
+      return;
     }
 
-    if (pointInsideEdgeSegment || pointAtSegmentBoundary) {
-      KVectorChain? points = edge.getProperty(junctionPoints);
-      if (points == null) {
-        points = KVectorChain();
-        edge.setProperty(junctionPoints, points);
-      }
+    double segmentY = startPos - segment.routingSlot * edgeSpacing;
 
-      KVector jpoint = pos.clone();
-      points.add(jpoint);
-      createdJunctionPoints.add((jpoint.x, jpoint.y));
+    for (final port in segment.ports) {
+      double sourceX = port.absoluteAnchor.x;
+
+      for (final edge in port.outgoingEdges) {
+        if (!edge.isSelfLoop) {
+          LPort target = edge.target!;
+          double targetX = target.absoluteAnchor.x;
+
+          if ((sourceX - targetX).abs() > _Channel.tolerance) {
+            double currentY = segmentY;
+            _HyperEdgeSegment currentSegment = segment;
+
+            KVector bend = KVector(sourceX, currentY);
+            edge.bendPoints.add(bend);
+            addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+
+            _HyperEdgeSegment? splitPartner = segment.splitPartner;
+            if (splitPartner != null) {
+              double splitX = splitPartner.incomingCoords[0];
+
+              bend = KVector(splitX, currentY);
+              edge.bendPoints.add(bend);
+              addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+
+              currentY = startPos - splitPartner.routingSlot * edgeSpacing;
+              currentSegment = splitPartner;
+
+              bend = KVector(splitX, currentY);
+              edge.bendPoints.add(bend);
+              addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+            }
+
+            bend = KVector(targetX, currentY);
+            edge.bendPoints.add(bend);
+            addJunctionPointIfNecessary(edge, currentSegment, bend, false);
+          }
+        }
+      }
     }
   }
 }
 
 class _HyperEdgeSegment {
   _HyperEdgeSegment(this.routingStrategy);
-  final _WestToEastRoutingStrategy routingStrategy;
+  final _RoutingDirectionStrategy routingStrategy;
   final ports = <LPort>[];
   int mark = 0,
       routingSlot = 0,

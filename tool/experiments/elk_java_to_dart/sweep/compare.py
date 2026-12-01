@@ -1,5 +1,6 @@
 """Compare complete P3 node order, port order, side, constraints and next RNG state."""
 from collections import Counter
+import os
 import gzip
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ exe=work/'bridge'
 subprocess.run(['dart','compile','exe',work/'bridge.dart','-o',exe],check=True)
 counts=Counter()
 corpus = sys.argv[2] if len(sys.argv)>2 else "pairs"
-with subprocess.Popen([exe],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as dart, gzip.open(work/(corpus+'.gz'),'rt') as pairs, (work/(corpus+'-mismatches.ndjson')).open('w') as err:
+with subprocess.Popen([exe],env={**os.environ,"SWEEP_MODEL_ORDER":str(corpus=="sort").lower(),"SWEEP_GREEDY":str(corpus.startswith("greedy")).lower()},stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as dart, gzip.open(work/(corpus+'.gz'),'rt') as pairs, (work/(corpus+'-mismatches.ndjson')).open('w') as err:
     for label in pairs:
         request=next(pairs); reference=json.loads(next(pairs))
         dart.stdin.write(request);dart.stdin.flush()

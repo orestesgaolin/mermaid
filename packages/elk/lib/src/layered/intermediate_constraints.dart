@@ -16,11 +16,12 @@
 /// Omissions (all marked TODO(elk-faithful)):
 ///   - Hierarchical / external-port constraint handling
 ///   - UnsupportedConfigurationException propagation (replaced by assert / no-op)
-///   - Full `PortConstraints` enum; only the `isSideFixed()` notion is ported
-///     (i.e., not FREE and not UNDEFINED → side is fixed).
 library;
 
 import 'cycle_edge_reversal.dart';
+import 'intermediate_ports.dart' show portConstraints;
+
+export 'intermediate_ports.dart' show PortConstraints, portConstraints;
 import 'lgraph.dart';
 import 'phase.dart';
 import 'property.dart';
@@ -71,21 +72,6 @@ enum EdgeConstraint {
   outgoingOnly,
 }
 
-/// Reduced mirror of `org.eclipse.elk.core.options.PortConstraints`.
-/// Only the values relevant to `isSideFixed()` are represented here.
-enum PortConstraints {
-  undefined,
-  free,
-  fixedSide,
-  fixedOrder,
-  fixedRatio,
-  fixedPos;
-
-  /// Mirrors `PortConstraints.isSideFixed()`: true for every value except
-  /// [undefined] and [free].
-  bool get isSideFixed => this != undefined && this != free;
-}
-
 // ---------------------------------------------------------------------------
 // Property constants (top-level, shared by all four processors)
 // ---------------------------------------------------------------------------
@@ -104,11 +90,6 @@ const inLayerConstraint =
 /// ELK: `InternalProperties.EDGE_CONSTRAINT`.
 const edgeConstraint =
     Property<EdgeConstraint>('edgeConstraint', EdgeConstraint.none);
-
-/// Port-order / side-fixedness constraint on a node.
-/// ELK: `LayeredOptions.PORT_CONSTRAINTS`.
-const portConstraints =
-    Property<PortConstraints>('portConstraints', PortConstraints.free);
 
 // ---------------------------------------------------------------------------
 // Private (file-local) Property constants used between pre- and postprocessor

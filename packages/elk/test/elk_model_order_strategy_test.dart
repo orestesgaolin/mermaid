@@ -91,7 +91,7 @@ ElkGraph _fixture(ElkConsiderModelOrder strategy) {
   final base = ElkGraph.fromJson(_fixtureJson);
   return ElkGraph(
     id: base.id,
-    layoutOptions: ElkLayoutOptions(
+    layoutOptions: base.layoutOptions.copyWith(
       direction: ElkDirection.right,
       considerModelOrder: strategy,
     ),

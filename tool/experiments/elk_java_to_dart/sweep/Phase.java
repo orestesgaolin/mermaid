@@ -62,20 +62,20 @@ public class Phase {
                     snap.nodes.indexOf(n.getProperty(InternalProperties.IN_LAYER_LAYOUT_UNIT)),
                     n.getProperty(InternalProperties.IN_LAYER_SUCCESSOR_CONSTRAINTS).stream().map(snap.nodes::indexOf).toList(),
                     assoc == null ? List.of() : assoc.stream().map(snap.nodes::indexOf).toList(),
-                    snap.graphs.indexOf(n.getNestedGraph()),snap.graphs.indexOf(n.getGraph()),snap.ports.indexOf(n.getProperty(InternalProperties.ORIGIN)),name(n.getProperty(LayeredOptions.LAYERING_LAYER_CONSTRAINT))));
+                    snap.graphs.indexOf(n.getNestedGraph()),snap.graphs.indexOf(n.getGraph()),snap.ports.indexOf(n.getProperty(InternalProperties.ORIGIN)),name(n.getProperty(LayeredOptions.LAYERING_LAYER_CONSTRAINT)),snap.ports.indexOf(n.getProperty(InternalProperties.LONG_EDGE_TARGET))));
         }
         for (LPort p : snap.ports)
             ports.add(Arrays.asList(snap.nodes.indexOf(p.getNode()), name(p.getSide()),
                     snap.ports.indexOf(p.getProperty(InternalProperties.ORIGIN)), snap.nodes.indexOf(p.getProperty(InternalProperties.PORT_DUMMY)),
                     p.getIncomingEdges().stream().map(snap.edges::indexOf).toList(),p.getProperty(InternalProperties.INSIDE_CONNECTIONS),
                 q(p.getPosition().x),q(p.getPosition().y),p.getProperty(LayeredOptions.PORT_INDEX),
-                q(p.getSize().y),q(p.getAnchor().y),p.isExplicitlySuppliedPortAnchor()));
-        for (LEdge e : snap.edges) edges.add(List.of(snap.ports.indexOf(e.getSource()), snap.ports.indexOf(e.getTarget())));
+                q(p.getSize().y),q(p.getAnchor().y),p.isExplicitlySuppliedPortAnchor(),p.getProperty(InternalProperties.MODEL_ORDER)));
+        for (LEdge e : snap.edges) edges.add(Arrays.asList(snap.ports.indexOf(e.getSource()), snap.ports.indexOf(e.getTarget()),e.getProperty(InternalProperties.MODEL_ORDER),e.getProperty(InternalProperties.REVERSED)));
         var rng = rng(graph.getProperty(InternalProperties.RANDOM));
         if (System.getProperty("sweep.fixtures") != null) {
             String test = Arrays.stream(Thread.currentThread().getStackTrace())
-                .filter(f -> f.getClassName().endsWith(".LayerSweepCrossingMinimizerTest"))
-                .map(StackTraceElement::getMethodName).filter(n -> !n.equals("setUpAndMinimizeCrossings")).findFirst().orElseThrow();
+                .filter(f -> f.getClassName().endsWith(".LayerSweepCrossingMinimizerTest") || f.getClassName().endsWith(".GreedySwitchProcessorTest"))
+                .map(StackTraceElement::getMethodName).filter(n -> !n.equals("setUpAndMinimizeCrossings") && !n.equals("startGreedySwitcherWithCurrentType")).findFirst().orElseThrow();
             System.out.println("SWEEP " + test);
         } else System.out.println(Models.currentCase);
         System.out.println(List.of(snap.graphs.stream().map(g -> List.of(g.getLayers().size(),g.getProperty(LayeredOptions.THOROUGHNESS),

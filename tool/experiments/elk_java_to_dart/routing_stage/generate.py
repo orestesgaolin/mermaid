@@ -12,7 +12,8 @@ target = here.parents[3] / "packages/elk/lib/src/layered/generated/orthogonal_ro
 root = "org/eclipse/elk/alg/layered/"
 paths = ["p5edges/OrthogonalEdgeRouter", "graph/LGraphUtil", "p5edges/orthogonal/OrthogonalRoutingGenerator",
          "p5edges/orthogonal/HyperEdgeSegmentSplitter", "p5edges/orthogonal/HyperEdgeSegment",
-         "p5edges/orthogonal/direction/WestToEastRoutingStrategy", "p5edges/orthogonal/direction/BaseRoutingDirectionStrategy", "p5edges/orthogonal/HyperEdgeSegmentDependency"]
+         "p5edges/orthogonal/direction/WestToEastRoutingStrategy", "p5edges/orthogonal/direction/BaseRoutingDirectionStrategy", "p5edges/orthogonal/HyperEdgeSegmentDependency",
+         "p5edges/orthogonal/direction/NorthToSouthRoutingStrategy", "p5edges/orthogonal/direction/SouthToNorthRoutingStrategy"]
 
 
 def body(code, method, occurrence=0):
@@ -81,7 +82,7 @@ def translate(s):
 
 
 def generate(sources,license):
-    router,util,channel,splitter,segment,west,base,dependency=sources
+    router,util,channel,splitter,segment,west,base,dependency,north,south=sources
     out=["\n".join(line.rstrip() for line in license.splitlines()), "// Generated from the ELK Layered 0.12.2 orthogonal router.", "part of '../p5_orthogonal_routing.dart';"]
     def emit(source,name,signature,rules=(),occurrence=0):
         s=body(source,name,occurrence)
@@ -109,9 +110,9 @@ def generate(sources,license):
         ("Alignment alignment = node.getProperty(LayeredOptions.ALIGNMENT)","int alignment = node.getProperty(_routingAlignment)"),
         ("case LEFT:","case 1:"),("case RIGHT:","case 2:"),("case CENTER:","case 3:"),("(double) outports","outports")])
     out+=["""class _Channel {
-      _Channel(this.edgeSpacing,this.random);
+      _Channel(this.edgeSpacing,this.random,[_RoutingDirectionStrategy? strategy]) : routingStrategy = strategy ?? _WestToEastRoutingStrategy();
       final double edgeSpacing; final JavaRandom random;
-      final routingStrategy = _WestToEastRoutingStrategy();
+      final _RoutingDirectionStrategy routingStrategy;
       late final double conflictThreshold = 0.5 * edgeSpacing;
       late double criticalConflictThreshold;
       static const tolerance=1e-3, criticalThresholdFactor=0.2;
@@ -164,16 +165,24 @@ def generate(sources,license):
     out+=["}", """class _FreeArea { _FreeArea(this.startPosition,this.endPosition); final double startPosition,endPosition;
                    double get size=>endPosition-startPosition; }
         class _AreaRating { _AreaRating(this.dependencies,this.crossings); int dependencies,crossings; }
-        class _WestToEastRoutingStrategy {
+        abstract class _RoutingDirectionStrategy {
           final createdJunctionPoints=<(double,double)>{}; void clearCreatedJunctionPoints()=>createdJunctionPoints.clear();
-          PortSide get sourcePortSide=>PortSide.east; PortSide get targetPortSide=>PortSide.west;
+          PortSide get sourcePortSide; PortSide get targetPortSide;
+          double getPortPositionOnHyperNode(LPort port);
+          void calculateBendPoints(_HyperEdgeSegment segment,double startPos,double edgeSpacing);
     """]
-    emit(west,"getPortPositionOnHyperNode","double getPortPositionOnHyperNode(LPort port)")
-    emit(west,"calculateBendPoints","void calculateBendPoints(_HyperEdgeSegment segment,double startPos,double edgeSpacing)",[("HyperEdgeSegment splitPartner =","HyperEdgeSegment? splitPartner =")])
     emit(base,"addJunctionPointIfNecessary","void addJunctionPointIfNecessary(LEdge edge,_HyperEdgeSegment segment,KVector pos,bool vertical)")
+    for direction, source in [("WestToEast",west),("NorthToSouth",north),("SouthToNorth",south)]:
+        out.append("} class _"+direction+"RoutingStrategy extends _RoutingDirectionStrategy {")
+        emit(source,"getPortPositionOnHyperNode","double getPortPositionOnHyperNode(LPort port)")
+        for side in ["Source","Target"]:
+            side_body=body(source,"get"+side+"PortSide")
+            value=re.fullmatch(r"\s*return PortSide\.(\w+);\s*",side_body)[1].lower()
+            out.append(f"PortSide get {side.lower()}PortSide => PortSide.{value};")
+        emit(source,"calculateBendPoints","void calculateBendPoints(_HyperEdgeSegment segment,double startPos,double edgeSpacing)",[("HyperEdgeSegment splitPartner =","HyperEdgeSegment? splitPartner =")])
     out+=["}", """class _HyperEdgeSegment {
         _HyperEdgeSegment(this.routingStrategy);
-        final _WestToEastRoutingStrategy routingStrategy;
+        final _RoutingDirectionStrategy routingStrategy;
         final ports = <LPort>[];
         int mark=0, routingSlot=0, inWeight=0, outWeight=0, criticalInWeight=0, criticalOutWeight=0;
         double startPosition=double.nan, endPosition=double.nan; double get startCoordinate=>startPosition; double get endCoordinate=>endPosition;
@@ -224,7 +233,7 @@ if __name__=="__main__":
     with zipfile.ZipFile(args.sources) as jar:
         raw=[jar.read(root+p+".java") for p in paths]
     digest=hashlib.sha256(b"".join(raw)).hexdigest()
-    if digest!='38f48e6238758f3993ee9f56b4f6635d038881758953373c72ccce6bf47fbd0a': raise ValueError(f"Unexpected orthogonal routing source {digest}")
+    if digest!='d82980149d9b15811455ae13f63fed6e2f04070354fb4eec49b26a6f9ab2eea0': raise ValueError(f"Unexpected orthogonal routing source {digest}")
     sources=[re.sub(r"/\*.*?\*/|//[^\n]*","",r.decode(),flags=re.S) for r in raw]
     result=generate(sources,raw[0].decode().split("*/",1)[0]+"*/")
     with tempfile.TemporaryDirectory() as tmp:

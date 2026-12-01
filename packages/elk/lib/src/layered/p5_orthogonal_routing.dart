@@ -81,6 +81,53 @@ class OrthogonalRoutingGenerator implements ILayoutProcessor {
   void process(LGraph graph) => _routeOrthogonal(graph);
 }
 
+/// Routes the upper or lower channel for edges that meet a compound node.
+int routeHierarchyChannel(
+  LGraph graph,
+  Iterable<LNode> source,
+  Iterable<LNode> target,
+  double start,
+  double spacing, {
+  required bool northToSouth,
+}) {
+  final strategy = northToSouth ? _NorthToSouthRoutingStrategy() : _SouthToNorthRoutingStrategy();
+  return _Channel(spacing, graph.getProperty(cycleBreakingRandom) ?? JavaRandom(1), strategy)
+      .routeEdges(source, target, start);
+}
+
 const _routingAlignment = Property<int>('p5.alignment', 0);
 final _floatStorage = Float32List(1);
 double _float32(double value) => (_floatStorage..[0] = value)[0];
+
+/// The self-loop slot assigner uses the orthogonal router's weighted cycle breaker.
+class LoopRoutingSegment {
+  final _segment = _HyperEdgeSegment(_WestToEastRoutingStrategy());
+  final incoming = <LoopRoutingSegment>[], outgoing = <LoopRoutingSegment>[];
+  static void link(LoopRoutingSegment from, LoopRoutingSegment to, int weight) {
+    _HyperEdgeSegmentDependency.createRegular(
+      from._segment,
+      to._segment,
+      weight,
+    );
+  }
+
+  int getRoutingSlot() => _segment.routingSlot;
+  void setRoutingSlot(int value) => _segment.routingSlot = value;
+  void setInWeight(int value) => _segment.inWeight = value;
+  void setOutWeight(int value) => _segment.outWeight = value;
+  int getOutWeight() => _segment.outWeight;
+}
+
+void breakLoopRoutingCycles(List<LoopRoutingSegment> segments, LGraph graph) {
+  final bySegment = {for (final wrapper in segments) wrapper._segment: wrapper};
+  final random = graph.getProperty(cycleBreakingRandom) ?? JavaRandom(1);
+  _Channel(0, random).breakNonCriticalCycles(bySegment.keys.toList(), random);
+  for (final wrapper in segments) {
+    wrapper.incoming.addAll(
+      wrapper._segment.incomingDeps.map((dep) => bySegment[dep.source!]!),
+    );
+    wrapper.outgoing.addAll(
+      wrapper._segment.outgoingDeps.map((dep) => bySegment[dep.target!]!),
+    );
+  }
+}

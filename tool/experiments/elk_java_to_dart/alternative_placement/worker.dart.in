@@ -1,0 +1,125 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/api/graph.dart';
+import 'lib/src/api/options.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/alternative_node_placement.dart';
+import 'lib/src/layered/attached_labels.dart';
+import 'lib/src/layered/intermediate_sizing.dart'
+    show spacingPortsSurroundingTop, spacingPortsSurroundingBottom;
+import 'lib/src/layered/intermediate_ports.dart';
+import 'lib/src/layered/generated/network_simplex_layerer.dart';
+import 'lib/src/layered/p4_bk_node_placer.dart';
+
+double d(dynamic n) => n is String ? double.parse(n) : n.toDouble();
+final spacings = [
+  bkNodeNodeSpacing,
+  bkNodeEdgeSpacing,
+  bkEdgeEdgeSpacing,
+  bkPortPortSpacing,
+  bkLabelNodeSpacing,
+  bkLabelPortSpacing,
+];
+void run(List r) {
+  final g = LGraph();
+  g.setProperty(nodePlacementStrategy, switch (r[0]) {
+    'SIMPLE' => ElkNodePlacement.simple,
+    'NETWORK_SIMPLEX' => ElkNodePlacement.networkSimplex,
+    'LINEAR_SEGMENTS' => ElkNodePlacement.linearSegments,
+    _ => throw ArgumentError(r[0]),
+  });
+  for (var i = 0; i < spacings.length; i++)
+    g.setProperty(spacings[i], d(r[3][i]));
+  g.setProperty(layerThoroughness, r[4] as int);
+  g.setProperty(bkFavorStraightEdges, r[5] as bool);
+  g.setProperty(placementDampening, d(r[6]));
+  if (r[7].isNotEmpty) {
+    g.setProperty(spacingPortsSurroundingTop, d(r[7][0]));
+    g.setProperty(spacingPortsSurroundingBottom, d(r[7][1]));
+  }
+  final nodes = <LNode>[], ports = <LPort>[], rows = <List>[];
+  for (final layerRow in r[1]) {
+    final layer = Layer(g);
+    g.layers.add(layer);
+    layer.size.y = d(layerRow[0]);
+    for (final nr in layerRow[1]) {
+      final n = LNode(g)
+        ..layer = layer
+        ..id = nr[0]
+        ..type = NodeType.values[nr[1]];
+      nodes.add(n);
+      layer.nodes.add(n);
+      n.size.y = d(nr[2]);
+      n.position.y = d(nr[3]);
+      n.margin.top = d(nr[4]);
+      n.margin.bottom = d(nr[5]);
+      for (var i = 0; i < spacings.length; i++)
+        n.setProperty(spacings[i], d(nr[7][i]));
+      n.setProperty(portConstraints, PortConstraints.values[nr[8]]);
+      n.setProperty(placementFlexibility, NodeFlexibility.values[nr[9]]);
+      for (final y in nr[10]) n.labels.add(LLabel()..position.y = d(y));
+      n.setProperty(
+        nodeLabelPlacement,
+        [
+          ElkNodeLabelPlacement.topLeft,
+          ElkNodeLabelPlacement.center,
+          ElkNodeLabelPlacement.bottomCenter,
+        ][nr[11]],
+      );
+      if (nr[12].isNotEmpty) {
+        n.setProperty(spacingPortsSurroundingTop, d(nr[12][0]));
+        n.setProperty(spacingPortsSurroundingBottom, d(nr[12][1]));
+      }
+      if(nr[13].isNotEmpty) n.setProperty(placementIndividualSurrounding,LInsets(d(nr[13][0]),0,d(nr[13][1])));
+      for (final pr in nr[6]) {
+        final p = LPort(n)..side = PortSide.values[pr[0]];
+        n.ports.add(p);
+        ports.add(p);
+        rows.add(pr);
+        p.size.y = d(pr[1]);
+        p.anchor.y = d(pr[2]);
+        p.position.y = d(pr[3]);
+      }
+    }
+  }
+  final edges = <LEdge>[];
+  for (final er in r[2]) {
+    final e = LEdge()
+      ..source = ports[er[0]]
+      ..target = ports[er[1]]
+      ..id = er[2];
+    e.setProperty(bkPriorityStraightness, er[3] as int);
+    edges.add(e);
+  }
+  for (var i = 0; i < ports.length; i++) {
+    final p = ports[i], pr = rows[i];
+    p.incomingEdges
+      ..clear()
+      ..addAll([for (final id in pr[4]) edges[id]]);
+    p.outgoingEdges
+      ..clear()
+      ..addAll([for (final id in pr[5]) edges[id]]);
+    if (pr[6] >= 0) p.setProperty(portDummy, nodes[pr[6]]);
+  }
+  layoutNodePlacement(g).process(g);
+  stdout.writeln(
+    [
+      for (final l in g.layers) ...[
+        l.size.y,
+        for (final n in l.nodes) ...[
+          n.id,
+          n.position.y,
+          n.size.y,
+          for (final p in n.ports) ...[p.position.y, p.anchor.y],
+          for (final label in n.labels) label.position.y,
+          for (final e in n.outgoingEdges) e.id,
+        ],
+      ],
+    ].join(' '),
+  );
+}
+
+void main() {
+  String? line;
+  while ((line = stdin.readLineSync()) != null) run(jsonDecode(line!));
+}

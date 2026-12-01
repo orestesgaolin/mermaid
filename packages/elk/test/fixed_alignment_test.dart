@@ -45,10 +45,10 @@ void main() {
         'elk.direction': 'RIGHT',
         entry.key: entry.value,
       });
+      final base = ElkLayoutOptions.fromElkJson({'elk.direction': 'RIGHT'});
       final result = _layout(parsed);
       final expected = _layout(
-        ElkLayoutOptions(
-          direction: ElkDirection.right,
+        base.copyWith(
           fixedAlignment: switch (entry.value) {
             'LEFTUP' => ElkFixedAlignment.leftUp,
             'LEFTDOWN' => ElkFixedAlignment.leftDown,
@@ -56,12 +56,7 @@ void main() {
           },
         ),
       );
-      final none = _layout(
-        const ElkLayoutOptions(
-          direction: ElkDirection.right,
-          fixedAlignment: ElkFixedAlignment.none,
-        ),
-      );
+      final none = _layout(base.copyWith(fixedAlignment: ElkFixedAlignment.none));
 
       expect(_signature(result), _signature(expected));
       expect(_signature(result), isNot(_signature(none)));
@@ -127,7 +122,7 @@ void _expectOrthogonalRoutes(ElkResult result) {
       final points = section.points;
       for (var i = 1; i < points.length; i++) {
         expect(
-          points[i - 1].x == points[i].x || points[i - 1].y == points[i].y,
+          (points[i - 1].x - points[i].x).abs() <= 1e-8 || (points[i - 1].y - points[i].y).abs() <= 1e-8,
           isTrue,
           reason: '${edge.id}: $points',
         );

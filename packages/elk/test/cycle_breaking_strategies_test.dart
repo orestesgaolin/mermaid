@@ -148,6 +148,10 @@ ElkGraph _modelOrderFixture(Map<String, dynamic> cycleOptions) =>
 ElkGraph _depthFirstFixture(ElkCycleBreaking strategy) => ElkGraph(
   layoutOptions: ElkLayoutOptions(
     direction: ElkDirection.right,
+    spacingEdgeEdge: 20,
+    separateConnectedComponents: true,
+    hierarchyHandling: ElkHierarchyHandling.separateChildren,
+    improveStraightness: true,
     cycleBreaking: strategy,
   ),
   children: const [

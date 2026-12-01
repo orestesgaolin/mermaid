@@ -31,17 +31,59 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
-import '../lgraph.dart' show LNode;
-
 class NGraph {
   final nodes = <NNode>[];
+  NNode? makeConnected() {
+    int id = 0;
+    for (var n in nodes) {
+      n._internalId = id++;
+    }
+    List<NNode> ccRep = findConCompRepresentatives();
+    NNode? root;
+    if (ccRep.length > 1) {
+      root = createArtificialRootAndConnect(ccRep);
+    }
+    return root;
+  }
+
+  NNode createArtificialRootAndConnect(List<NNode> nodesToConnect) {
+    NNode root = NNode(this, null);
+    for (var src in nodesToConnect) {
+      NEdge(root, src, delta: 0, weight: 0);
+    }
+    return root;
+  }
+
+  List<NNode> findConCompRepresentatives() {
+    List<NNode> ccRep = [];
+    List<bool> mark = List<bool>.filled(nodes.length, false);
+
+    for (var node in nodes) {
+      if (!mark[node._internalId]) {
+        ccRep.add(node);
+        dfs(node, mark);
+      }
+    }
+    return ccRep;
+  }
+
+  void dfs(NNode node, List<bool> mark) {
+    if (mark[node._internalId]) {
+      return;
+    }
+    mark[node._internalId] = true;
+    for (var edge in node._connected) {
+      NNode other = edge._other(node);
+      dfs(other, mark);
+    }
+  }
 }
 
 class NNode {
   NNode(NGraph graph, this.origin) {
     graph.nodes.add(this);
   }
-  final LNode origin;
+  final Object? origin;
   int layer = 0;
   int _internalId = 0;
   bool _treeNode = false;
@@ -83,7 +125,7 @@ class NEdge {
   }
   final NNode source, target;
   final int delta;
-  final double weight;
+  double weight;
   int _internalId = 0;
   bool _treeEdge = false;
   NNode _other(NNode some) {

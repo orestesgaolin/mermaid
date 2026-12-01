@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'lib/src/layered/generated/sweep_hierarchy.dart';
+import 'lib/src/layered/generated/sort_by_input.dart';
+import 'lib/src/layered/intermediate_edges.dart' as edgeProps;
 import 'lib/src/layered/intermediate_constraints.dart' show layerConstraint, LayerConstraint;
 import 'lib/src/layered/generated/greedy_cycle_breaker.dart' show cycleBreakingRandom;
 import 'lib/src/layered/generated/network_simplex_layerer.dart' show layerThoroughness;
@@ -73,19 +75,23 @@ List run(List input) {
     ports[i].size.y=double.parse(p[9]);
     ports[i].anchor.y=double.parse(p[10]);
     ports[i].explicitlySuppliedPortAnchor=p[11];
+    if(p.length>12 && p[12]!=null) ports[i].setProperty(modelOrder,p[12]);
     if(p[2]>=0)ports[i].setProperty(northSouthOriginPort,ports[p[2]]);
     if(p[3]>=0)ports[i].setProperty(portDummy,nodes[p[3]]);
   }
-  for(final edge in input[3]) edges.add(LEdge()..source=ports[edge[0]]..target=ports[edge[1]]);
+  for(final e in input[3]) {final edge=LEdge()..source=ports[e[0]]..target=ports[e[1]];
+    if(e.length>2){if(e[2]!=null)edge.setProperty(edgeModelOrder,e[2]);edge.reversed=e[3];}edges.add(edge); }
   for(int i=0;i<ports.length;i++){
     ports[i].incomingEdges..clear()..addAll([for(final k in input[2][i][4])edges[k]]);
   }
   for(int i=0;i<nodes.length;i++){
-    final origin=input[1][i][9];
+    final n=input[1][i]; if(n.length>11 && n[11]>=0)nodes[i].setProperty(edgeProps.longEdgeTarget,ports[n[11]]);
+    final origin=n[9];
     if(origin>=0) nodes[i].setProperty(sweepOrigin,ports[origin]);
   }
   final decisions=<bool>[];
-  LayerSweepCrossingMinimizer(generated:true,onSweepDecision:decisions.add).process(graphs.first);
+  final minimizer=LayerSweepCrossingMinimizer(generated:true,onSweepDecision:decisions.add);
+  if(Platform.environment["SWEEP_MODEL_ORDER"]=="true"){SortByInputModelProcessor().process(graphs.first);}else if(Platform.environment["SWEEP_GREEDY"]=="true"){minimizer.processGreedy(graphs.first);}else{minimizer.process(graphs.first); }
   return [[for(final graph in graphs)[for(final l in graph.layers) [for(final n in l.nodes)nodes.indexOf(n)]]],
     [for(final n in nodes)[for(final p in n.ports)ports.indexOf(p)]],
     [for(final p in ports)enumName(p.side)],[for(final n in nodes)enumName(n.getProperty(portConstraints))],[random.equivalentSeed,if(random is FixtureRandom)...[random.current,random.delta,random.bit]],decisions];
@@ -94,7 +100,12 @@ List run(List input) {
 void main(){
   String? line;
   while((line=stdin.readLineSync())!=null){
-    try {stdout.writeln(jsonEncode(run(jsonDecode(line!))));}
+    try {
+      final result=run(jsonDecode(line!));
+      if(Platform.environment['SWEEP_PERM']=='true'){
+        stdout.writeln('order '+[for(final layer in result[0][0])...layer,for(final ports in result[1])...ports].join(' '));
+      }else{stdout.writeln(jsonEncode(result));}
+    }
     catch(e,s){stdout.writeln(jsonEncode({'error':'$e','stack':'$s'}));}
   }
 }

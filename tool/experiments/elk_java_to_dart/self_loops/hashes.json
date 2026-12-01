@@ -1,0 +1,18 @@
+{
+  "org/eclipse/elk/alg/layered/intermediate/loops/ordering/PortRestorer.java": "ec82ecf43fbcffcebf436598a1447f7a5cd6e9f146ec69562b84961b8dbe5537",
+  "org/eclipse/elk/alg/layered/intermediate/loops/ordering/PortSideAssigner.java": "52238f0c812fa1ef47b5faba49879b584874cb6f5b83b229bd61fa5ea4a9fbc9",
+  "org/eclipse/elk/alg/layered/intermediate/loops/routing/LabelPlacer.java": "a959dcf9724417b0f7ebf9e3a3ed553ef636420876c74d6c948eaad6cb07ebd6",
+  "org/eclipse/elk/alg/layered/intermediate/loops/routing/OrthogonalSelfLoopRouter.java": "0163aa71a012b3b9de53ca585c345395eee2cbb25b73abdb1f56f133c784bf59",
+  "org/eclipse/elk/alg/layered/intermediate/loops/routing/RoutingDirector.java": "b138a51aecb20806528fd6233e66817451791ab50ccbc33609f334d7b8f81617",
+  "org/eclipse/elk/alg/layered/intermediate/loops/routing/RoutingSlotAssigner.java": "fcac7be7494e7b71e48539143cf033e58efa2378916f0ac5bf1f5d945539a95b",
+  "org/eclipse/elk/alg/layered/intermediate/loops/SelfHyperLoop.java": "f797385bcda3897de9028583d128c24b8ad6bb3ae75796bac71e375419f4c1aa",
+  "org/eclipse/elk/alg/layered/intermediate/loops/SelfHyperLoopLabels.java": "f7b31060512c80fead58bd28c496e2b0d60e9d4b561c129e29598c4e26662b25",
+  "org/eclipse/elk/alg/layered/intermediate/loops/SelfLoopEdge.java": "6cdebed16ef6fa09eccdf929cfa068fbcd29861b599c634aa8327547dd1ab4f3",
+  "org/eclipse/elk/alg/layered/intermediate/loops/SelfLoopHolder.java": "5fb47154b50c6f9bb90ce055e1dcbdade29a7d04c664afbbe8b2c7295bf5f328",
+  "org/eclipse/elk/alg/layered/intermediate/loops/SelfLoopPort.java": "01be2b57b2eab90f75e2a0e6bfbfd9f21951151d85d7a43193bb47a5cb9261c7",
+  "org/eclipse/elk/alg/layered/intermediate/loops/SelfLoopType.java": "ae1bb56ae035e2d009f113c0b3e3dfe43d4133fd2561068c106ddee7375eb870",
+  "org/eclipse/elk/alg/layered/intermediate/SelfLoopPortRestorer.java": "0d7a3f886a42e08934a5acb559d07a6045af85246c1eea936603d671ada3615d",
+  "org/eclipse/elk/alg/layered/intermediate/SelfLoopPostProcessor.java": "e24350377aec0927cc1f933131530aa8866c48d21899d7e02422f761606ef6be",
+  "org/eclipse/elk/alg/layered/intermediate/SelfLoopPreProcessor.java": "69788253ac0d2b9fd2469e1a96f702ca23b28d61a61738c903fa208981cd09df",
+  "org/eclipse/elk/alg/layered/intermediate/SelfLoopRouter.java": "2edf2f80d25e2b3ab92be344efb78cb0592005b642bde6d454ec25a5260047b2"
+}

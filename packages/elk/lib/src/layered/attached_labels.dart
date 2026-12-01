@@ -29,6 +29,7 @@ void placePortLabels(LNode node) {
   final placement = node.getProperty(nodeLabelPlacement);
   final nodeGap = node.graph.getProperty(nodeLabelSpacing);
   var labelY = switch (placement) {
+    ElkNodeLabelPlacement.outsideTopLeft => -nodeGap - total,
     ElkNodeLabelPlacement.topLeft => 0.0,
     ElkNodeLabelPlacement.topCenter => nodeGap,
     ElkNodeLabelPlacement.center => (height - total) / 2,
@@ -37,7 +38,7 @@ void placePortLabels(LNode node) {
   for (final label in node.labels) {
     final w = transpose ? label.size.y : label.size.x;
     final h = transpose ? label.size.x : label.size.y;
-    var x = placement == ElkNodeLabelPlacement.topLeft ? 0.0 : (width - w) / 2;
+    var x = (placement == ElkNodeLabelPlacement.topLeft || placement == ElkNodeLabelPlacement.outsideTopLeft) ? 0.0 : (width - w) / 2;
     var y = labelY;
     if (mirror) {
       if (transpose) {
@@ -52,6 +53,7 @@ void placePortLabels(LNode node) {
   }
   final gap = node.graph.getProperty(portLabelSpacing);
   final stackGap = node.graph.getProperty(labelStackSpacing);
+  final horizontalLabels = <PortSide,List<(LPort,double,double,double)>>{};
   for (final port in node.ports) {
     final pw = transpose ? port.size.y : port.size.x;
     final ph = transpose ? port.size.x : port.size.y;
@@ -73,13 +75,29 @@ void placePortLabels(LNode node) {
             final value => value,
           }
         : port.side;
+    final siblings = node.ports.where((p) => p.side == port.side).toList();
+    // NodeContext iterates west/south in reverse clockwise order. With two
+    // ports the first label is placed on its other side by upstream ELK.
+    final first = switch(port.side) {
+      PortSide.west || PortSide.south => siblings.last,
+      _ => siblings.first,
+    };
+    final firstOfTwo = siblings.length == 2 && first == port;
+    if (outputSide == PortSide.north || outputSide == PortSide.south) {
+      final left = transpose ? port.position.y : port.position.x;
+      final outputX = !transpose && mirror ? width - left - pw : left;
+      final labelWidth = port.labels.fold(0.0,(maxWidth,l) =>
+        math.max(maxWidth, transpose ? l.size.y : l.size.x));
+      (horizontalLabels[outputSide] ??= []).add((port,outputX+pw+gap,labelWidth,height));
+    }
     var cursor = 0.0;
     for (final label in port.labels) {
       final w = transpose ? label.size.y : label.size.x;
       final h = transpose ? label.size.x : label.size.y;
-      var x = outputSide == PortSide.west ? -gap - w : pw + gap;
+      final horizontalSide = outputSide == PortSide.north || outputSide == PortSide.south;
+      var x = (outputSide == PortSide.west || (horizontalSide && firstOfTwo)) ? -gap - w : pw + gap;
       var y =
-          (outputSide == PortSide.north ? -gap - height : ph + gap) + cursor;
+          ((outputSide == PortSide.north || (!horizontalSide && firstOfTwo)) ? -gap - height : ph + gap) + cursor;
       if (mirror) {
         if (transpose) {
           y = ph - y - h;
@@ -92,12 +110,35 @@ void placePortLabels(LNode node) {
       cursor += h + stackGap;
     }
   }
+  // Java's constrained outside placement stacks overlapping labels on north
+  // and south borders when more than two ports share a side.
+  for(final entry in horizontalLabels.entries) {
+    if(entry.value.length <= 2) continue;
+    final ordered = entry.value.where((v)=>v.$1.labels.isNotEmpty).toList()
+      ..sort((a,b)=>a.$2.compareTo(b.$2));
+    final placed = <(double,double,double)>[];
+    for(final item in ordered) {
+      final (port,x,w,h) = item;
+      final overlaps = placed.where((v)=>v.$1 >= x).toList()
+        ..sort((a,b)=>a.$2.compareTo(b.$2));
+      var y=0.0;
+      for(final (_,top,bottom) in overlaps) {
+        if(y < bottom+gap && y+h+gap > top) y=bottom+gap;
+      }
+      placed.add((x+w,y,y+h));
+      final delta = entry.key==PortSide.north ? -y : y;
+      for(final label in port.labels) {
+        if(transpose) { label.position.x += mirror ? -delta : delta; }
+        else { label.position.y += delta; }
+      }
+    }
+  }
 }
 
 /// End labels follow the first/last routed segment, after cycle restoration.
 /// Center labels have already reserved space through their layout dummies.
 void placeEndLabels(LEdge edge) {
-  if (edge.source == null || edge.target == null) return;
+  if (edge.source == null || edge.target == null || edge.isSelfLoop) return;
   final points = [
     edge.source!.absoluteAnchor,
     ...edge.bendPoints.points,
@@ -107,50 +148,6 @@ void placeEndLabels(LEdge edge) {
       edge.source!.node.graph.getProperty(edgeLabelSpacing) +
       edge.getProperty(labelEdgeThickness) / 2;
   final stackGap = edge.source!.node.graph.getProperty(labelStackSpacing);
-  if (edge.isSelfLoop && points.length > 1) {
-    var best = 0, length = -1.0;
-    final node = edge.source!.node;
-    for (var i = 0; i < points.length - 1; i++) {
-      final mx = (points[i + 1].x + points[i].x) / 2,
-          my = (points[i + 1].y + points[i].y) / 2;
-      final distance =
-          math.max(
-            0.0,
-            math.max(node.position.x - mx, mx - node.position.x - node.size.x),
-          ) +
-          math.max(
-            0.0,
-            math.max(node.position.y - my, my - node.position.y - node.size.y),
-          );
-      if (distance > length) {
-        length = distance;
-        best = i;
-      }
-    }
-    final a = points[best], b = points[best + 1];
-    final horizontal = (b.x - a.x).abs() >= (b.y - a.y).abs();
-    var offset = gap;
-    for (final label in edge.labels.where(
-      (l) => l.getProperty(labelPlacement) == ElkEdgeLabelPlacement.center,
-    )) {
-      label.position.x = (a.x + b.x - label.size.x) / 2;
-      label.position.y = (a.y + b.y - label.size.y) / 2;
-      if (horizontal) {
-        label.position.y =
-            (a.y + b.y) / 2 +
-            ((a.y + b.y) / 2 > node.position.y + node.size.y
-                ? offset
-                : -offset - label.size.y);
-      } else {
-        label.position.x =
-            (a.x + b.x) / 2 +
-            ((a.x + b.x) / 2 > node.position.x + node.size.x
-                ? offset
-                : -offset - label.size.x);
-      }
-      offset += (horizontal ? label.size.y : label.size.x) + stackGap;
-    }
-  }
   for (final placement in [
     ElkEdgeLabelPlacement.tail,
     ElkEdgeLabelPlacement.head,

@@ -33,6 +33,7 @@
 /// behaviour finds crossing-free layouts where they exist, as ELK does.
 library;
 
+import 'generated/greedy_switch.dart';
 import 'barycenter_calculation.dart';
 import 'generated/binary_indexed_tree.dart';
 import 'generated/crossing_count.dart';
@@ -134,14 +135,20 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
   final void Function(bool)? onSweepDecision;
   final bool generated;
 
-  void prepareModelOrder(LGraph graph) {
-    final order = [for (final layer in graph.layers) layer.nodes];
-    _applyInitialModelOrder(
-      order,
-      graph.getProperty(forceNodeModelOrder)
-          ? ModelOrderStrategy.preferNodes
-          : graph.getProperty(considerModelOrder),
-    );
+  /// ELK's separate two-sided postprocessor, run only on nonhierarchical graphs.
+  void processGreedy(LGraph graph) {
+    final order = _buildOrder(graph.layers);
+    if (order.every((layer) => layer.isEmpty) ||
+        (order.length == 1 && order.first.length == 1))
+      return;
+    _assignIds(order);
+    final random =
+        graph.getProperty(cycleBreakingRandom) ?? JavaRandom(_randomSeed);
+    graph.setProperty(cycleBreakingRandom, random);
+    random.nextLongSeed();
+    onSweepDecision?.call(true);
+    TwoSidedGreedy(order, _countPorts(order)).run(random);
+    _SweepCopy(order).transferToGraph(graph, fixPortOrder: true);
   }
 
   @override
@@ -362,7 +369,9 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       );
       graph.driver = driver;
       driver.run();
-      final parent = graph.graph.parentNode;
+      final parent = identical(graph.graph, root)
+          ? null
+          : graph.graph.parentNode;
       if (parent != null &&
           graph.best != null &&
           parent.ports.any((p) => p.getProperty(insideConnections))) {

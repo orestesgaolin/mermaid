@@ -1,0 +1,110 @@
+package comparison;
+
+import static org.junit.Assert.assertEquals;
+import java.io.*;
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.graph.LNode.NodeType;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import com.google.common.base.Strings;
+import org.eclipse.elk.graph.text.ElkGraphStandaloneSetup;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.options.*;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.xtext.resource.XtextResourceSet;
+
+public final class PreserveOrder {
+    private final boolean useDefaultEdgeConfig=true,useDefaultPortConfig=true,useDefaultNodeConfig=true,addRandomEdgeLabels=false;
+    private static final int DEFAULT_LABEL_FONT_SIZE=10;
+    // UPSTREAM_METHODS
+    static String model;
+    static int checks, sorts, sweeps;
+    static Process sort, sweep;
+    public static Runnable calculate(LGraph graph,boolean sorting) {
+        try {
+            var bytes = new ByteArrayOutputStream();
+            var out = System.out;
+            Phase snap;
+            try {
+                System.setOut(new PrintStream(bytes));
+                snap = Phase.before(graph);
+            } finally {System.setOut(out);}
+            var process = sorting ? sort : sweep;
+            process.outputWriter().write(bytes.toString().lines().skip(1).findFirst().orElseThrow()+"\n");
+            process.outputWriter().flush();
+            String response=process.inputReader().readLine();
+            if(response == null || !response.startsWith("order ")) throw new AssertionError(model+": "+response);
+            var ids = Arrays.stream(response.substring(6).split(" ")).mapToInt(Integer::parseInt).iterator();
+            List<List<LNode>> layers=new ArrayList<>();
+            for(Layer layer:graph) {
+                var nodes = new ArrayList<LNode>();
+                for(int i=0;i<layer.getNodes().size();i++) nodes.add(snap.nodes.get(ids.nextInt()));
+                layers.add(nodes);
+            }
+            List<List<LPort>> ports=new ArrayList<>();
+            for(LNode n:snap.nodes) {
+                var ordered=new ArrayList<LPort>();
+                for(int i=0;i<n.getPorts().size();i++) ordered.add(snap.ports.get(ids.nextInt()));
+                ports.add(ordered);
+            }
+            if(ids.hasNext())throw new AssertionError(model+" extra native output");
+            return () -> {
+                int i=0;
+                for(Layer layer:graph) Collections.copy(layer.getNodes(),layers.get(i++));
+                i=0;
+                for(LNode n:snap.nodes) Collections.copy(n.getPorts(),ports.get(i++));
+                if(sorting){sorts++;return;}
+                sweeps++;
+                if(Boolean.getBoolean("mutate")){
+                    for(Layer layer:graph){
+                        int first=-1;
+                        for(int j=0;j<layer.getNodes().size();j++)if(layer.getNodes().get(j).getType()==NodeType.NORMAL){
+                            if(first>=0){Collections.swap(layer.getNodes(),first,j);break;}
+                            first=j;
+                        }
+                    }
+                }
+                new PreserveOrder().preserveNodeAndEdgeOrder(graph);
+                checks++;
+            };
+        } catch(IOException e){throw new RuntimeException(e);}
+    }
+    static Process worker(String file,boolean sorting)throws Exception{
+        var process=new ProcessBuilder(file).redirectError(ProcessBuilder.Redirect.INHERIT);
+        process.environment().put("SWEEP_MODEL_ORDER",Boolean.toString(sorting));
+        process.environment().put("SWEEP_PERM","true");
+        return process.start();
+    }
+    public static void main(String[] args)throws Exception{
+        var setup=new ElkGraphStandaloneSetup().createInjectorAndDoEMFRegistration();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        sort=worker(args[0],true);sweep=worker(args[0],false);
+        var official=new PreserveOrder();
+        try {
+            for(int i=1;i<args.length;i++){
+                model=args[i];
+                var set=setup.getInstance(XtextResourceSet.class);
+                var resource=set.getResource(URI.createFileURI(model),true);
+                org.eclipse.emf.ecore.util.EcoreUtil.resolveAll(resource);
+                if(!resource.getErrors().isEmpty())throw new AssertionError(resource.getErrors());
+                ElkNode graph=(ElkNode)resource.getContents().get(0);
+                LayoutConfigurator config=new LayoutConfigurator();
+                config.configure(ElkNode.class).setProperty(CoreOptions.ALGORITHM,LayeredOptions.ALGORITHM_ID);
+                ElkUtil.applyVisitors(graph,config);
+                ElkUtil.applyVisitors(graph,official.preserveOrderConfigurator());
+                official.applyDefaultConfiguration(graph); official.ensureSensibleLabelSize(graph);
+                new RecursiveGraphLayoutEngine().layout(graph,new BasicProgressMonitor());
+            }
+        }finally{sort.destroy();sweep.destroy();}
+        if(sorts<args.length-1 || checks<args.length-1)throw new AssertionError("Missing pipeline invocations");
+        System.out.printf("%d official preserve-order models; %d native sorts; %d native sweeps checked by original assertion%n",args.length-1,sorts,checks);
+    }
+}

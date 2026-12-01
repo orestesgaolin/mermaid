@@ -1,83 +1,50 @@
-"""Verify the default and generated port distributors through the public layout API."""
+"""Compare the native package with released Java ELK on public JSON examples."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 
-
-def read_records(path):
-    return [json.loads(line) for line in path.read_text().splitlines()]
-
-
-def read_port_changes(path):
-    changes = {}
-    for record in read_records(path):
-        key = (record.pop("mode"), record.pop("name"))
-        if key in changes:
-            raise ValueError(f"duplicate port migration record: {key}")
-        changes[key] = record
-    return changes
-
-
-def apply_port_changes(references, changes, mode):
-    migrated = 0
-    for reference in references:
-        delta = changes.pop((mode, reference["name"]), {})
-        migrated += bool(delta)
-        for field, values in delta.items():
-            previous = reference[field]
-            if field == "bounds":
-                reference[field] = values
-            else:
-                for element, value in values.items():
-                    if previous[element] == value:
-                        raise ValueError(
-                            f"redundant change: {mode} {reference['name']} {field} {element}"
-                        )
-                    previous[element] = value
-    return migrated
-
-
 here = Path(__file__).resolve().parent
+sys.path.insert(0,str(here/"public_layout"))
+from geometry import canonical, same
+
 repo = here.parents[2]
 out = Path(sys.argv[1]).resolve()
-shutil.copytree(repo / "packages/elk/lib", out / "lib")
-shutil.copyfile(here / "tree/layout.dart.in", out / "layout.dart")
-cases = json.loads((repo / "packages/elk/tool/validation/graphs.json").read_text())
-(out / "default.json").write_text(json.dumps(cases))
-for case in cases:
-    case["graph"]["layoutOptions"].update({
-        "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-        "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
-    })
-(out / "forced.json").write_text(json.dumps(cases))
-
-changes = read_port_changes(here / "fixtures/port-distribution.ndjson")
-for backend, flags in (
-    ("shipping", []),
-    ("generated", ["-Delk.experimental.portDistribution=true"]),
-):
-    directory = out / backend
-    directory.mkdir()
-    executable = directory / "layout"
-    subprocess.run(
-        ["dart", "compile", "exe", *flags, "layout.dart", "-o", executable],
-        cwd=out, check=True,
-    )
-    for mode in ("default", "forced"):
-        actual = directory / f"{mode}.ndjson"
-        with actual.open("w") as stream:
-            subprocess.run([executable, out / f"{mode}.json"], stdout=stream, check=True)
-        results = read_records(actual)
-        references = read_records(here / "fixtures" / actual.name)
-        if len(results) != len(references) or len(results) != len(cases):
-            raise ValueError(f"{backend}/{mode}: expected {len(cases)} complete results")
-        migrated = apply_port_changes(references, changes, mode) if backend == "generated" else 0
-        changed = [r["name"] for r, ref in zip(results, references) if r != ref]
-        if changed:
-            raise ValueError(f"{backend}/{mode} geometry changed: {changed}")
-        print(f"{backend}/{mode}: {len(cases)} exact layouts "
-              f"({migrated} with reviewed port distribution changes)")
-if changes:
-    raise ValueError(f"unknown port migration records: {list(changes)}")
+release = Path(sys.argv[2]).resolve()
+out.mkdir(parents=True,exist_ok=True)
+json_cp = out / "json-classpath.txt"
+subprocess.run([os.environ.get("MVN","mvn"),"-B","-ntp","-q","-f",here/"public_layout/pom.xml",
+                "-Dmdep.outputFile="+str(json_cp),"org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath"],check=True)
+cp=os.pathsep.join([str(out),(release/"classpath.txt").read_text().strip(),json_cp.read_text().strip()])
+subprocess.run(["javac","-cp",cp,"-d",out,here/"public_layout/JsonLayout.java"],check=True)
+shutil.copytree(repo/"packages/elk/lib",out/"lib",dirs_exist_ok=True)
+shutil.copyfile(here/"public_layout/bridge.dart.in",out/"layout.dart")
+exe=out/"layout"
+subprocess.run(["dart","compile","exe",out/"layout.dart","-o",exe],cwd=out,check=True)
+cases=json.loads((repo/"packages/elk/tool/validation/graphs.json").read_text())
+failures=[]
+for mode in ("default","forced"):
+    inputs = out / mode / "input"
+    actual = out / mode / "dart"
+    inputs.mkdir(parents=True,exist_ok=True)
+    for i,case in enumerate(cases):
+        graph=case["graph"]
+        if mode=="forced":
+            graph["layoutOptions"].update({"elk.layered.considerModelOrder.strategy":"NODES_AND_EDGES",
+                                          "elk.layered.crossingMinimization.forceNodeModelOrder":"true"})
+        (inputs/f"{i}.json").write_text(json.dumps(graph))
+    java=subprocess.run(["java","-cp",cp,"comparison.JsonLayout"],
+        input="".join(json.dumps(c["graph"])+"\n" for c in cases),text=True,stdout=subprocess.PIPE,check=True)
+    references=java.stdout.splitlines()
+    if len(references)!=len(cases):raise AssertionError("Incomplete Java output")
+    subprocess.run([exe,inputs,actual],check=True)
+    for i,case in enumerate(cases):
+        expected=canonical(json.loads(references[i]))
+        (out/mode/f"{i}.java.json").write_text(json.dumps(expected))
+        native=json.loads((actual/f"{i}.json").read_text())
+        differences=[name for name in expected if not same(expected[name],native[name])]
+        if differences:failures.append((mode,case["name"],differences))
+    print(mode, len(cases),"public layouts compared with the released Java binary",flush=True)
+if failures:raise AssertionError(f"Public geometry differs: {failures}")

@@ -111,7 +111,7 @@ void main() {
     }
   });
 
-  test('long-edge join merges and deduplicates segment junctions', () {
+  test('long-edge join retains junctions from both segments in Java order', () {
     final graph = LGraph();
     final layers = [Layer(graph), Layer(graph), Layer(graph)];
     graph.layers.addAll(layers);
@@ -145,7 +145,7 @@ void main() {
           ?.points
           .map((point) => (point.x, point.y))
           .toList(),
-      [(20, 10), (70, 15)],
+      [(20, 10), (20, 10), (70, 15)],
     );
   });
 

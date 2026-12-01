@@ -67,7 +67,7 @@ class GeneratedNetworkSimplexLayerer implements ILayoutProcessor {
         while (layers.length <= nNode.layer) {
           layers.add(Layer(layeredGraph));
         }
-        LNode lNode = nNode.origin;
+        LNode lNode = nNode.origin as LNode;
         _setLayer(lNode, layers[nNode.layer]);
       }
 

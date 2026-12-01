@@ -35,7 +35,9 @@ class SweepDriver {
   final void Function(bool forward, bool firstSweep) sweep;
   final void Function() saveCurrent, saveBest;
   bool firstTry = false;
-  bool secondTry = false;
+  // Both ELK 0.12.2 properties have the id "firstTryWithInitialOrder".
+  bool get secondTry => firstTry;
+  set secondTry(bool value) => firstTry = value;
 
   void run() {
     int bestCrossings = 0x7fffffff;

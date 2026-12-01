@@ -97,7 +97,7 @@ def translate(text):
         "in layeredGraph)": "in layeredGraph.layers)",
         "layers.add(layers.size(), Layer(layeredGraph))": "layers.add(Layer(layeredGraph))",
         "lNode.setLayer(layers.get(nNode.layer))": "_setLayer(lNode, layers[nNode.layer])",
-        "(LNode) nNode.origin": "nNode.origin",
+        "(LNode) nNode.origin": "nNode.origin as LNode",
         ".getLayerlessNodes()": ".layerlessNodes",
         ".getNodes()": ".nodes",
         ".getOutgoingEdges()": ".outgoingEdges",

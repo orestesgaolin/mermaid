@@ -27,7 +27,7 @@ void main() {
       () {
         final input = <String, dynamic>{
           'id': 'root',
-          'layoutOptions': {'elk.direction': direction.name.toUpperCase()},
+          'layoutOptions': {'elk.direction': direction.name.toUpperCase(), 'elk.padding': '[top=0,left=0,bottom=0,right=0]'},
           'children': [
             {
               'id': 'cluster',

@@ -22,15 +22,15 @@ GRAPH = """
 import 'dart:collection';
 import 'dart:math' as math;
 
-import '../lgraph.dart' show LNode;
 
 class NGraph {
   final nodes = <NNode>[];
+  // COMPONENT_METHODS
 }
 
 class NNode {
   NNode(NGraph graph, this.origin) { graph.nodes.add(this); }
-  final LNode origin;
+  final Object? origin;
   int layer = 0;
   int _internalId = 0;
   bool _treeNode = false;
@@ -56,7 +56,7 @@ class NEdge {
   }
   final NNode source, target;
   final int delta;
-  final double weight;
+  double weight;
   int _internalId = 0;
   bool _treeEdge = false;
 """
@@ -170,8 +170,27 @@ def generate(sources):
                           "ArgumentError('Node is not part of this edge')")
     headers = list(dict.fromkeys(source.split("*/", 1)[0].rstrip() + "*/" for source in sources.values()))
     header = "\n".join(line.rstrip() for block in headers for line in block.splitlines())
+    components = []
+    for name in ("makeConnected", "createArtificialRootAndConnect", "findConCompRepresentatives", "dfs"):
+        text = java_method(plain("NGraph"), name)
+        text = re.sub(r"\b(public |private |final )", "", text)
+        for before, after in {
+            "NNode makeConnected()": "NNode? makeConnected()",
+            "NNode root = null;": "NNode? root;",
+            "for (NNode ": "for (var ", "for (NEdge ": "for (var ", " : ": " in ",
+            "internalId": "_internalId", "getConnectedEdges()": "_connected", "getOther(": "_other(",
+            "nodes.size()": "nodes.length", "ccRep.size()": "ccRep.length",
+            "Lists.newArrayList()": "[]", "boolean[]": "List<bool>",
+            "new boolean[nodes.length]": "List<bool>.filled(nodes.length, false)", "Arrays.fill(mark, false);": "",
+            "NNode.of().create(this)": "NNode(this, null)",
+        }.items():
+            text = text.replace(before, after)
+        text = re.sub(r"NEdge\.of\(\)\s*\.delta\(0\)\s*\.weight\(0\)\s*\.source\(root\)\s*\.target\(src\)\s*\.create\(\);",
+                      "NEdge(root, src, delta: 0, weight: 0);", text)
+        components.append(text)
+    graph = GRAPH.replace("// COMPONENT_METHODS", "\n".join(components))
     return (header + "\n// Generated from ELK 0.12.2 NetworkSimplex.java.\n"
-            + GRAPH + other + "\n}\n" + STATE + "\n".join(constants) + "\n" + methods + "\n}\n")
+            + graph + other + "\n}\n" + STATE + "\n".join(constants) + "\n" + methods + "\n}\n")
 
 
 def main():

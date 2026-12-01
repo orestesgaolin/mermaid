@@ -1,0 +1,41 @@
+package comparison;
+
+import java.io.*;
+import java.util.*;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.graph.LNode.NodeType;
+import org.junit.Assert;
+
+public class Assertions {
+    static long checks;
+    static void assertTrue(boolean value) {checks++; Assert.assertTrue(value);}
+    // ORIGINAL_ASSERTIONS
+    public static void main(String[] args) throws Exception {
+        var reader = new BufferedReader(new InputStreamReader(System.in));
+        var test = new Assertions();
+        String line;
+        while ((line=reader.readLine())!=null) {
+            var fields = new StringTokenizer(line);
+            int phase = Integer.parseInt(fields.nextToken());
+            var graph = new LGraph();
+            int layerCount = Integer.parseInt(fields.nextToken());
+            var nodes = new ArrayList<LNode>();
+            for(int i=0;i<layerCount;i++){
+                var l=new Layer(graph);graph.getLayers().add(l);
+                int count=Integer.parseInt(fields.nextToken());
+                for(int j=0;j<count;j++){
+                    var n=new LNode(graph);n.setLayer(l);nodes.add(n);
+                    n.setType(NodeType.values()[Integer.parseInt(fields.nextToken())]);
+                }
+            }
+            while(fields.hasMoreTokens()){
+                var e=new LEdge();var s=new LPort();var t=new LPort();
+                s.setNode(nodes.get(Integer.parseInt(fields.nextToken())));
+                t.setNode(nodes.get(Integer.parseInt(fields.nextToken())));
+                e.setSource(s);e.setTarget(t);
+            }
+            if(phase==0)test.testEdgesBetweenAdjacentLayers(graph);else test.testRemovedNodes(graph);
+        }
+        System.out.println(checks+" original long-edge assertions passed");
+    }
+}

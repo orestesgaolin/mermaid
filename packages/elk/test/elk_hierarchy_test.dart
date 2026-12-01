@@ -128,8 +128,20 @@ void main() {
       expect(_onBoundary(edge.sections.single.startPoint, res.nodesById['leaf']!),
           isTrue,
           reason: 'the source must start at leaf, not an enclosing cluster');
-      expect(edge.sections.single.points.length, greaterThanOrEqualTo(4),
-          reason: 'the stitched route must cross both cluster boundaries');
+      final end = edge.sections.single.endPoint;
+      expect(_onBoundary(end, res.nodesById['outside']!), isTrue);
+      // A straight line crosses the nested borders without a bend at either
+      // border. ELK adds a boundary bend only when the direction changes.
+      for (final id in ['inner', 'outer']) {
+        final cluster = res.nodesById[id]!;
+        final crossesBorder = edge.sections.single.points.indexed.skip(1).any((pair) {
+          final a = edge.sections.single.points[pair.$1 - 1], b = pair.$2;
+          bool inside(ElkPoint p) => p.x >= cluster.x && p.x <= cluster.x + cluster.width &&
+              p.y >= cluster.y && p.y <= cluster.y + cluster.height;
+          return inside(a) != inside(b);
+        });
+        expect(crossesBorder, isTrue, reason: 'deep must cross the border of $id');
+      }
     });
   });
 }

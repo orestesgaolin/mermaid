@@ -1,0 +1,69 @@
+package comparison;
+
+import com.google.gson.*;
+import java.util.*;
+import java.nio.file.*;
+import org.eclipse.elk.core.math.*;
+import static org.junit.Assert.fail;
+
+public class PublicRouteAssertions {
+    static long tested;
+    static void assertEquals(String message, double expected, double actual, double tolerance) {
+        tested++;
+        org.junit.Assert.assertEquals(message, expected, actual, tolerance);
+    }
+
+    // ORIGINAL_ASSERTIONS
+
+    static void collectEdges(JsonObject graph, Set<String> edges) {
+        if (graph.has("edges")) for (var edge : graph.getAsJsonArray("edges")) {
+            edges.add(edge.getAsJsonObject().get("id").getAsString());
+        }
+        if (graph.has("children")) for (var node : graph.getAsJsonArray("children")) {
+            collectEdges(node.getAsJsonObject(), edges);
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path directory = Path.of(args[0]);
+        long routes = 0, invalid = 0;
+        var models = Files.readAllLines(Path.of(args[1]));
+        try (var log = Files.newBufferedWriter(directory.resolve("route-failures.txt"))) {
+            for (String name : models) {
+                var ids = new TreeSet<String>();
+                var graph = JsonParser.parseString(Files.readString(directory.resolve("in").resolve(name)));
+                collectEdges(graph.getAsJsonObject(), ids);
+                var result = JsonParser.parseString(Files.readString(directory.resolve("dart").resolve(name)));
+                var edges = result.getAsJsonObject().getAsJsonObject("edges");
+                if (!ids.equals(edges.keySet())) {
+                    log.write(name + " edge IDs differ from input\n");
+                    invalid++;
+                }
+                for (String id : edges.keySet()) {
+                    var sections = edges.getAsJsonArray(id);
+                    if (sections.isEmpty()) {
+                        log.write(name + " missing sections " + id + "\n");
+                        invalid++;
+                    }
+                    for (var section : sections) {
+                        var chain = new KVectorChain();
+                        for (var point : section.getAsJsonArray()) {
+                            var pair = point.getAsJsonArray();
+                            chain.add(new KVector(pair.get(0).getAsDouble(), pair.get(1).getAsDouble()));
+                        }
+                        routes++;
+                        try {
+                            checkEdgeRouteIsOrthogonal(id, chain);
+                        } catch (AssertionError failure) {
+                            log.write(name + " " + failure.getMessage() + "\n");
+                            invalid++;
+                        }
+                    }
+                }
+            }
+        }
+        System.out.printf("%d/550 native layouts, %d sections, %d original segment assertions reached, %d failures%n",
+                models.size(), routes, tested, invalid);
+        if (models.size() != 550 || invalid != 0 || tested == 0) throw new AssertionError("See route-failures.txt");
+    }
+}

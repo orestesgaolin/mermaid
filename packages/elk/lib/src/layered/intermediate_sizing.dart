@@ -15,6 +15,7 @@ library;
 
 import 'attached_labels.dart'
     show labelTranspose, nodeLabelSpacing, placePortLabels, portLabelSpacing;
+import 'intermediate_ports.dart' show PortConstraints, portConstraints, extPortSide;
 import 'intermediate_labels.dart' show labelStackSpacing;
 import 'lgraph.dart';
 import 'phase.dart';
@@ -86,19 +87,19 @@ class InnermostNodeMarginCalculator implements ILayoutProcessor {
   void process(LGraph graph) {
     for (final layer in graph.layers) {
       for (final node in layer.nodes) {
-        _processNode(node);
+        processNode(node);
       }
     }
     // Also cover layerless nodes (pre-layering pass, rarely needed here but
     // matches ELK's "adapt whole graph" call).
     for (final node in graph.layerlessNodes) {
-      _processNode(node);
+      processNode(node);
     }
   }
 
   /// Mirrors `NodeMarginCalculator.processNode` with
   /// `includeEdgeHeadTailLabels = false`.
-  void _processNode(LNode node) {
+  void processNode(LNode node) {
     // Bounding box starts identical to the node box (in absolute coords).
     double bbLeft = node.position.x;
     double bbTop = node.position.y;
@@ -173,7 +174,17 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         if (node.type == NodeType.normal) {
           _processNode(node, graph);
         }
-        if (node.type == NodeType.externalPort) placePortLabels(node);
+        if (node.type == NodeType.externalPort && node.ports.length == 1) {
+          final port = node.ports.single;
+          final side = node.getProperty(extPortSide);
+          final vertical = side == PortSide.west || side == PortSide.east;
+          final gap = graph.getProperty(portLabelSpacing);
+          var y = vertical ? port.position.y + gap : 0.0;
+          for (final label in port.labels) {
+            label.position..x=vertical ? 0 : port.position.x+gap..y=y;
+            y += label.size.y + graph.getProperty(labelStackSpacing);
+          }
+        }
       }
     }
   }
@@ -247,8 +258,13 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
 
     final gap = _distributedGap(node.size.x, ports.map((p) => p.size.x));
     var currentX = gap;
-    for (final port in ports) {
-      port.position.x = currentX;
+    final constraints = node.getProperty(portConstraints);
+    for (final port in side == PortSide.south ? ports.reversed : ports) {
+      port.position.x = switch(constraints) {
+        PortConstraints.fixedPos => port.position.x,
+        PortConstraints.fixedRatio => node.size.x * port.getProperty(portRatioOrPosition),
+        _ => currentX,
+      };
       port.position.y = side == PortSide.north ? -port.size.y : node.size.y;
       port.anchor.x = port.size.x / 2;
       // Edges meet the outward face of a nonzero port, matching ELK. The
@@ -274,50 +290,9 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         .toList();
     if (ports.isEmpty) return;
 
-    // Order the ports along the side by the cross-axis order of the node each
-    // edge connects to (the barycenter port order). Without this, two ports
-    // can be placed opposite to their neighbours' order, forcing the edges to
-    // cross right at the node — the defect ELK's AbstractBarycenterPort
-    // distributor prevents. A port with no resolvable neighbour sorts last.
-    double neighbourRank(LPort p) {
-      final ranks = <double>[];
-      for (final e in p.incomingEdges) {
-        final i = e.source?.node.index;
-        if (i != null && i >= 0) ranks.add(i.toDouble());
-      }
-      for (final e in p.outgoingEdges) {
-        final i = e.target?.node.index;
-        if (i != null && i >= 0) ranks.add(i.toDouble());
-      }
-      if (ranks.isEmpty) return double.maxFinite;
-      return ranks.reduce((a, b) => a + b) / ranks.length;
-    }
-
-    // Secondary key for ports tied on neighbour node (e.g. two antiparallel
-    // edges B→D and D→B both connect this node to the same neighbour): order
-    // by where each edge attaches on the *other* node, so the two ends stay in
-    // the same vertical order and the edges don't cross at this node. The
-    // neighbour's ports are already placed when its layer precedes this one;
-    // otherwise this reads 0 and the tie falls back to stable order.
-    double connectedPortRank(LPort p) {
-      final ys = <double>[];
-      for (final e in p.incomingEdges) {
-        final o = e.source;
-        if (o != null) ys.add(o.absoluteAnchor.y);
-      }
-      for (final e in p.outgoingEdges) {
-        final o = e.target;
-        if (o != null) ys.add(o.absoluteAnchor.y);
-      }
-      if (ys.isEmpty) return double.maxFinite;
-      return ys.reduce((a, b) => a + b) / ys.length;
-    }
-
-    ports.sort((a, b) {
-      final byNode = neighbourRank(a).compareTo(neighbourRank(b));
-      if (byNode != 0) return byNode;
-      return connectedPortRank(a).compareTo(connectedPortRank(b));
-    });
+    // P3 has already selected the clockwise port order. ELK's NodeContext
+    // turns west and south back into top-to-bottom and left-to-right order.
+    final constraints = node.getProperty(portConstraints);
 
     // As in elkjs, each end keeps portsSurrounding minus the port-label spacing.
     final graph = node.graph;
@@ -332,12 +307,16 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         node.size.y - marginTop - marginBottom, ports.map((p) => p.size.y));
     var currentY = marginTop + gap;
 
-    for (final port in ports) {
+    for (final port in side == PortSide.west ? ports.reversed : ports) {
       // x: east ports flush with the right edge; west ports flush with the
       // left edge (negative, i.e. outside the node box).
       port.position.x =
           side == PortSide.east ? nodeWidth : -port.size.x;
-      port.position.y = currentY;
+      port.position.y = switch(constraints) {
+        PortConstraints.fixedPos => port.position.y,
+        PortConstraints.fixedRatio => node.size.y * port.getProperty(portRatioOrPosition),
+        _ => currentY,
+      };
 
       // Anchor = centre of the port face that connects to edges.
       port.anchor.x = side == PortSide.east ? port.size.x : 0;

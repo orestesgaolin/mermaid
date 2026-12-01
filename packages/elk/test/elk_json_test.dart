@@ -33,6 +33,7 @@ void main() {
           "children": [
             { "id": "g", "children": [ { "id": "c1", "width": 50, "height": 30 } ] },
             { "id": "n", "width": 50, "height": 30,
+              "layoutOptions": {"elk.portConstraints": "FIXED_SIDE"},
               "ports": [ { "id": "p", "layoutOptions": { "port.side": "EAST" } } ] }
           ],
           "edges": [ { "id": "e", "sources": ["p"], "targets": ["c1"] } ]
