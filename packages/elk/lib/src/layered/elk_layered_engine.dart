@@ -52,7 +52,9 @@ import 'generated/ordered_cycle_breakers.dart' show cycleMaxModelOrder;
 import 'p1_greedy_cycle_breaker.dart';
 import 'p1_cycle_breakers.dart';
 import 'p2_network_simplex_layerer.dart';
+import 'generated/north_south_ports.dart';
 import 'p3_layer_sweep_crossing_minimizer.dart';
+import 'generated/sweep_hierarchy.dart' show sweepHierarchy, sweepOrigin, insideConnections;
 import 'p4_bk_node_placer.dart';
 import 'p5_orthogonal_routing.dart';
 import 'phase.dart';
@@ -263,6 +265,7 @@ class _Engine {
   /// Used by [_MarkFixedSideConstraints] to set portConstraints just before
   /// [PortSideProcessor] runs (so PortSideProcessor won't override explicit sides).
   final Set<LNode> _nodesWithFixedSides = {};
+  final Set<LGraph> _graphsWithNorthSouthPorts = {};
 
   /// Per-graph: this graph's direct-child input [ElkNode]s (for descent during
   /// cross-hierarchy edge splitting).
@@ -323,6 +326,7 @@ class _Engine {
     if (useGeneratedCycleStage) lg.setProperty(cycleMaxModelOrder, nodes.length);
     _directionByGraph[lg] = localDirection;
     _hierarchyByGraph[lg] = hierarchyMode;
+    lg.setProperty(sweepHierarchy,hierarchyMode == _HierarchyMode.includeChildren);
     final localTranspose =
         localDirection == ElkDirection.down ||
         localDirection == ElkDirection.up;
@@ -506,6 +510,7 @@ class _Engine {
           n.layoutOptions?.directionOverride ?? localDirection,
           childHierarchy,
         );
+        ln.nestedGraph!.parentNode = ln;
         // Size is computed bottom-up after the nested layout; placeholder now.
         ln.size.x = 0;
         ln.size.y = 0;
@@ -560,7 +565,7 @@ class _Engine {
           // Track this node so _MarkFixedSideConstraints can set its
           // portConstraints (using the intermediate_ports type) just before
           // PortSideProcessor runs — preventing side overrides.
-          _nodesWithFixedSides.add(ln);
+          _recordFixedSides(ln);
         }
       }
 
@@ -702,7 +707,7 @@ class _Engine {
                   localDirection,
                 ));
           if (!node.ports.contains(tp)) node.ports.add(tp);
-          _nodesWithFixedSides.add(node);
+          _recordFixedSides(node);
           final le = LEdge()
             ..identifier = e.id
             ..setProperty(edgeModelOrder, ownedHere.indexOf(e));
@@ -981,12 +986,22 @@ class _Engine {
     if (innerPort == null) return null;
 
     // External port on the cluster + external-port dummy inside the nested graph.
-    final p = outerPort ?? (LPort(childLn)..side = clusterSide);
+    // Determine the parent-facing side before port preprocessing. The inner
+    // dummy is laid out in the child's frame, which can run on a different axis.
+    final parentSide = GraphDirection(
+      _directionByGraph[nested]!, _directionByGraph[childLn.graph]!,
+    ).side(clusterSide);
+    final p = outerPort ?? (LPort(childLn)..side = parentSide);
     p.setProperty(crossHierarchyFixedPort, true);
     if (!childLn.ports.contains(p)) childLn.ports.add(p);
-    _nodesWithFixedSides.add(childLn);
+    _recordFixedSides(childLn);
 
-    final d = LNode(nested)..type = NodeType.externalPort;
+    final d = LNode(nested)
+      ..type = NodeType.externalPort
+      ..setProperty(extPortSide, clusterSide)
+      ..setProperty(sweepOrigin, p);
+    p.setProperty(portDummy, d);
+    p.setProperty(insideConnections,true);
     d.setProperty(
       layerConstraint,
       useFirst ? LayerConstraint.firstSeparate : LayerConstraint.lastSeparate,
@@ -1103,11 +1118,21 @@ class _Engine {
     return false;
   }
 
+  // The Java configurator enables the pair only when graph import sees a
+  // non-free port and a port on the north or south side of this graph.
+  void _recordFixedSides(LNode node) {
+    _nodesWithFixedSides.add(node);
+    if (!_graphsWithNorthSouthPorts.contains(node.graph) &&
+        node.ports.any((p) => p.side == PortSide.north || p.side == PortSide.south)) {
+      _graphsWithNorthSouthPorts.add(node.graph);
+    }
+  }
+
   /// Processors that run *before* crossing minimization (cycle breaking,
   /// layering, long-edge split, port side assignment + sort). They are
   /// order-based — they need no node sizes — so they can run on every graph in
   /// the hierarchy before any placement happens.
-  List<ILayoutProcessor> _preCrossminProcessors() => [
+  List<ILayoutProcessor> _preCrossminProcessors(LGraph graph) => [
     // self-loops detached before everything else
     SelfLoopPreProcessor(),
     // before P1
@@ -1138,12 +1163,13 @@ class _Engine {
     PortSideProcessor(),
     InvertedPortProcessor(),
     PortListSorter(),
+    if (_graphsWithNorthSouthPorts.contains(graph)) NorthSouthPortPreprocessor(),
   ];
 
   /// Processors that run *after* crossing minimization (margins, sizing,
   /// placement, routing). Placement needs each compound child's size, so this
   /// segment runs bottom-up.
-  List<ILayoutProcessor> _postCrossminProcessors() => [
+  List<ILayoutProcessor> _postCrossminProcessors(LGraph graph) => [
     // before P4
     LabelAndNodeSizeProcessor(),
     InnermostNodeMarginCalculator(),
@@ -1162,6 +1188,7 @@ class _Engine {
     SelfLoopPostProcessor(),
     LabelDummyRemover(),
     LongEdgeJoiner(),
+    if (_graphsWithNorthSouthPorts.contains(graph)) NorthSouthPortPostprocessor(),
     ReversedEdgeRestorer(useElkReversal: useGeneratedCycleStage),
   ];
 
@@ -1215,7 +1242,7 @@ class _Engine {
     for (final nested in _nestedGraphsOf(lg)) {
       _phasePreCrossmin(nested);
     }
-    _runProcessors(_preCrossminProcessors(), lg);
+    _runProcessors(_preCrossminProcessors(lg), lg);
   }
 
   /// Phase B: crossing minimization, BOTTOM-UP (elkjs INCLUDE_CHILDREN order).
@@ -1226,6 +1253,22 @@ class _Engine {
   /// parent re-distributes the ports by barycenter and the inherited order is
   /// only half-applied — which is what destabilised orig in the first attempt.
   void _phaseCrossmin(LGraph lg) {
+    final minimizer = LayerSweepCrossingMinimizer();
+    if (minimizer.generated) {
+      void prepare(LGraph graph) {
+        for (final child in _nestedGraphsOf(graph)) {
+          if (graph.getProperty(sweepHierarchy) && child.getProperty(sweepHierarchy)) {
+            prepare(child);
+          } else {
+            _phaseCrossmin(child);
+          }
+        }
+        minimizer.prepareModelOrder(graph);
+      }
+      prepare(lg);
+      minimizer.process(lg);
+      return;
+    }
     for (final nested in _nestedGraphsOf(lg).toList()) {
       _phaseCrossmin(nested);
     }
@@ -1371,7 +1414,7 @@ class _Engine {
         }
       }
     }
-    _runProcessors(_postCrossminProcessors(), lg);
+    _runProcessors(_postCrossminProcessors(lg), lg);
     if (parentDirection != null && parentDirection != localDirection) {
       _transformSubtree(lg, GraphDirection(localDirection, parentDirection));
     }

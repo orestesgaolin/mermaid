@@ -117,6 +117,7 @@ class LPort extends LShape {
 
   /// Offset of the edge anchor from the port's top-left.
   final KVector anchor = KVector();
+  bool explicitlySuppliedPortAnchor = false;
   final LInsets margin = LInsets();
   final List<LLabel> labels = [];
   final List<LEdge> incomingEdges = [];

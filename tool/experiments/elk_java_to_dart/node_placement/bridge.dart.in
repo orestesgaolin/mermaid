@@ -1,0 +1,62 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/p4_bk_node_placer.dart';
+
+const spacing = [bkNodeNodeSpacing, bkNodeEdgeSpacing, bkEdgeEdgeSpacing,
+  bkPortPortSpacing, bkLabelNodeSpacing, bkLabelPortSpacing];
+double value(dynamic v) => v is num ? v.toDouble() : double.parse(v as String);
+String enumKey(String text) => text.replaceAll('_','').toLowerCase();
+
+void main() {
+  for (String? request; (request=stdin.readLineSync()) != null;) {
+    final data = jsonDecode(request!) as List;
+    final graph = LGraph()..setProperty(bkFavorStraightEdges,data[3] as bool);
+    for (var i=0;i<spacing.length;i++) {
+      graph.setProperty(spacing[i],value(data[2][i]));
+    }
+    final ports = <LPort>[];
+    final rows = <List>[];
+    for (final layerData in data[0]) {
+      final layer = Layer(graph);
+      graph.layers.add(layer);
+      for (final row in layerData) {
+        final node = LNode(graph)..layer=layer
+          ..type=NodeType.values.singleWhere((t) => t.name.toLowerCase()==enumKey(row[0]));
+        layer.nodes.add(node);
+        node.size.y = value(row[1]);
+        node.margin.top = value(row[2]);
+        node.margin.bottom = value(row[3]);
+        for (var i=0;i<spacing.length;i++) {
+          node.setProperty(spacing[i],value(row[5][i]));
+        }
+        for (final p in row[4]) {
+          final port = LPort(node);
+          port.position.y = value(p[0]);
+          port.anchor.y = value(p[1]);
+          ports.add(port);
+          node.ports.add(port);
+          rows.add(p);
+        }
+      }
+    }
+    final edges = <LEdge>[];
+    for (final e in data[1]) {
+      edges.add(LEdge()..source=ports[e[0]]..target=ports[e[1]]
+          ..setProperty(bkPriorityStraightness,e[2] as int));
+    }
+    for (var i=0;i<ports.length;i++) {
+      ports[i].incomingEdges..clear()..addAll([for(final id in rows[i][2]) edges[id]]);
+      ports[i].outgoingEdges..clear()..addAll([for(final id in rows[i][3]) edges[id]]);
+    }
+    for (;;) {
+      final line = stdin.readLineSync()!;
+      if (line=='done') break;
+      final options=line.split(' ');
+      graph.setProperty(bkFixedAlignment,BkFixedAlignment.values.singleWhere((a)=>a.name.toLowerCase()==enumKey(options[0])));
+      graph.setProperty(bkImproveStraightness,options[1]=='IMPROVE_STRAIGHTNESS');
+      BKNodePlacer().process(graph);
+      stdout.writeln([for(final l in graph.layers) for(final n in l.nodes) n.position.y].join(' '));
+    }
+  }
+}

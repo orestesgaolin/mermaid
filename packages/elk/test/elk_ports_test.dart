@@ -160,15 +160,20 @@ void main() {
       expect(ports['s1']!.y, closeTo(hub.height, 0.5));
       expect(ports['s2']!.y, closeTo(hub.height, 0.5));
 
-      for (final pair in [
-        ('n1', 'n2', 'top1', 'top2'),
-        ('s1', 's2', 'bottom1', 'bottom2'),
-      ]) {
-        final portOrder = ports[pair.$1]!.x.compareTo(ports[pair.$2]!.x);
-        final nodeOrder = res.nodesById[pair.$3]!.y
-            .compareTo(res.nodesById[pair.$4]!.y);
-        expect(portOrder, nodeOrder,
-            reason: '${pair.$1}/${pair.$2} must follow connected node order');
+      // In Java ELK the two south ports have the opposite x order from
+      // their targets' y order on this graph. Check the actual route exits.
+      for (final edge in res.edges) {
+        final section = edge.sections.single;
+        final anchor = section.startPoint;
+        final bend = section.points[1];
+        final port = ports[edge.id.substring(0, 2)]!;
+        expect(anchor.x, closeTo(hub.x + port.x + port.width / 2, 1e-6));
+        expect(bend.x, closeTo(anchor.x, 1e-6));
+        if (edge.id.startsWith('n')) {
+          expect(bend.y, lessThan(anchor.y));
+        } else {
+          expect(bend.y, greaterThan(anchor.y));
+        }
       }
 
       final anchors = <String, ElkPoint>{

@@ -1,0 +1,69 @@
+package org.eclipse.elk.alg.layered.p4nodes.bk;
+
+import java.nio.file.*;
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import com.google.common.base.Strings;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import java.util.*;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.util.persistence.ElkGraphResourceFactory;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.text.ElkGraphStandaloneSetup;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.xtext.resource.XtextResourceSet;
+
+public class PlacementCases {
+    // ORIGINAL_ASSERTION
+
+    private static void assertTrue(boolean value) {
+        org.junit.Assert.assertTrue(Compare.model, value);
+        Compare.nativeAssertions++;
+    }
+    public static void main(String[] args) throws Exception {
+        ElkGraphPackage.eINSTANCE.eClass();
+        var injector = new ElkGraphStandaloneSetup().createInjectorAndDoEMFRegistration();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        Compare.dropPlacement = Boolean.getBoolean("placement.drop");
+        for (String dir : args) {
+            List<Path> files;
+            try (var all = Files.walk(Path.of(dir))) {
+                files=all.filter(p->p.toString().endsWith(".elkg") || p.toString().endsWith(".elkt")).sorted().toList();
+            }
+            if (files.isEmpty()) throw new IllegalStateException("Empty model collection: " + dir);
+            for (Path p : files) {
+                Compare.model=p.toString();
+                var rs = p.toString().endsWith(".elkt") ? injector.getInstance(XtextResourceSet.class) : new ResourceSetImpl();
+                rs.getResourceFactoryRegistry().getExtensionToFactoryMap().put("elkg",new ElkGraphResourceFactory());
+                var r = rs.getResource(URI.createFileURI(p.toAbsolutePath().toString()),true);
+                if (!r.getErrors().isEmpty()) throw new AssertionError(r.getErrors());
+                ElkNode graph=(ElkNode)r.getContents().get(0);
+                var config = new LayoutConfigurator();
+                config.configure(ElkNode.class).setProperty(org.eclipse.elk.core.options.CoreOptions.ALGORITHM,LayeredOptions.ALGORITHM_ID)
+                      .setProperty(LayeredOptions.NODE_PLACEMENT_STRATEGY,NodePlacementStrategy.BRANDES_KOEPF);
+                ElkUtil.applyVisitors(graph, config);
+                // Resource defaults match those used by BasicNodePlacementTest.
+                applyDefaults(graph);
+                new RecursiveGraphLayoutEngine().layout(graph,new BasicProgressMonitor());
+                Compare.models++;
+            }
+        }
+        Compare.close();
+        System.out.printf("%d official models, %d placement outputs, %d exact node coordinates, %d original spacing assertions%n",
+                Compare.models,Compare.calls,Compare.nodes,Compare.nativeAssertions);
+    }
+    private final static boolean useDefaultEdgeConfig=true, useDefaultPortConfig=true, useDefaultNodeConfig=true, addRandomEdgeLabels=false;
+    private final static int DEFAULT_LABEL_FONT_SIZE=10;
+    private static void applyDefaults(ElkNode graph) {
+        PlacementCases c = new PlacementCases();
+        c.applyDefaultConfiguration(graph);
+        c.ensureSensibleLabelSize(graph);
+    }
+    // ORIGINAL_DEFAULTS
+}

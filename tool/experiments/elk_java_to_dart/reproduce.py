@@ -34,7 +34,8 @@ classpath = (current / "classpath.txt").read_text().strip().split(os.pathsep)
 binary = next(Path(item) for item in classpath if Path(item).name == name + ".jar")
 run("ordering/generate_typed.py", current / (name + "-sources.jar"), "--check")
 run("barycenter/generate.py", current / (name + "-sources.jar"), "--check")
-for component in ("port_ranks", "port_distribution", "crossing_count", "cycle_greedy", "cycle_order", "layer_assignment", "constraint_resolver"):
+for component in ("port_ranks", "port_distribution", "crossing_count", "cycle_greedy", "cycle_order", "layer_assignment", "constraint_resolver",
+                  "routing_cycles", "routing_stage", "north_south", "node_placement"):
     run(component + "/generate.py", current / (name + "-sources.jar"), "--check")
 run("simplex_solver/generate.py", upstream, "--check")
 run("port_ranks/verify.py", current)
@@ -54,3 +55,13 @@ run("simplex_junit/run.py", current)
 run("cycle_models/run.py", current, current / "layer-tests/layer", "--layering")
 run("upstream_forster/run.py", current)
 run("forster_models/run.py", current)
+run("routing_cycles/run.py", current)
+run("routing_stage/run.py", current)
+run("routing_stage/official.py", current)
+run("north_south/run.py", current)
+run("node_placement/run.py", current)
+for generator in ("generate", "counts"):
+    run("sweep/" + generator + ".py", current / (name + "-sources.jar"), "--check")
+run("sweep/capture.py", current)
+run("sweep/compare.py", current)
+run("sweep/junit.py", current)

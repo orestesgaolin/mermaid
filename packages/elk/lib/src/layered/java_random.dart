@@ -32,6 +32,9 @@ class JavaRandom {
   /// Current 48-bit state, held as an exact double in [0, 2^48).
   double _seed = 0;
 
+  /// A seed which starts a second Java generator at the current position.
+  int get equivalentSeed => _xor48(_seed, _mult).toInt();
+
   /// Mirrors `Random.setSeed`: `(seed ^ 0x5DEECE66D) & ((1<<48)-1)`.
   void setSeed(int seed) {
     final s = (seed % 0x1000000000000).toDouble();
@@ -66,6 +69,15 @@ class JavaRandom {
       divisor *= 2;
     }
     return (_seed / divisor).floor();
+  }
+
+  /// Low 48 bits of Java's nextLong(), sufficient for a later setSeed call.
+  /// Java sign-extends the second 32-bit draw before adding it to the first.
+  int nextLongSeed() {
+    final high = _next(32) % 65536;
+    final low = _next(32);
+    final signedLow = low < 0x80000000 ? low : low - 0x100000000;
+    return (high * 0x100000000 + signedLow) % 0x1000000000000;
   }
 
   /// Mirrors `Random.nextBoolean()`.

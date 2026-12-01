@@ -39,6 +39,15 @@ import 'generated/crossing_count.dart';
 import 'generated/forster_constraint_resolver.dart';
 import 'generated/model_order_sort.dart';
 import 'generated/port_ranks.dart';
+import 'generated/greedy_cycle_breaker.dart' show cycleBreakingRandom;
+import 'generated/network_simplex_layerer.dart' show layerThoroughness;
+import 'generated/sweep_driver.dart';
+import 'generated/sweep_copy.dart';
+import 'generated/sweep_hierarchy.dart';
+import 'generated/north_south_crossings.dart';
+import 'generated/hyperedge_crossings.dart';
+import 'intermediate_ports.dart'
+    show portConstraints, PortConstraints, PortListSorter;
 import 'java_random.dart';
 import 'lgraph.dart';
 import 'phase.dart';
@@ -115,12 +124,39 @@ const barycenterAssociates = Property<List<LNode>?>('barycenterAssociates');
 /// Postcondition: `Layer.nodes` lists are reordered; port lists within each
 /// node are also reordered (when port order is not fixed).
 class LayerSweepCrossingMinimizer implements ILayoutProcessor {
+  LayerSweepCrossingMinimizer({
+    this.generated = const bool.fromEnvironment(
+      'elk.experimental.layerSweep',
+      defaultValue: true,
+    ),
+    this.onSweepDecision,
+  });
+  final void Function(bool)? onSweepDecision;
+  final bool generated;
+
+  void prepareModelOrder(LGraph graph) {
+    final order = [for (final layer in graph.layers) layer.nodes];
+    _applyInitialModelOrder(
+      order,
+      graph.getProperty(forceNodeModelOrder)
+          ? ModelOrderStrategy.preferNodes
+          : graph.getProperty(considerModelOrder),
+    );
+  }
+
   @override
   void process(LGraph graph) {
     final layers = graph.layers;
     if (layers.isEmpty) return;
     if (layers.every((l) => l.nodes.isEmpty)) return;
-    if (layers.length == 1 && layers[0].nodes.length == 1) return;
+    if (layers.length == 1 &&
+        layers[0].nodes.length == 1 &&
+        !(generated && graph.getProperty(sweepHierarchy)))
+      return;
+    if (generated) {
+      _processHierarchy(graph);
+      return;
+    }
 
     // Build the working node-order matrix  [layer][position]
     final order = _buildOrder(layers);
@@ -146,8 +182,6 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     // we seed directly — there are no shared hierarchical copies here, and a
     // 64-bit nextLong is not web-safe). Deterministic and reproducible.
     final random = JavaRandom(_randomSeed);
-
-    // Keep the existing seeded layout sequence when the experiment is off.
     final ranker = _useGeneratedPortDistribution
         ? PortRanker(portRanks, nodeRelative: random.nextBoolean())
         : null;
@@ -160,13 +194,14 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       graph,
       random,
       ranker,
+      generated,
       ForsterConstraintResolver(
         order,
         bary,
         constraintsBetweenNonDummies: graph.getProperty(betweenNonDummyNodes),
       ),
     );
-    final crossCount = _AllCrossingsCounter(portPositions, order);
+    final crossCount = _AllCrossingsCounter(portPositions, order, generated);
 
     // ELK's chooseMinimizingMethod: the barycenter heuristic is *not*
     // deterministic (it randomizes the first layer and perturbs barycenters),
@@ -200,6 +235,145 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
 
     // Apply the best found order back to the graph.
     best.transferToGraph(graph);
+  }
+
+  // The graph list is breadth-first, while independent subgraphs are minimized
+  // in reverse order. Child orders participate in their parent's snapshots.
+  void _processHierarchy(LGraph root) {
+    final random =
+        root.getProperty(cycleBreakingRandom) ?? JavaRandom(_randomSeed);
+    final seed = random.nextLongSeed();
+    final work = <LGraph>[root];
+    final data = <LGraph, _GraphSweep>{};
+    final changed = <_GraphSweep>{};
+    for (var i = 0; i < work.length; i++) {
+      final graph = work[i];
+      graph.id = i;
+      final order = _buildOrder(graph.layers);
+      _assignIds(order);
+      final totalPorts = _countPorts(order);
+      final ranks = List<double>.filled(totalPorts, 0);
+      final states = _initBarycenterState(order);
+      final local = graph.getProperty(cycleBreakingRandom) ?? random;
+      graph.setProperty(cycleBreakingRandom, local);
+      final ranker = PortRanker(ranks, nodeRelative: local.nextBoolean());
+      final heuristic = _BarycenterHeuristic(
+        ranks,
+        states,
+        graph,
+        local,
+        ranker,
+        true,
+        ForsterConstraintResolver(
+          order,
+          states,
+          constraintsBetweenNonDummies: graph.getProperty(betweenNonDummyNodes),
+        ),
+      );
+      final children = <LGraph>[
+        if (graph.getProperty(sweepHierarchy))
+          for (final layer in order)
+            for (final n in layer)
+              if (n.nestedGraph?.getProperty(sweepHierarchy) ?? false)
+                n.nestedGraph!,
+      ];
+      data[graph] = _GraphSweep(
+        graph,
+        order,
+        heuristic,
+        PortDistributor(ranker, order).distributePortsWhileSweeping,
+        _AllCrossingsCounter(List<int>.filled(totalPorts, 0), order, true),
+        children,
+        useBottomUp(
+          graph,
+          order,
+          identical(graph, root) ? null : graph.parentNode,
+        ),
+      );
+      onSweepDecision?.call(data[graph]!.bottomUp);
+      work.addAll(children);
+    }
+
+    int count(_GraphSweep graph) {
+      var result = graph.counter.countAllCrossings(graph.order);
+      for (final child in graph.children) {
+        final nested = data[child]!;
+        if (!nested.bottomUp) result = (result + count(nested)).toSigned(32);
+      }
+      return result;
+    }
+
+    void sweep(_GraphSweep graph, bool forward, bool first) {
+      void visit(List<LNode> layer) {
+        for (final node in layer) {
+          final nested = data[node.nestedGraph];
+          if (nested == null || nested.bottomUp || nested.order.isEmpty)
+            continue;
+          final start = _firstIndex(forward, nested.order.length);
+          final outer = nested.order[start];
+          if (outer.isNotEmpty && outer.first.type == NodeType.externalPort) {
+            nested.order[start] = sortedPortDummies(
+              node,
+              outer,
+              forward ? PortSide.west : PortSide.east,
+            );
+          } else {
+            _setFirstLayerOrder(nested.order, forward, nested.heuristic);
+          }
+          sweep(nested, forward, first);
+          sortParentPorts(nested.order, node, forward);
+        }
+      }
+
+      final driver = graph.driver;
+      _sweepReducingCrossings(
+        graph.order,
+        forward,
+        first && !(driver?.firstTry ?? false) && !(driver?.secondTry ?? false),
+        graph.heuristic,
+        graph.distribute,
+        onLayer: visit,
+      );
+      changed.add(graph);
+    }
+
+    for (final graph in data.values.toList().reversed) {
+      if (!graph.bottomUp || graph.order.isEmpty) continue;
+      random.setSeed(seed);
+      changed.clear();
+      final driver = SweepDriver(
+        random: random,
+        thoroughness: graph.graph.getProperty(layerThoroughness),
+        useModelOrder: graph.heuristic.useModelOrder,
+        count: () => count(graph),
+        setFirstLayer: (forward) =>
+            _setFirstLayerOrder(graph.order, forward, graph.heuristic),
+        sweep: (forward, first) => sweep(graph, forward, first),
+        saveCurrent: () {
+          for (final g in changed) {
+            g.current = _SweepCopy(g.order);
+          }
+        },
+        saveBest: () {
+          for (final g in changed) {
+            g.best = g.current;
+          }
+        },
+      );
+      graph.driver = driver;
+      driver.run();
+      final parent = graph.graph.parentNode;
+      if (parent != null &&
+          graph.best != null &&
+          parent.ports.any((p) => p.getProperty(insideConnections))) {
+        sortParentPorts(graph.best!._nodeOrder, parent, true);
+        sortParentPorts(graph.best!._nodeOrder, parent, false);
+        parent.setProperty(portConstraints, PortConstraints.fixedOrder);
+      }
+    }
+    for (final graph in data.values) {
+      graph.best?.transferToGraph(graph.graph, fixPortOrder: true);
+    }
   }
 
   /// Mirrors `LayerSweepCrossingMinimizer.compareDifferentRandomizedLayouts`:
@@ -407,7 +581,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     // model-order index so the first layer starts in declaration order
     // (the FIRST_TRY_WITH_INITIAL_ORDER behaviour).
     final layer = order[startIdx];
-    if (crossMin.useModelOrder) {
+    if (!generated && crossMin.useModelOrder) {
       final states = crossMin.bary[startIdx];
       for (var i = 0; i < layer.length; i++) {
         final node = layer[i];
@@ -430,11 +604,13 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     bool forward,
     bool firstSweep,
     _BarycenterHeuristic crossMin,
-    _DistributePorts distributePorts,
-  ) {
+    _DistributePorts distributePorts, {
+    void Function(List<LNode>)? onLayer,
+  }) {
     final length = order.length;
     // Distribute ports for the first (fixed) layer.
     distributePorts(order, _firstIndex(forward, length), forward);
+    onLayer?.call(order[_firstIndex(forward, length)]);
 
     // Sweep through the free layers.
     for (
@@ -444,7 +620,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     ) {
       crossMin.minimizeCrossings(order, i, forward, firstSweep);
       distributePorts(order, i, forward);
-      // TODO(elk-faithful): sweepInHierarchicalNodes omitted (nested graphs).
+      onLayer?.call(order[i]);
     }
   }
 }
@@ -454,6 +630,27 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
 // (BarycenterHeuristic.java — inner calculation methods)
 // ---------------------------------------------------------------------------
 
+class _GraphSweep {
+  _GraphSweep(
+    this.graph,
+    this.order,
+    this.heuristic,
+    this.distribute,
+    this.counter,
+    this.children,
+    this.bottomUp,
+  );
+  final LGraph graph;
+  final List<List<LNode>> order;
+  final _BarycenterHeuristic heuristic;
+  final _DistributePorts distribute;
+  final _AllCrossingsCounter counter;
+  final List<LGraph> children;
+  final bool bottomUp;
+  SweepDriver? driver;
+  _SweepCopy? current, best;
+}
+
 class _BarycenterHeuristic {
   _BarycenterHeuristic(
     this._portRanks,
@@ -461,11 +658,13 @@ class _BarycenterHeuristic {
     LGraph graph,
     this.random,
     this._generatedRanker,
+    this.generated,
     this._resolver,
   ) : strategy = graph.getProperty(considerModelOrder),
       _forceModelOrder = graph.getProperty(forceNodeModelOrder);
 
   final PortRanker? _generatedRanker;
+  final bool generated;
   final ForsterConstraintResolver _resolver;
 
   /// Shared port-ranks array (written by `_PortDistributor.calculatePortRanks`).
@@ -492,7 +691,7 @@ class _BarycenterHeuristic {
 
   late final _ordering = ModelOrderSort(
     modelOrder,
-    preferNodeOrder: preferNodeOrder,
+    preferNodeOrder: generated ? _forceModelOrder : preferNodeOrder,
   );
 
   /// Mirrors `ICrossingMinimizationHeuristic.minimizeCrossings`.
@@ -506,8 +705,8 @@ class _BarycenterHeuristic {
     final isFirst = freeLayerIndex == (forwardSweep ? 0 : order.length - 1);
     if (!isFirst) {
       final fixedLayerIndex = freeLayerIndex + (forwardSweep ? -1 : 1);
-      if (_useGeneratedPortDistribution) {
-        _generatedRanker!.calculate(order[fixedLayerIndex], forwardSweep);
+      if (_generatedRanker != null) {
+        _generatedRanker.calculate(order[fixedLayerIndex], forwardSweep);
       } else {
         final portType = forwardSweep ? _PortType.output : _PortType.input;
         _calculatePortRanks(order[fixedLayerIndex], portType, _portRanks);
@@ -541,7 +740,17 @@ class _BarycenterHeuristic {
     if (_forceModelOrder) {
       _ordering.sort(layer, states);
     } else {
-      layer.sort((a, b) => _ordering.compare(a, b, states));
+      if (generated) {
+        final positions = <LNode, int>{
+          for (var i = 0; i < layer.length; i++) layer[i]: i,
+        };
+        layer.sort((a, b) {
+          final result = _ordering.compare(a, b, states);
+          return result == 0 ? positions[a]!.compareTo(positions[b]!) : result;
+        });
+      } else {
+        layer.sort((a, b) => _ordering.compare(a, b, states));
+      }
       _resolver.processConstraints(layer);
     }
   }
@@ -860,15 +1069,27 @@ double _calculateNodePortRanks(
 // ---------------------------------------------------------------------------
 
 class _AllCrossingsCounter {
-  _AllCrossingsCounter(this._portPositions, List<List<LNode>> initialOrder)
-    : _hasNorthSouthPorts = List<bool>.filled(initialOrder.length, false) {
+  _AllCrossingsCounter(
+    this._portPositions,
+    List<List<LNode>> initialOrder,
+    this.generated,
+  ) : _hyperedges = List<bool>.filled(initialOrder.length, false),
+      _hasNorthSouthPorts = List<bool>.filled(initialOrder.length, false) {
     // Detect north/south-port dummy layers for later use.
     for (var l = 0; l < initialOrder.length; l++) {
       for (final node in initialOrder[l]) {
+        if (generated) {
+          for (final p in node.ports) {
+            if (p.degree > 1 && p.side == PortSide.east) _hyperedges[l] = true;
+            if (p.degree > 1 && p.side == PortSide.west && l > 0)
+              _hyperedges[l - 1] = true;
+          }
+        }
         if (node.type == NodeType.northSouthPort ||
-            node.ports.any(
-              (p) => p.side == PortSide.north || p.side == PortSide.south,
-            )) {
+            !generated &&
+                node.ports.any(
+                  (p) => p.side == PortSide.north || p.side == PortSide.south,
+                )) {
           _hasNorthSouthPorts[l] = true;
         }
       }
@@ -877,6 +1098,8 @@ class _AllCrossingsCounter {
 
   final List<int> _portPositions;
   final List<bool> _hasNorthSouthPorts;
+  final bool generated;
+  final List<bool> _hyperedges;
 
   /// Mirrors `AllCrossingsCounter.countAllCrossings`.
   int countAllCrossings(List<List<LNode>> order) {
@@ -904,13 +1127,30 @@ class _AllCrossingsCounter {
     int total = 0;
     if (layerIndex < order.length - 1) {
       // Between-layer crossings (no hyperedge variant in scope).
-      total += _crossingCounter().countCrossingsBetweenLayers(
-        order[layerIndex],
-        order[layerIndex + 1],
-      );
+      if (_hyperedges[layerIndex]) {
+        final left = order[layerIndex], right = order[layerIndex + 1];
+        total += countHyperedgeCrossings(left, right, _portPositions);
+        total += _crossingCounter().countInLayerCrossingsOnSide(
+          left,
+          left,
+          PortSide.east,
+        );
+        total += _crossingCounter().countInLayerCrossingsOnSide(
+          right,
+          right,
+          PortSide.west,
+        );
+      } else {
+        total += _crossingCounter().countCrossingsBetweenLayers(
+          order[layerIndex],
+          order[layerIndex + 1],
+        );
+      }
     }
     if (_hasNorthSouthPorts[layerIndex]) {
-      total += _countNorthSouthPortCrossings(order[layerIndex]);
+      total += generated
+          ? NorthSouthCrossings(_portPositions).count(order[layerIndex])
+          : _countNorthSouthPortCrossings(order[layerIndex]);
     }
     return total;
   }
@@ -1073,19 +1313,34 @@ class _SweepCopy {
   final List<List<List<LPort>>> _portOrders;
 
   /// Applies saved node and port order back to `graph.layers`.
-  void transferToGraph(LGraph graph) {
+  void transferToGraph(LGraph graph, {bool fixPortOrder = false}) {
+    final updatePortOrder = <LNode>{};
     for (var i = 0; i < graph.layers.length; i++) {
       final layer = graph.layers[i];
       final savedNodes = _nodeOrder[i];
       final savedPorts = _portOrders[i];
       for (var j = 0; j < savedNodes.length; j++) {
         final node = savedNodes[j];
+        if (fixPortOrder && !node.getProperty(portConstraints).isOrderFixed) {
+          node.setProperty(portConstraints, PortConstraints.fixedOrder);
+        }
         layer.nodes[j] = node;
         node.id = j;
         node.ports
           ..clear()
           ..addAll(savedPorts[j]);
       }
+      if (fixPortOrder) {
+        for (final node in savedNodes) {
+          if (node.type == NodeType.northSouthPort) {
+            updatePortOrder.add(correctPortSides(node));
+            updatePortOrder.add(node);
+          }
+        }
+      }
+    }
+    for (final node in updatePortOrder) {
+      PortListSorter.sortFixedPorts(node);
     }
   }
 }

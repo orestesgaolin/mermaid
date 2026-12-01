@@ -1,0 +1,65 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/greedy_cycle_breaker.dart';
+import 'lib/src/layered/intermediate_edges.dart' show junctionPoints;
+import 'lib/src/layered/intermediate_ports.dart' show extPortSide;
+import 'lib/src/layered/java_random.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/p5_orthogonal_routing.dart';
+import 'lib/src/layered/property.dart';
+
+double value(dynamic v) => v is num ? v.toDouble() : double.parse(v);
+void fill(KVector p, List v) {p.x = value(v[0]); p.y = value(v[1]);}
+List<num> xy(KVector p) => [p.x,p.y];
+KVector point(List v) => KVector(value(v[0]),value(v[1]));
+List replay(List input, bool phase) {
+  final graph = LGraph(), random = JavaRandom(input[0]);
+  graph.setProperty(cycleBreakingRandom,random);
+  graph.setProperty(const Property<double>('bk.spacing.layer'),value(input[1]));
+  graph.setProperty(const Property<double>('p5.spacing.edgeEdge'),value(input[2]));
+  graph.setProperty(const Property<double>('p5.spacing.edgeNode'),value(input[3]));
+  fill(graph.size,input[8]);
+  final nodes=<LNode>[], ports=<LPort>[], edges=<LEdge>[];
+  for (final l in input[4]) {
+    final layer=Layer(graph); graph.layers.add(layer); fill(layer.size,l[0]);
+    for(var i=0;i<l[1];i++) {
+      final n=input[5][nodes.length], node=LNode(graph)..layer=layer;
+      nodes.add(node); layer.nodes.add(node);
+      fill(node.position,n[0]); fill(node.size,n[1]);
+      node.margin.left=value(n[2]); node.margin.right=value(n[3]);
+      if(n[4]) node.type=NodeType.externalPort;
+      if(n[5]>=0) node.setProperty(extPortSide,PortSide.values[n[5]]);
+      node.setProperty(const Property<int>('p5.alignment'),n[6]);
+      for(var j=0;j<n[7];j++) {
+        final p=input[6][ports.length],port=LPort(node)..side=PortSide.values[p[2]];
+        node.ports.add(port); ports.add(port); fill(port.position,p[0]); fill(port.anchor,p[1]);
+      }
+    }
+  }
+  for(final row in input[7]) {
+    final edge=LEdge()..source=ports[row[0]]..target=ports[row[1]];
+    edges.add(edge);
+    for(final pt in row[2]) {edge.bendPoints.add(point(pt));}
+    if(row[3]!=null) {final points=KVectorChain(); for(final p in row[3]) {points.add(point(p));} edge.setProperty(junctionPoints,points);}
+  }
+  for(var i=0;i<ports.length;i++) {
+    final p=input[6][i];
+    ports[i].incomingEdges..clear()..addAll([for(final id in p[3]) edges[id]]);
+    ports[i].outgoingEdges..clear()..addAll([for(final id in p[4]) edges[id]]);
+  }
+  OrthogonalRoutingGenerator().process(graph);
+  if (phase) {
+    List<num> chain(KVectorChain? c) => c == null ? [-1] : [c.length,for(final p in c.points) ...xy(p)];
+    return [random.equivalentSeed,...xy(graph.size),for(final n in nodes) ...xy(n.position),
+      for(final e in edges) ...[...chain(e.bendPoints),...chain(e.getProperty(junctionPoints))]];
+  }
+  return [random.nextInt(1000000000),xy(graph.size),[for(final n in nodes) xy(n.position)],
+    [for(final e in edges) [e.bendPoints.points.map(xy).toList(),e.getProperty(junctionPoints)?.points.map(xy).toList()]]];
+}
+void main(List<String> args) {
+  final phase = args.contains("--phase");
+  for(String? line;(line=stdin.readLineSync())!=null;) {
+    final result = replay(jsonDecode(line!),phase);
+    stdout.writeln(phase ? result.join(" ") : jsonEncode(result,toEncodable:(v)=>v.toString()));
+  }
+}

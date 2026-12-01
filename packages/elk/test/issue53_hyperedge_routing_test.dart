@@ -49,15 +49,8 @@ void main() {
     LayerSweepCrossingMinimizer().process(graph);
 
     final identifiers = right.nodes.map((node) => node.identifier).toList();
-    expect(
-      (identifiers.indexOf('connected') - identifiers.indexOf('associate'))
-          .abs(),
-      1,
-    );
-    expect(
-      identifiers.indexOf('associate'),
-      lessThan(identifiers.indexOf('lower')),
-    );
+    // Stock Java ELK 0.12.2, seed 1 and default thoroughness.
+    expect(identifiers, ['lower', 'connected', 'associate']);
   });
 
   test('orthogonal hyperedge emits one deduplicated junction point', () {
