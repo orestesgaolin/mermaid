@@ -12,6 +12,16 @@ python3 tool/experiments/elk_java_to_dart/reproduce.py
 
 The script downloads pinned Eclipse ELK Layered Maven artifacts, prints the temporary output directory, and retains the native executables, generated sources and comparison results there. Run `dart test packages/elk` from the repository root to replay the intermediate barycenter states and layout regressions.
 
+## Upstream-authored tests
+
+The CI job **Upstream ELK tests and regeneration** runs the reproduction command on pull requests and pushes to main. The package validation job runs the checked-in Dart tests. Both use the same shipping Dart sources. Set `ELK_UPSTREAM_DIR` and `ELK_MODELS_DIR` to reuse clean local checkouts of the revisions below.
+
+- **BinaryIndexedTreeTest.** All three upstream Java test methods are translated into Dart test operations and expectations. Regeneration checks the Java source hash and compares the resulting Dart file with the checked-in test. Package tests execute all seven expectations against the generated Dart tree. The upstream JUnit classes also run against the published Java release as a control.
+- **BarycenterHeuristicTest.** The unchanged seven JUnit tests run on stock Java, then again with barycenter calculation and unknown-value placement delegated to a native Dart executable. The adapter sends the actual intermediate layer, ports, associations and ranks, forwards the upstream mock random draws, and returns Dart state to the Java fixture. Six tests call Dart; the initial random-order test exercises only Java. The remaining graph processing and assertions run on the JVM.
+- **ModelOrderBarycenterHeuristicTest.** The harness extracts the upstream configuration and post-sweep assertion, reads the 550 official Ptolemy models, and delegates forced-layer sorting to the shipping Dart sorter. After each layer sweep, the original assertion checks that real nodes have strictly increasing model indices. Java handles model loading and the surrounding layout. This checks intermediate ordering; it makes no claim about coordinates from a full Dart layout of those models.
+
+[ELK 0.12.2 test sources](https://github.com/eclipse-elk/elk/tree/cd287dc28adc79628ebaaee93d4e47b9e54f4622/test/org.eclipse.elk.alg.layered.test/src/org/eclipse/elk/alg/layered/p3order) · [Pinned Ptolemy models](https://github.com/eclipse-elk/elk-models/tree/ac5af2ba511c0037e4f347e8bd91f013950951c7/realworld/ptolemy)
+
 ## What each comparison verifies
 
 - **Ordering across releases.** On 2,052 intermediate inputs per release, the native comparator and insertion sort match the Java binaries for ELK 0.9.1 and 0.12.2. Four examples and 2,048 seeded cases exercise ties and unusual model properties. Across the two releases, 1,761 permutations change. The input corpus deliberately stresses ties. The shipping sorter also matches 670 JVM permutations for the supported model-order mode. The two-release harness includes group options. The shipping typed sorter specializes this code for the ungrouped model indices that the Dart public API exposes.

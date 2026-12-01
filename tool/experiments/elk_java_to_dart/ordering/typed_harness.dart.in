@@ -7,8 +7,9 @@ import 'lib/src/layered/lgraph.dart';
 import 'lib/src/layered/p3_layer_sweep_crossing_minimizer.dart' show modelOrder;
 
 // Feed the same supported intermediate states to the package's actual sorter.
-void main(List<String> args) {
-  for (final line in File(args.single).readAsLinesSync()) {
+Future<void> main(List<String> args) async {
+  final input = args.isEmpty ? stdin : File(args.single).openRead();
+  await for (final line in input.transform(utf8.decoder).transform(const LineSplitter())) {
     final fields = line.split('|');
     final graph = LGraph();
     final nodes = <LNode>[];
@@ -22,6 +23,12 @@ void main(List<String> args) {
         node.setProperty(modelOrder, int.parse(values[0]));
       }
       switch (values[3]) {
+        case 'NONE':
+          node.setProperty(layerConstraint, LayerConstraint.none);
+        case 'FIRST':
+          node.setProperty(layerConstraint, LayerConstraint.first);
+        case 'LAST':
+          node.setProperty(layerConstraint, LayerConstraint.last);
         case 'FIRST_SEPARATE':
           node.setProperty(layerConstraint, LayerConstraint.firstSeparate);
         case 'LAST_SEPARATE':

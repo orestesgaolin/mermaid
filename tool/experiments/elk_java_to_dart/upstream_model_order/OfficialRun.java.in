@@ -1,0 +1,76 @@
+package org.eclipse.elk.alg.layered.p3order;
+
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.util.persistence.ElkGraphResourceFactory;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.options.*;
+import com.google.common.base.Strings;
+
+public class OfficialRun {
+    // DefaultConfiguration annotation defaults in ELK v0.12.2.
+    private final boolean useDefaultEdgeConfig = true, useDefaultPortConfig = true,
+            useDefaultNodeConfig = true, addRandomEdgeLabels = false;
+    private static final int DEFAULT_LABEL_FONT_SIZE = 10;
+    private static long assertions, multiNodeLayers, postSweeps;
+    private static Path currentModel;
+    private static void assertTrue(String message, boolean value) {
+        assertions++;
+        if (!value) throw new AssertionError(currentModel + ": " + message);
+    }
+    static void check(LGraph graph) {
+        postSweeps++;
+        for (Layer layer : graph) {
+            if (layer.getNodes().stream().filter(n -> n.hasProperty(InternalProperties.MODEL_ORDER)).count() > 1)
+                multiNodeLayers++;
+        }
+        new OfficialRun().testModelOrderRespected(graph);
+    }
+    // Insert the original test method, configurator and test-runner defaults here.
+    // UPSTREAM_METHODS
+
+    private void run(Path model) {
+        var resources = new ResourceSetImpl();
+        resources.getResourceFactoryRegistry().getExtensionToFactoryMap().put("elkg", new ElkGraphResourceFactory());
+        var resource = resources.getResource(URI.createFileURI(model.toAbsolutePath().toString()), true);
+        ElkNode graph = (ElkNode) resource.getContents().get(0);
+        LayoutConfigurator algorithm = new LayoutConfigurator();
+        algorithm.configure(ElkNode.class).setProperty(org.eclipse.elk.core.options.CoreOptions.ALGORITHM,
+                LayeredOptions.ALGORITHM_ID);
+        ElkUtil.applyVisitors(graph, algorithm);
+        ElkUtil.applyVisitors(graph, preferEdgesWeightedConfigurator());
+        applyDefaultConfiguration(graph);
+        ensureSensibleLabelSize(graph);
+        currentModel = model;
+        new RecursiveGraphLayoutEngine().layout(graph, new BasicProgressMonitor());
+    }
+
+    public static void main(String[] args) throws Exception {
+        ElkGraphPackage.eINSTANCE.eClass();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        List<Path> models;
+        try (var all = Files.walk(Path.of(args[0]))) {
+            models = all.filter(p -> p.toString().endsWith(".elkg")).sorted().toList();
+        }
+        int count = models.size();
+        for (Path model : models) {
+            new OfficialRun().run(model);
+        }
+        OfficialSortBridge.close();
+        System.out.printf("%d official .elkg models; %d post-sweeps; %d strict model-order assertions; "
+                + "%d layers with multiple real nodes; %d native Dart sorter calls; %d nonidentity outputs%n",
+                count, postSweeps, assertions, multiNodeLayers, OfficialSortBridge.calls, OfficialSortBridge.moved);
+        if (postSweeps == 0 || assertions == 0 || multiNodeLayers == 0 || OfficialSortBridge.moved == 0)
+            throw new AssertionError("Model-order coverage was vacuous");
+    }
+}
