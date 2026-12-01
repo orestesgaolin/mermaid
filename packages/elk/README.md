@@ -91,7 +91,7 @@ edge IDs with empty sections.
 
 ## Validation
 
-The comparison tool under `tool/validation` runs the same graph set through
+In a source checkout, the comparison tool under `packages/elk/tool/validation` runs the same graph set through
 this package and elkjs and writes side-by-side SVG output:
 
 ```console

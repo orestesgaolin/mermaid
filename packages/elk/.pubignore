@@ -1,6 +1,7 @@
-# Validation harness artifacts — the scripts, graphs.json, and the committed
-# elkjs golden (used by test/elk_vs_elkjs_test.dart) ship; installed deps and
-# generated SVGs do not.
+# Keep the Dart tests and their reference JSON in the package. JavaScript
+# tools used to refresh those references are available in the source checkout.
+tool/validation/*.mjs
+tool/validation/package.json
 tool/validation/node_modules/
 tool/validation/package-lock.json
 tool/validation/output/
