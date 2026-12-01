@@ -15,15 +15,15 @@
 ## How mermaid_dart implements it
 - `mindmap.dart:parseMindmap` — indentation tree, `classDef` parsing, `::icon(...)`, `:::class` decorations. Shapes via `_parseNodeText` regex → enum `{plain, rect, rounded, circle, bang, cloud, hexagon}`.
 - `layoutMindmap:measure` — `circlePad = depth==0?52:30`; non-circle `w = textW + 26`, `h = textH + 18`. `maxWidth: 170` for measurement. Root font weight 700.
-- Layout is a **deterministic radial tree** (`placeRadial`): angular sectors ∝ leaf count, radius `92*depth + 15*(depth-1)`, horizontal stretch `r*1.3 + width/2`. Sweep starts at `-pi/3`.
+- Layout: `mindmap_force.dart:coseLayout`, a CoSE-style force layout with the cose-bilkent defaults (springs on the border-to-border distance with ideal length 50 and elasticity 0.45, repulsion `4500 / d²` on the border distance with a 5 px minimum per axis, overlap separation, gravity 0.25 outside 3.8 × the estimated size, moves limited to `cooling × 100`), followed by a pass that removes any remaining overlap. It starts from the deterministic radial tree (`placeRadial`) where upstream starts from random positions (`randomize: true`), so our output is stable and upstream's is not. Edges are straight lines between node centres, as cytoscape's `bezier` route through start, middle and end is.
 - Colors: hardcoded `_branchColors` (8 saturated values: yellow, lime, purple, blue, orange, pink…). Root fill hardcoded `_rootFill = #1f1fd1` (dark blue). Leaf tinting via `_lighten(color, (depth-1)*0.18)`. Text color from luminance contrast.
 - Shapes (`draw`): circle, rect, hexagon (polygon, `m=h/3`), bang+cloud → **stadium approximation**, rounded+plain → rect rx/ry 8. A grey drop-shadow strip drawn below every non-root node.
 - Edges: cubic Bézier center-to-center, width `max(3, 11 - depth*2.8)`, stroke = child branch color.
 - `classDef` fill/stroke/color override palette. Icons rendered above the node via `renderIcon`.
 
 ## Discrepancies
-1. `[open] (high)` Layout algorithm differs fundamentally
-   - Upstream uses cose-bilkent force simulation producing organic, non-overlapping placement; we use a fixed radial tree. Topology and positions will not match; acceptable as a deliberate port choice but visually distinct.
+1. `[done]` Layout algorithm
+   - Upstream uses the cose-bilkent force simulation; we used a fixed radial tree whose rings overlapped on wide mindmaps (a real-world README mindmap with 6 branches of up to 10 long labels was unreadable). Now a CoSE-style force layout with the same constants (see above). Positions cannot match exactly because upstream randomizes the start.
 2. `[open] (high)` Default section colors are wrong (saturated vs pastel)
    - Upstream default-theme fills are pale (`cScale` from `#ECECFF`/`#ffffde`, darkened 10%); we use 8 hardcoded saturated colors (`_branchColors`). Output looks completely different in default theme.
 3. `[open] (high)` Root node color wrong
@@ -34,7 +34,8 @@
    - Upstream `cloudBkg`/`bangBkg` are distinct organic multi-arc paths. We fall back to a stadium rect, losing both shapes' identity.
 6. `[open] (medium)` Colors not theme-driven
    - All fills/strokes/root are hardcoded constants, ignoring `MermaidTheme`. Non-default themes (dark, forest, neutral, redux/neo) won't be reflected at all.
-7. `[open] (medium)` Edge thickness model differs
+7. `[done]` Edge thickness: upstream classes an edge `edge-depth-<parent level + 1>`, where `level` is the indentation in characters minus the root's (`mindmapDb.addNode`), and styles `.edge-depth-N` with `14 - 3N` px; widths at or below 0 are invalid CSS, so `.edge { stroke-width: 3 }` applies. Ours follows the same rule (`MindmapNode.level`). The root fill is `git0`, which mermaid.js darkens twice in the default theme (hsl(240, 100%, 46.27%)); the default theme now uses those values.
+   - Superseded note:
    - Upstream: per-depth CSS `17 - 3*depth` (root edges thick ~17px, thinning with depth), basis spline between borders. Ours: `11 - 2.8*depth` center-to-center cubic. Thinner and different curve.
 8. `[open] (medium)` Node padding / sizing constants differ
    - Upstream padding 10 (×2 for rect/rounded/hexagon), height `bbox.h + fontSize*0.55 + padding`, width `bbox.w + 2*padding`, maxNodeWidth 200. Ours: width `+26`, height `+18`, maxWidth 170. Nodes are smaller and wrap earlier.

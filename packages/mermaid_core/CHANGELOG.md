@@ -38,6 +38,13 @@ mermaid.js 11.17.2:
   (`azure:nat`, `logos:aws-s3`). Before, those `service` and `group` lines
   were dropped. Icons that no registered pack holds are drawn as mermaid's
   unknown icon (a blue box with "?").
+- **Breaking:** mindmaps are laid out with a CoSE-style force layout using
+  the cose-bilkent constants that mermaid.js uses, so wide mindmaps no longer
+  overlap. Edges are straight, and their width follows mermaid.js's
+  indentation-based `edge-depth` rule.
+- The default theme's `git0`-`git7` colours match what mermaid.js renders
+  (for example `#0000ec` for `main` and the mindmap root); they were the
+  paler, once-darkened values.
 - Mindmap node ids may contain spaces: `Key Risks (max 3)` is a rounded node
   labelled "max 3".
 - Gantt: `dateFormat` accepts the one-digit and other dayjs tokens (`s`, `m`,

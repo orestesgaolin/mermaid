@@ -13,6 +13,7 @@ import 'package:mermaid_core/src/diagrams/xychart/xychart.dart';
 import 'package:mermaid_core/src/text/label_text.dart';
 import 'package:mermaid_core/src/geometry.dart';
 import 'package:mermaid_core/src/ir/scene.dart';
+import 'package:mermaid_core/src/ir/scene_utils.dart';
 import 'package:mermaid_core/src/mermaid.dart';
 import 'package:mermaid_core/src/parse_error.dart';
 import 'package:mermaid_core/src/text/approximate_text_measurer.dart';
@@ -185,6 +186,79 @@ mindmap
         ('as needed', MindmapShape.rounded),
         ('Plain words', MindmapShape.plain),
       ]);
+    });
+    // A real-world mindmap (agi-now/buffett-skills README) overlapped badly
+    // with the fixed radial rings: 6 branches with up to 10 long labels each.
+    test('force layout keeps every node box apart', () {
+      final buffer = StringBuffer('mindmap\n  root((Investment System))\n');
+      for (var b = 0; b < 6; b++) {
+        buffer.writeln('    Branch number $b with a long label');
+        for (var c = 0; c < 10; c++) {
+          buffer.writeln('      Leaf $b.$c - a fairly long description');
+        }
+      }
+      final watch = Stopwatch()..start();
+      final s = layoutMindmap(
+        parseMindmap(buffer.toString()),
+        measurer: measurer,
+        theme: theme,
+      );
+      watch.stop();
+      final boxes = [
+        for (final g in flattenScene(s.nodes).whereType<SceneGroup>())
+          if ((g.id ?? '').startsWith('mind_')) sceneNodeBounds(g)!,
+      ];
+      expect(boxes, hasLength(67));
+      for (var i = 0; i < boxes.length; i++) {
+        for (var j = i + 1; j < boxes.length; j++) {
+          final a = boxes[i], b = boxes[j];
+          final overlap =
+              a.left < b.right - 1 &&
+              b.left < a.right - 1 &&
+              a.top < b.bottom - 1 &&
+              b.top < a.bottom - 1;
+          expect(overlap, isFalse, reason: '$a overlaps $b');
+        }
+      }
+      // Generous bound: the layout runs on every render.
+      expect(watch.elapsedMilliseconds, lessThan(2000));
+    });
+    test('edge width follows indentation like mermaid.js', () {
+      double widthTo(String source, String label) {
+        final s = layoutMindmap(
+          parseMindmap(source),
+          measurer: measurer,
+          theme: theme,
+        );
+        final label0 = flattenScene(s.nodes)
+            .whereType<SceneText>()
+            .firstWhere((t) => t.text == label)
+            .bounds
+            .center;
+        // The edge whose end is the node centre.
+        return flattenScene(s.nodes)
+            .whereType<SceneShape>()
+            .where((shape) => shape.geometry is PathGeometry)
+            .where((shape) {
+              final last = (shape.geometry as PathGeometry).commands.last;
+              return last is LineTo &&
+                  (last.p.x - label0.x).abs() < 30 &&
+                  (last.p.y - label0.y).abs() < 30;
+            })
+            .first
+            .stroke!
+            .width;
+      }
+
+      // Two-space steps: the child edge is edge-depth-1 (11 px) and the
+      // grandchild edge edge-depth-3 (5 px).
+      const twoSpaces = 'mindmap\n  root\n    A\n      B';
+      expect(widthTo(twoSpaces, 'A'), 11);
+      expect(widthTo(twoSpaces, 'B'), 5);
+      // Four-space steps: edge-depth-5 has a negative width in mermaid's
+      // CSS, so the base 3 px applies.
+      const fourSpaces = 'mindmap\n    root\n        A\n            B';
+      expect(widthTo(fourSpaces, 'B'), 3);
     });
     test('icon decorations are tolerated', () {
       final m = parseMindmap(
