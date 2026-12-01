@@ -1,0 +1,82 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/greedy_cycle_breaker.dart';
+import 'lib/src/layered/generated/hierarchy_ports.dart';
+import 'lib/src/layered/generated/hierarchy_port_routing.dart';
+import 'lib/src/layered/generated/forster_constraint_resolver.dart' show inLayerSuccessors;
+import 'lib/src/layered/generated/sweep_hierarchy.dart' show sweepOrigin;
+import 'lib/src/layered/intermediate_ports.dart';
+import 'lib/src/layered/intermediate_sizing.dart' show portRatioOrPosition,spacingPortPort;
+import 'lib/src/layered/p4_bk_node_placer.dart';
+import 'lib/src/layered/java_random.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/property.dart';
+
+T enumValue<T extends Enum>(List<T> values, String name)=>values.firstWhere((e)=>e.name.toUpperCase()==name.replaceAll('_',''));
+String en(Enum e)=>e.name.replaceAllMapped(RegExp('[A-Z]'),(m)=>'_${m[0]}').toUpperCase();
+void setvec(KVector v,List a){v.x=a[0].toDouble();v.y=a[1].toDouble();}
+void setbox(LShape e,List a){setvec(e.position,a);setvec(e.size,a.sublist(2));}
+void setinsets(LInsets v,List a){v.top=a[0].toDouble();v.right=a[1].toDouble();v.bottom=a[2].toDouble();v.left=a[3].toDouble();}
+List? xy(KVector? p)=>p==null?null:[p.x,p.y];
+List box(LShape e)=>[e.position.x,e.position.y,e.size.x,e.size.y];
+List insets(LInsets e)=>[e.top,e.right,e.bottom,e.left];
+int register<T>(List<T> list,T? e){
+ if(e==null)return -1;int i=list.indexOf(e);if(i<0){i=list.length;list.add(e);}return i;
+}
+List replay(List input){
+  final g=LGraph();
+  setvec(g.size,input[1]);setvec(g.offset,input[2]);setinsets(g.padding,input[3]);
+  g.setProperty(portConstraints,enumValue(PortConstraints.values,input[4]));
+  final spacing=input[5], flags=input[6];
+  g.setProperty(bkNodeNodeSpacing,spacing[0].toDouble());g.setProperty(bkEdgeEdgeSpacing,spacing[1].toDouble());g.setProperty(spacingPortPort,spacing[2].toDouble());
+  g.setProperty(hierarchyIncludePortLabels,flags[0]);g.setProperty(hierarchyInsidePortLabels,flags[1]);g.setProperty(hierarchyOutsidePortLabels,flags[2]);
+  final rng=JavaRandom(input[7]);g.setProperty(cycleBreakingRandom,rng);
+  final nodes=<LNode>[for(final _ in input[9])LNode(g)],ports=<LPort>[],edges=<LEdge>[],origins=<LPort>[];
+  final keys=[hierarchyPortLabelHorizontal,hierarchyPortLabelVertical,hierarchyLabelLabelSpacing];
+  const align=Property<int>('p5.alignment',0);
+  for(final layer in input[8]){
+    final l=Layer(g);g.layers.add(l);
+    for(final i in layer){l.nodes.add(nodes[i]);nodes[i].layer=l;}
+  }
+  for(final (i,n) in nodes.indexed){
+    final a=input[9][i];n.type=enumValue(NodeType.values,a[0]);setbox(n,a[1]);setinsets(n.margin,a[2]);
+    n.setProperty(extPortSide,enumValue(PortSide.values,a[3]));
+    if(a[4]!=null)n.setProperty(hierarchyExternalPortSize,KVector()..x=a[4][0].toDouble()..y=a[4][1].toDouble());
+    n.setProperty(portRatioOrPosition,a[5].toDouble());
+    if(a[6]!=null)n.setProperty(hierarchyPortAnchor,KVector()..x=a[6][0].toDouble()..y=a[6][1].toDouble());
+    n.setProperty(portConstraints,enumValue(PortConstraints.values,a[7]));n.setProperty(align,a[8]);
+    if(a[9]>=0){while(origins.length<=a[9])origins.add(LPort(LNode(LGraph())));n.setProperty(sweepOrigin,origins[a[9]]);}
+    if(a[10]>=0)n.setProperty(hierarchyReplacedDummy,nodes[a[10]]);
+    n.setProperty(inLayerSuccessors,[for(final j in a[11])nodes[j]]);
+    for(int j=0;j<3;j++)n.setProperty(keys[j],a[13+j].toDouble());
+  }
+  for(final a in input[10]){
+    final p=LPort(nodes[a[0]])..side=enumValue(PortSide.values,a[1]);ports.add(p);
+    setbox(p,a[2]);setvec(p.anchor,a[3]);for(final l in a[4]){final label=LLabel();setbox(label,l);p.labels.add(label);}
+  }
+  for(final (i,n) in nodes.indexed)n.ports.addAll([for(final j in input[9][i][12])ports[j]]);
+  for(final a in input[11]){
+    final e=LEdge();edges.add(e);if(a[0]>=0)e.source=ports[a[0]];if(a[1]>=0)e.target=ports[a[1]];
+    for(final b in a[2])e.bendPoints.add(KVector(b[0].toDouble(),b[1].toDouble()));
+  }
+  for(final (i,p) in ports.indexed){
+    p.incomingEdges..clear()..addAll([for(final j in input[10][i][5])edges[j]]);
+    p.outgoingEdges..clear()..addAll([for(final j in input[10][i][6])edges[j]]);
+  }
+  if(input[12]!=null)g.setProperty(hierarchyReplacedDummies,[for(final j in input[12])nodes[j]]);
+  if(input[0]==0){HierarchicalPortConstraintProcessor().process(g);}else{HierarchicalPortOrthogonalEdgeRouter().process(g);}
+  for(final l in g.layers){for(final n in l.nodes)register(nodes,n);}
+  for(final n in g.getProperty(hierarchyReplacedDummies))register(nodes,n);
+  for(int i=0;i<nodes.length;i++){final n=nodes[i];register(nodes,n.getProperty(hierarchyReplacedDummy));for(final p in n.ports)register(ports,p);}
+  for(final p in ports){for(final e in p.outgoingEdges)register(edges,e);}
+  int id<T>(List<T> list,T? e)=>e==null?-1:list.indexOf(e);
+  return [input[0],xy(g.size),xy(g.offset),insets(g.padding),en(g.getProperty(portConstraints)),spacing,flags,rng.equivalentSeed,
+    [for(final l in g.layers)[for(final n in l.nodes)nodes.indexOf(n)]],
+    [for(final n in nodes)[en(n.type),box(n),insets(n.margin),en(n.getProperty(extPortSide)),xy(n.getProperty(hierarchyExternalPortSize)),n.getProperty(portRatioOrPosition),xy(n.getProperty(hierarchyPortAnchor)),en(n.getProperty(portConstraints)),n.getProperty(align),
+       id(origins,n.getProperty(sweepOrigin)),id(nodes,n.getProperty(hierarchyReplacedDummy)),[for(final s in n.getProperty(inLayerSuccessors)??<LNode>[])nodes.indexOf(s)],[for(final p in n.ports)ports.indexOf(p)],for(final key in keys)n.getProperty(key)]],
+    [for(final p in ports)[nodes.indexOf(p.node),en(p.side),box(p),xy(p.anchor),[for(final l in p.labels)box(l)],[for(final e in p.incomingEdges)edges.indexOf(e)],[for(final e in p.outgoingEdges)edges.indexOf(e)]]],
+    [for(final e in edges)[id(ports,e.source),id(ports,e.target),[for(final v in e.bendPoints.points)xy(v)]]],
+    if(g.hasProperty(hierarchyReplacedDummies))[for(final n in g.getProperty(hierarchyReplacedDummies))nodes.indexOf(n)]else null];
+}
+dynamic wire(dynamic value)=>value is List ? value.map(wire).toList() : value is double && value.isNaN ? 'NaN' : value;
+void main(){for(String? line;(line=stdin.readLineSync())!=null;){try{stdout.writeln(jsonEncode(wire(replay(jsonDecode(line!,reviver:(key,value)=>value=='NaN'?double.nan:value)))));}catch(e,s){stdout.writeln(jsonEncode({'error':'$e','stack':'$s'}));}}}

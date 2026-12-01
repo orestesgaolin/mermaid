@@ -90,7 +90,7 @@ List run(List input) {
     if(origin>=0) nodes[i].setProperty(sweepOrigin,ports[origin]);
   }
   final decisions=<bool>[];
-  final minimizer=LayerSweepCrossingMinimizer(generated:true,onSweepDecision:decisions.add);
+  final minimizer=LayerSweepCrossingMinimizer(onSweepDecision:decisions.add);
   if(Platform.environment["SWEEP_MODEL_ORDER"]=="true"){SortByInputModelProcessor().process(graphs.first);}else if(Platform.environment["SWEEP_GREEDY"]=="true"){minimizer.processGreedy(graphs.first);}else{minimizer.process(graphs.first); }
   return [[for(final graph in graphs)[for(final l in graph.layers) [for(final n in l.nodes)nodes.indexOf(n)]]],
     [for(final n in nodes)[for(final p in n.ports)ports.indexOf(p)]],

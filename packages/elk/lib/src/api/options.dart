@@ -127,6 +127,8 @@ class ElkLayoutOptions {
     this.spacingNodeNodeBetweenLayers,
     this.spacingEdgeEdge = 10,
     this.improveStraightness = false,
+    this.centerLabelPlacement=CenterEdgeLabelPlacementStrategy.medianLayer,
+    this.edgeLabelSideSelection=EdgeLabelSideSelection.smartDown,
   }) : directionOverride = direction,
        hierarchyHandlingOverride = hierarchyHandling;
 
@@ -191,6 +193,8 @@ class ElkLayoutOptions {
   /// Enables ELK's BK threshold strategy, which trades compactness for more
   /// straight edge segments.
   final bool improveStraightness;
+  final CenterEdgeLabelPlacementStrategy centerLabelPlacement;
+  final EdgeLabelSideSelection edgeLabelSideSelection;
 
   /// Spacing between adjacent nodes in the same layer.
   double get resolvedNodeNode => spacingNodeNode ?? spacingBaseValue;
@@ -331,6 +335,8 @@ class ElkLayoutOptions {
             option('spacing.nodeNodeBetweenLayers'),
       ),
       spacingEdgeEdge: asNum(option('spacing.edgeEdge')) ?? 10 * scale,
+      centerLabelPlacement: CenterEdgeLabelPlacementStrategy.parse(layeredOption("edgeLabels.centerLabelPlacementStrategy"))??CenterEdgeLabelPlacementStrategy.medianLayer,
+      edgeLabelSideSelection: EdgeLabelSideSelection.parse(layeredOption("edgeLabels.sideSelection"))??EdgeLabelSideSelection.smartDown,
       improveStraightness:
           '${layeredOption('nodePlacement.bk.edgeStraightening')}'.toUpperCase() != 'NONE',
     );
@@ -370,6 +376,8 @@ class ElkLayoutOptions {
     double? spacingNodeNodeBetweenLayers,
     double? spacingEdgeEdge,
     bool? improveStraightness,
+    CenterEdgeLabelPlacementStrategy? centerLabelPlacement,
+    EdgeLabelSideSelection? edgeLabelSideSelection,
   }) {
     return ElkLayoutOptions(
       algorithm: algorithm ?? this.algorithm,
@@ -408,6 +416,23 @@ class ElkLayoutOptions {
           spacingNodeNodeBetweenLayers ?? this.spacingNodeNodeBetweenLayers,
       spacingEdgeEdge: spacingEdgeEdge ?? this.spacingEdgeEdge,
       improveStraightness: improveStraightness ?? this.improveStraightness,
+      centerLabelPlacement:centerLabelPlacement??this.centerLabelPlacement,
+      edgeLabelSideSelection:edgeLabelSideSelection??this.edgeLabelSideSelection,
     );
   }
+}
+
+enum CenterEdgeLabelPlacementStrategy {
+ medianLayer,tailLayer,headLayer,spaceEfficientLayer,widestLayer,centerLayer;
+ bool usesLabelSizeInformation()=> this==widestLayer || this==centerLayer || this==spaceEfficientLayer;
+ static CenterEdgeLabelPlacementStrategy? parse(Object? value)=>switch(value?.toString().toUpperCase()){
+ 'MEDIAN_LAYER'=>medianLayer,'TAIL_LAYER'=>tailLayer,'HEAD_LAYER'=>headLayer,'SPACE_EFFICIENT_LAYER'=>spaceEfficientLayer,'WIDEST_LAYER'=>widestLayer,'CENTER_LAYER'=>centerLayer,_=>null,
+ };
+}
+enum EdgeLabelSideSelection {
+ alwaysUp,alwaysDown,directionUp,directionDown,smartUp,smartDown;
+ EdgeLabelSideSelection get transposed=>values[index^1];
+ static EdgeLabelSideSelection? parse(Object? value)=>switch(value?.toString().toUpperCase()){
+ 'ALWAYS_UP'=>alwaysUp,'ALWAYS_DOWN'=>alwaysDown,'DIRECTION_UP'=>directionUp,'DIRECTION_DOWN'=>directionDown,'SMART_UP'=>smartUp,'SMART_DOWN'=>smartDown,_=>null,
+ };
 }

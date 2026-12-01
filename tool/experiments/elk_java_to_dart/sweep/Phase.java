@@ -14,7 +14,7 @@ public class Phase {
     final List<LEdge> edges = new ArrayList<>();
     final LGraph graph;
     static String name(Enum<?> value) { return "\"" + value.name() + "\""; }
-    static long seed(Random r) {
+    public static long seed(Random r) {
         try {
             Field f = Random.class.getDeclaredField("seed");
             f.setAccessible(true);

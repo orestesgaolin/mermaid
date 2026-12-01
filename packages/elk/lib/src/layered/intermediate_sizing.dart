@@ -243,9 +243,15 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
 
   /// Equal gap around free ports under ELK's default DISTRIBUTED alignment.
   /// Like elkjs, it may drop below the port-port spacing on a crowded side.
-  static double _distributedGap(double sideLength, Iterable<double> sizes) {
+  static double _distributedGap(
+      double sideLength, Iterable<double> sizes, double portSpacing) {
     final used = sizes.fold<double>(0, (sum, size) => sum + size);
-    return (sideLength - used) / (sizes.length + 1);
+    if (sizes.length == 1) return (sideLength - used) / 2;
+    // PortPlacementCalculator adjusts the configured spacing. Keep its
+    // operation order because BK compares alternative alignments by height.
+    final intervals = sizes.length + 1;
+    final required = used + intervals * portSpacing;
+    return portSpacing + (sideLength - required) / intervals;
   }
 
   /// Horizontal counterpart of [_placeVerticalFreePorts]. North and south
@@ -256,7 +262,8 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         .toList();
     if (ports.isEmpty) return;
 
-    final gap = _distributedGap(node.size.x, ports.map((p) => p.size.x));
+    final gap = _distributedGap(node.size.x, ports.map((p) => p.size.x),
+        node.graph.getProperty(spacingPortPort));
     var currentX = gap;
     final constraints = node.getProperty(portConstraints);
     for (final port in side == PortSide.south ? ports.reversed : ports) {
@@ -304,7 +311,8 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
 
     final nodeWidth = node.size.x;
     final gap = _distributedGap(
-        node.size.y - marginTop - marginBottom, ports.map((p) => p.size.y));
+        node.size.y - marginTop - marginBottom, ports.map((p) => p.size.y),
+        graph.getProperty(spacingPortPort));
     var currentY = marginTop + gap;
 
     for (final port in side == PortSide.west ? ports.reversed : ports) {

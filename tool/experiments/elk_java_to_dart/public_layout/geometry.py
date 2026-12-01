@@ -57,7 +57,7 @@ def canonical(graph):
                 for s in edge.get("sections", [])
             ]
             options = edge.get("layoutOptions", {})
-            junctions = edge.get("junctionPoints") or options.get("org.eclipse.elk.junctionPoints") or options.get("elk.junctionPoints")
+            junctions = edge.get("junctionPoints") or options.get("org.eclipse.elk.junctionPoints") or options.get("elk.junctionPoints") or options.get("junctionPoints")
             if isinstance(junctions, str):
                 numbers = [float(v) for v in re.findall(r"[-+]?(?:\d*\.\d+|\d+)(?:[Ee][-+]?\d+)?", junctions)]
                 junctions = [{"x":x, "y":y} for x, y in zip(numbers[::2], numbers[1::2], strict=True)]

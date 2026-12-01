@@ -50,7 +50,8 @@ ElkLayoutResult layoutWithElk(
   dagre.DagreGraph g, {
   required FlowDirection direction,
   required elk.ElkLayoutOptions options,
-  Map<String, Size> clusterLabels = const {},
+  Map<String, (String, Size)> clusterLabels = const {},
+  Map<String, String> edgeLabelText = const {},
   bool straightenEdges = true,
 }) {
   // Build the parent → children map from each node's `parent` link.
@@ -70,8 +71,8 @@ ElkLayoutResult layoutWithElk(
       return elk.ElkNode(
         id: n.id,
         children: kids.map(toElkNode).toList(),
-        labels: label != null && label.height > 0
-            ? [elk.ElkLabel(width: label.width, height: label.height)]
+        labels: label != null && label.$2.height > 0
+            ? [elk.ElkLabel(text: label.$1, width: label.$2.width, height: label.$2.height)]
             : const [],
       );
     }
@@ -90,7 +91,7 @@ ElkLayoutResult layoutWithElk(
         sources: [e.source],
         targets: [e.target],
         labels: e.width > 0 && e.height > 0
-            ? [elk.ElkLabel(width: e.width, height: e.height)]
+            ? [elk.ElkLabel(text: edgeLabelText[e.id] ?? '', width: e.width, height: e.height)]
             : const [],
       ),
   ];

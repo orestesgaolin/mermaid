@@ -1,0 +1,61 @@
+package comparison;
+
+import static org.junit.Assert.*;
+import com.google.common.base.Strings;
+import com.google.common.collect.Streams;
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.graph.LNode.NodeType;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.options.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.util.persistence.ElkGraphResourceFactory;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.text.ElkGraphStandaloneSetup;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.xtext.resource.XtextResourceSet;
+
+public final class LabelCases {
+    private final boolean useDefaultEdgeConfig=true,useDefaultPortConfig=true,useDefaultNodeConfig=true;
+    private boolean addRandomEdgeLabels;
+    private final int RANDOM_SEED=0;
+    private static final int DEFAULT_LABEL_FONT_SIZE=10;
+    // UPSTREAM
+    public static void main(String[] args) throws Exception {
+        var t=Probe.tests;
+        var injector=new ElkGraphStandaloneSetup().createInjectorAndDoEMFRegistration();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        List<Path> models;
+        try(var stream=Files.walk(Path.of(args[0]))) {models=stream.filter(p->p.toString().endsWith(".elkg")).sorted().toList();}
+        if(models.size()!=550)throw new AssertionError();
+        List<Path> fixtures=Arrays.stream(args).skip(1).map(Path::of).toList();
+        for(String suite:List.of("fixtures","side","removal")) {
+            for(Path file:suite.equals("fixtures")?fixtures:models) {
+                Probe.fixture=suite+"/"+file.getFileName();
+                var set = file.toString().endsWith(".elkt")?injector.getInstance(XtextResourceSet.class):new ResourceSetImpl();
+                set.getResourceFactoryRegistry().getExtensionToFactoryMap().put("elkg",new ElkGraphResourceFactory());
+                var resource=set.getResource(URI.createFileURI(file.toString()),true);
+                org.eclipse.emf.ecore.util.EcoreUtil.resolveAll(resource);
+                if(!resource.getErrors().isEmpty())throw new AssertionError(resource.getErrors());
+                ElkNode graph=(ElkNode)resource.getContents().get(0);
+                LayoutConfigurator config=new LayoutConfigurator();
+                config.configure(ElkNode.class).setProperty(CoreOptions.ALGORITHM,LayeredOptions.ALGORITHM_ID).setProperty(CoreOptions.EDGE_ROUTING,EdgeRouting.ORTHOGONAL);
+                ElkUtil.applyVisitors(graph,config);
+                t.addRandomEdgeLabels=suite.equals("removal");
+                if(!suite.equals("fixtures")){t.applyDefaultConfiguration(graph);if(suite.equals("side"))t.configurator(graph);}
+                t.ensureSensibleLabelSize(graph);
+                new RecursiveGraphLayoutEngine().layout(graph,new BasicProgressMonitor());
+            }
+            System.out.println(suite+" complete; cumulative native-vs-Java stage comparisons "+Arrays.toString(Probe.counts));
+        }
+        Probe.sender.close();if(Probe.worker.waitFor()!=0)throw new AssertionError();
+    }
+}

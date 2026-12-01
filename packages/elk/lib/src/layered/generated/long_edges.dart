@@ -86,6 +86,7 @@ class LongEdgeSplitter implements ILayoutProcessor {
 
     LEdge dummyEdge = LEdge();
     dummyEdge.copyPropertiesFrom(edge);
+    dummyEdge.reversed = edge.reversed;
     dummyEdge.setProperty(junctionPoints, null);
     dummyEdge.source = dummyOutput;
     dummyEdge.target = oldEdgeTarget;
@@ -216,18 +217,10 @@ class LongEdgeJoiner implements ILayoutProcessor {
         survivingLabels.add(label);
       }
 
-      KVectorChain? survivingJunctionPoints = _readJunctionPoints(
-        survivingEdge,
-      );
-      KVectorChain? droppedJunctionsPoints = _readJunctionPoints(droppedEdge);
-      if (droppedJunctionsPoints != null) {
-        if (survivingJunctionPoints == null) {
-          survivingJunctionPoints = KVectorChain();
-          survivingEdge.setProperty(junctionPoints, survivingJunctionPoints);
-        }
-        for (final jp in droppedJunctionsPoints.points) {
-          survivingJunctionPoints.add(jp.clone());
-        }
+      final survivingJunctionPoints = _readJunctionPoints(survivingEdge);
+      final droppedJunctionsPoints = _readJunctionPoints(droppedEdge);
+      for (final jp in droppedJunctionsPoints.points) {
+        survivingJunctionPoints.add(jp.clone());
       }
     }
   }

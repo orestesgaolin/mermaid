@@ -20,6 +20,7 @@ class ElkLabel {
     this.placement = ElkEdgeLabelPlacement.center,
     this.side = ElkLabelSide.above,
     this.inline = false,
+    this.centerPlacement,
   });
 
   factory ElkLabel.fromJson(Map<String, dynamic> m) {
@@ -29,6 +30,7 @@ class ElkLabel {
       text: (m['text'] ?? '').toString(),
       width: (m['width'] as num?)?.toDouble() ?? 0,
       height: (m['height'] as num?)?.toDouble() ?? 0,
+      centerPlacement:CenterEdgeLabelPlacementStrategy.parse(option("layered.edgeLabels.centerLabelPlacementStrategy")),
       inline: '${option('edgeLabels.inline')}'.toLowerCase() == 'true',
       placement: switch ('${option('edgeLabels.placement')}'.toUpperCase()) {
         'HEAD' => ElkEdgeLabelPlacement.head,
@@ -49,6 +51,7 @@ class ElkLabel {
   final ElkEdgeLabelPlacement placement;
   final ElkLabelSide side;
   final bool inline;
+  final CenterEdgeLabelPlacementStrategy? centerPlacement;
 }
 
 /// Which border of its node a port sits on. When null, the engine infers it

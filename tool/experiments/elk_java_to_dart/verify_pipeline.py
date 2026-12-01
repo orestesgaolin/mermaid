@@ -24,6 +24,7 @@ shutil.copyfile(here/"public_layout/bridge.dart.in",out/"layout.dart")
 exe=out/"layout"
 subprocess.run(["dart","compile","exe",out/"layout.dart","-o",exe],cwd=out,check=True)
 cases=json.loads((repo/"packages/elk/tool/validation/graphs.json").read_text())
+cases.append({"name": "Mermaid compound fan-in", "graph": json.loads((here / "fixtures/mermaid_compound_fan_in.json").read_text())})
 failures=[]
 for mode in ("default","forced"):
     inputs = out / mode / "input"

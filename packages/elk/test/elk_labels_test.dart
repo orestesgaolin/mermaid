@@ -90,10 +90,11 @@ void main() {
         );
         final edge = result.edges.single,
             label = result.edges.single.labels.single;
-        return edge.sections.single.startPoint.y - label.y - label.height;
+        return label.y - edge.sections.single.startPoint.y;
       }
 
-      expect(clearance(10) - clearance(0), closeTo(5, 0.001));
+      expect(clearance(0), closeTo(2, 0.001));
+      expect(clearance(10), closeTo(7, 0.001));
     },
   );
   test(

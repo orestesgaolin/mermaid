@@ -66,7 +66,7 @@ def translate(s):
         ".getPorts()":".ports",".getAbsoluteAnchor()":".absoluteAnchor",".getType()":".type",".getPosition()":".position",
         ".getSize()":".size",".getBendPoints()":".bendPoints",".getLabels()":".labels",
         ".getIncomingEdges()":".incomingEdges",".getOutgoingEdges()":".outgoingEdges",".size()":".length",".get(0)":".first",
-        ".copyProperties(":".copyPropertiesFrom(","boolean ":"bool ","new ":"",
+        "dummyEdge.copyProperties(edge);":"dummyEdge.copyPropertiesFrom(edge); dummyEdge.reversed=edge.reversed;","boolean ":"bool ","new ":"",
         "KVector(unnecessaryBendpoint)":"unnecessaryBendpoint.clone()","KVector(bendPoint)":"bendPoint.clone()","KVector(jp)":"jp.clone()",
         "KVectorChain survivingJunctionPoints":"KVectorChain? survivingJunctionPoints","KVectorChain droppedJunctionsPoints":"KVectorChain? droppedJunctionsPoints",
         "survivingEdge.setTargetAndInsertAtIndex(droppedEdge.target!, droppedEdgeListIndex);":"survivingEdge.target=droppedEdge.target!; targetIncomingEdges.remove(survivingEdge); targetIncomingEdges.insert(droppedEdgeListIndex,survivingEdge);",
@@ -75,6 +75,11 @@ def translate(s):
     # ELK lazily installs an empty KVectorChain when JUNCTION_POINTS is read.
     # Preserve that state change on both edges even for empty chains.
     s=re.sub(r"(survivingEdge|droppedEdge)\.getProperty\(\s*junctionPoints\s*\)",r"_readJunctionPoints(\1)",s)
+    if "KVectorChain? survivingJunctionPoints" in s:
+        # Both getter calls materialize a chain, so Java's nullable fallback
+        # can be eliminated from the generated method.
+        s = re.sub(r"if \(droppedJunctionsPoints != null\) \{\s*if \(survivingJunctionPoints == null\) \{.*?\}\s*(for \(final jp.*?\})\s*\}", r"\1", s, flags=re.S)
+        s = s.replace("KVectorChain? survivingJunctionPoints", "final survivingJunctionPoints").replace("KVectorChain? droppedJunctionsPoints", "final droppedJunctionsPoints")
     for setter in ["Source","Target","Type","Side"]:
         s=re.sub(r"\.set"+setter+r"\(([^;]+)\);","."+setter.lower()+r" = \1;",s)
     return s

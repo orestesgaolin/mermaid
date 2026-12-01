@@ -88,7 +88,7 @@ void main() {
     expect(_boxes(_elk(_hops, preset: 'Legacy')), _boxes(_elk(_hops)));
   });
 
-  test('reserves a ports-surrounding margin inside subgraph frames', () {
+  test('root port spacing keeps the nested frame size in this layout', () {
     const src = '''
 flowchart LR
   a1 --> b1
@@ -115,6 +115,10 @@ flowchart LR
         spacingPortsSurroundingBottom: 0,
       ),
     );
-    expect(frame(options).height, greaterThanOrEqualTo(without.height + 12));
+    // ELK 0.12.2 gives S the same 102 × 99 layout rectangle for both
+    // configurations. Mermaid adds its own frame decoration after layout.
+    final withSpacing = frame(options);
+    expect(withSpacing.width, without.width);
+    expect(withSpacing.height, without.height);
   });
 }

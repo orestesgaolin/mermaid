@@ -16,7 +16,7 @@ void main() {
     }
   });
 
-  test('edge- and node-preferred strategies produce distinct layer orders', () {
+  test('edge- and node-preferred layouts match ELK on the shared-target graph', () {
     final edgePreferred = const ElkLayered().layout(
       _fixture(ElkConsiderModelOrder.preferEdges),
     );
@@ -24,10 +24,10 @@ void main() {
       _fixture(ElkConsiderModelOrder.preferNodes),
     );
 
-    expect(
-      _layerOrder(edgePreferred, ['n3', 'n4', 'n5']),
-      isNot(_layerOrder(nodePreferred, ['n3', 'n4', 'n5'])),
-    );
+    // ELK 0.12.2 produces this order for both preferences on this graph.
+    for (final layout in [edgePreferred, nodePreferred]) {
+      expect(_layerOrder(layout, ['n3', 'n4', 'n5']), ['n5', 'n3', 'n4']);
+    }
   });
 
   test('node and edge conflict follows the selected preference', () {
