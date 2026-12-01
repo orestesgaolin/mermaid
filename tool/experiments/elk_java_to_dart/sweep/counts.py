@@ -202,7 +202,7 @@ class _NodeInfo {
     hierarchicalInfluence = (hierarchicalInfluence + other.hierarchicalInfluence).toSigned(32);
   }
 }
-bool useBottomUp(LGraph graph, List<List<LNode>> order, LNode? parent) {
+bool useBottomUp(LGraph graph, List<List<LNode>> order, LNode? parent, {bool deterministic = false}) {
   final info = <LNode, _NodeInfo>{for(final layer in order) for(final n in layer)n:_NodeInfo()};
   void transferInfoTo(_NodeInfo current, LNode target){
     final to = info[target]!;
@@ -217,7 +217,7 @@ rules={
  "bottomUpForced(boundary)":"boundary < -1","rootNode()":"parent == null",
  "fixedPortOrder()":"parent.getProperty(portConstraints).isOrderFixed",
  "fewerThanTwoInOutEdges()":"ports(parent,PortSide.east).length < 2 && ports(parent,PortSide.west).length < 2",
- "if (graphData.crossMinDeterministic()) { return false; }":"",
+ "graphData.crossMinDeterministic()":"deterministic",
  "List<LNode> nsPortDummies = new ArrayList<>()":"final nsPortDummies = <LNode>[]",
  "for (LNode[] layer : graphData.currentNodeOrder())":"for (final layer in order)",
  "isNorthSouthDummy(node)":"node.type == NodeType.northSouthPort","isExternalPortDummy(node)":"node.type == NodeType.externalPort",

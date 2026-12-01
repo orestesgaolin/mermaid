@@ -1,5 +1,5 @@
 /// ELK layered crossing minimization with hierarchical barycenter sweeps and
-/// the optional two-sided greedy postprocessor.
+/// the one-sided and two-sided greedy postprocessors.
 library;
 
 import 'generated/greedy_switch.dart';
@@ -33,7 +33,10 @@ export 'generated/forster_constraint_resolver.dart' show inLayerSuccessors;
 /// ELK option `org.eclipse.elk.randomSeed` — default 1. ELK builds
 /// `new Random(randomSeed)` for the minimizer.
 const int _randomSeed = 1;
-typedef _DistributePorts = void Function(List<List<LNode>>, int, bool);
+const firstTryWithInitialOrder = Property<bool>(
+  'firstTryWithInitialOrder',
+  false,
+);
 
 // ---------------------------------------------------------------------------
 // Property constants defined here (not in shared files)
@@ -85,24 +88,13 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
   LayerSweepCrossingMinimizer({this.onSweepDecision});
   final void Function(bool)? onSweepDecision;
 
-  /// ELK's separate two-sided postprocessor, run only on nonhierarchical graphs.
-  void processGreedy(LGraph graph) {
-    final order = _buildOrder(graph.layers);
-    if (order.every((layer) => layer.isEmpty) ||
-        (order.length == 1 && order.first.length == 1))
-      return;
-    _assignIds(order);
-    final random =
-        graph.getProperty(cycleBreakingRandom) ?? JavaRandom(_randomSeed);
-    graph.setProperty(cycleBreakingRandom, random);
-    random.nextLongSeed();
-    onSweepDecision?.call(true);
-    TwoSidedGreedy(order, _countPorts(order)).run(random);
-    _SweepCopy(order).transferToGraph(graph);
-  }
+  void processGreedy(LGraph graph, {bool oneSided = false}) =>
+      _process(graph, oneSided ? _SweepMode.oneSided : _SweepMode.twoSided);
 
   @override
-  void process(LGraph graph) {
+  void process(LGraph graph) => _process(graph, _SweepMode.barycenter);
+
+  void _process(LGraph graph, _SweepMode mode) {
     final layers = graph.layers;
     if (layers.isEmpty) return;
     if (layers.every((l) => l.nodes.isEmpty)) return;
@@ -111,12 +103,12 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
         !graph.getProperty(sweepHierarchy)) {
       return;
     }
-    _processHierarchy(graph);
+    _processHierarchy(graph, mode);
   }
 
   // The graph list is breadth-first, while independent subgraphs are minimized
   // in reverse order. Child orders participate in their parent's snapshots.
-  void _processHierarchy(LGraph root) {
+  void _processHierarchy(LGraph root, _SweepMode mode) {
     final random =
         root.getProperty(cycleBreakingRandom) ?? JavaRandom(_randomSeed);
     final seed = random.nextLongSeed();
@@ -129,23 +121,68 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       final order = _buildOrder(graph.layers);
       _assignIds(order);
       final totalPorts = _countPorts(order);
-      final ranks = List<double>.filled(totalPorts, 0);
-      final states = _initBarycenterState(order);
       final local = graph.getProperty(cycleBreakingRandom) ?? random;
       graph.setProperty(cycleBreakingRandom, local);
-      final ranker = PortRanker(ranks, nodeRelative: local.nextBoolean());
-      final heuristic = _BarycenterHeuristic(
-        ranks,
-        states,
+      final parent = identical(graph, root) ? null : graph.parentNode;
+      final bottomUp = useBottomUp(
         graph,
-        local,
-        ranker,
-        ForsterConstraintResolver(
-          order,
-          states,
-          constraintsBetweenNonDummies: graph.getProperty(betweenNonDummyNodes),
-        ),
+        order,
+        parent,
+        deterministic: mode != _SweepMode.barycenter,
       );
+      final PortRanker? ranker = mode == _SweepMode.twoSided
+          ? null
+          : PortRanker(
+              List.filled(totalPorts, 0),
+              nodeRelative: local.nextBoolean(),
+            );
+      final portDistributor = ranker == null
+          ? null
+          : PortDistributor(ranker, order);
+      late bool Function(int, bool) distribute;
+      late bool Function(bool) firstLayer;
+      late bool Function(int, bool, bool) minimize;
+      if (mode != _SweepMode.barycenter) {
+        final greedy = GreedySwitch(
+          order,
+          totalPorts,
+          oneSided: mode == _SweepMode.oneSided,
+          parentOrder: bottomUp ? null : data[parent?.graph]?.order,
+          parentNode: parent,
+        );
+        firstLayer = greedy.setFirstLayerOrder;
+        minimize = (i, forward, _) => greedy.minimizeLayer(i, forward);
+        distribute = portDistributor == null
+            ? greedy.distribute
+            : (i, f) =>
+                  portDistributor.distributePortsWhileSweeping(order, i, f);
+      } else {
+        final states = _initBarycenterState(order);
+        final heuristic = _BarycenterHeuristic(
+          ranker!.ranks,
+          states,
+          graph,
+          local,
+          ranker,
+          ForsterConstraintResolver(
+            order,
+            states,
+            constraintsBetweenNonDummies: graph.getProperty(
+              betweenNonDummyNodes,
+            ),
+          ),
+        );
+        firstLayer = (forward) {
+          _setFirstLayerOrder(order, forward, heuristic);
+          return false;
+        };
+        minimize = (i, forward, first) {
+          heuristic.minimizeCrossings(order, i, forward, first);
+          return false;
+        };
+        distribute = (i, f) =>
+            portDistributor!.distributePortsWhileSweeping(order, i, f);
+      }
       final children = <LGraph>[
         if (graph.getProperty(sweepHierarchy))
           for (final layer in order)
@@ -156,15 +193,12 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       data[graph] = _GraphSweep(
         graph,
         order,
-        heuristic,
-        PortDistributor(ranker, order).distributePortsWhileSweeping,
+        firstLayer,
+        minimize,
+        distribute,
         _AllCrossingsCounter(List<int>.filled(totalPorts, 0), order),
         children,
-        useBottomUp(
-          graph,
-          order,
-          identical(graph, root) ? null : graph.parentNode,
-        ),
+        bottomUp,
       );
       onSweepDecision?.call(data[graph]!.bottomUp);
       work.addAll(children);
@@ -179,7 +213,8 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       return result;
     }
 
-    void sweep(_GraphSweep graph, bool forward, bool first) {
+    bool sweep(_GraphSweep graph, bool forward, bool first) {
+      var improved = false;
       void visit(List<LNode> layer) {
         for (final node in layer) {
           final nested = data[node.nestedGraph];
@@ -194,36 +229,53 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
               forward ? PortSide.west : PortSide.east,
             );
           } else {
-            _setFirstLayerOrder(nested.order, forward, nested.heuristic);
+            nested.firstLayer(forward);
           }
-          sweep(nested, forward, first);
+          improved = sweep(nested, forward, first) || improved;
           sortParentPorts(nested.order, node, forward);
         }
       }
 
       final driver = graph.driver;
-      _sweepReducingCrossings(
-        graph.order,
-        forward,
-        first && !(driver?.firstTry ?? false) && !(driver?.secondTry ?? false),
-        graph.heuristic,
-        graph.distribute,
-        onLayer: visit,
-      );
+      final length = graph.order.length;
+      final start = _firstIndex(forward, length);
+      improved = graph.distribute(start, forward);
+      visit(graph.order[start]);
+      for (
+        var i = _firstFree(forward, length);
+        _notEnd(length, i, forward);
+        i += _next(forward)
+      ) {
+        improved =
+            graph.minimize(
+              i,
+              forward,
+              first &&
+                  !(driver?.firstTry ?? false) &&
+                  !(driver?.secondTry ?? false),
+            ) ||
+            improved;
+        improved = graph.distribute(i, forward) || improved;
+        visit(graph.order[i]);
+      }
       changed.add(graph);
+      return improved;
     }
 
     for (final graph in data.values.toList().reversed) {
       if (!graph.bottomUp || graph.order.isEmpty) continue;
-      random.setSeed(seed);
-      changed.clear();
+      if (mode == _SweepMode.barycenter) {
+        random.setSeed(seed);
+        changed.clear();
+      }
       final driver = SweepDriver(
         random: random,
         thoroughness: graph.graph.getProperty(layerThoroughness),
-        useModelOrder: graph.heuristic.useModelOrder,
+        useModelOrder:
+            graph.graph.getProperty(considerModelOrder) !=
+            ModelOrderStrategy.none,
         count: () => count(graph),
-        setFirstLayer: (forward) =>
-            _setFirstLayerOrder(graph.order, forward, graph.heuristic),
+        setFirstLayer: graph.firstLayer,
         sweep: (forward, first) => sweep(graph, forward, first),
         saveCurrent: () {
           for (final g in changed) {
@@ -237,7 +289,20 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
         },
       );
       graph.driver = driver;
-      driver.run();
+      driver.firstTry = graph.graph.getProperty(firstTryWithInitialOrder);
+      if (mode == _SweepMode.barycenter) {
+        driver.run();
+      } else if (mode == _SweepMode.oneSided) {
+        driver.runOnce();
+      } else {
+        driver.runNoCounter();
+      }
+      graph.graph.setProperty(firstTryWithInitialOrder, driver.firstTry);
+      if (mode != _SweepMode.barycenter) {
+        for (final g in changed) {
+          g.best = g.current;
+        }
+      }
       final parent = identical(graph.graph, root)
           ? null
           : graph.graph.parentNode;
@@ -315,31 +380,6 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     crossMin.calculation(startIdx).randomizeBarycenters(layer);
     crossMin.sortAndResolve(layer, startIdx);
   }
-
-  void _sweepReducingCrossings(
-    List<List<LNode>> order,
-    bool forward,
-    bool firstSweep,
-    _BarycenterHeuristic crossMin,
-    _DistributePorts distributePorts, {
-    void Function(List<LNode>)? onLayer,
-  }) {
-    final length = order.length;
-    // Distribute ports for the first (fixed) layer.
-    distributePorts(order, _firstIndex(forward, length), forward);
-    onLayer?.call(order[_firstIndex(forward, length)]);
-
-    // Sweep through the free layers.
-    for (
-      var i = _firstFree(forward, length);
-      _notEnd(length, i, forward);
-      i += _next(forward)
-    ) {
-      crossMin.minimizeCrossings(order, i, forward, firstSweep);
-      distributePorts(order, i, forward);
-      onLayer?.call(order[i]);
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -347,11 +387,14 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
 // (BarycenterHeuristic.java — inner calculation methods)
 // ---------------------------------------------------------------------------
 
+enum _SweepMode { barycenter, oneSided, twoSided }
+
 class _GraphSweep {
   _GraphSweep(
     this.graph,
     this.order,
-    this.heuristic,
+    this.firstLayer,
+    this.minimize,
     this.distribute,
     this.counter,
     this.children,
@@ -359,8 +402,9 @@ class _GraphSweep {
   );
   final LGraph graph;
   final List<List<LNode>> order;
-  final _BarycenterHeuristic heuristic;
-  final _DistributePorts distribute;
+  final bool Function(bool) firstLayer;
+  final bool Function(int, bool) distribute;
+  final bool Function(int, bool, bool) minimize;
   final _AllCrossingsCounter counter;
   final List<LGraph> children;
   final bool bottomUp;
@@ -394,8 +438,6 @@ class _BarycenterHeuristic {
 
   /// Selected model-order preprocessing strategy.
   final ModelOrderStrategy strategy;
-
-  bool get useModelOrder => strategy != ModelOrderStrategy.none;
 
   /// True when `forceNodeModelOrder` is set on the graph — insertion sort is
   /// used instead of stable sort so that model order dominates for real nodes.

@@ -1,4 +1,5 @@
 """Compare the native package with released Java ELK on public JSON examples."""
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,14 @@ shutil.copyfile(here/"public_layout/bridge.dart.in",out/"layout.dart")
 exe=out/"layout"
 subprocess.run(["dart","compile","exe",out/"layout.dart","-o",exe],cwd=out,check=True)
 cases=json.loads((repo/"packages/elk/tool/validation/graphs.json").read_text())
-cases.append({"name": "Mermaid compound fan-in", "graph": json.loads((here / "fixtures/mermaid_compound_fan_in.json").read_text())})
+mermaid = json.loads((here / "fixtures/mermaid_compound_fan_in.json").read_text())
+cases.append({"name": "Mermaid compound fan-in", "graph": mermaid})
+for direction in ("RIGHT", "LEFT", "DOWN", "UP"):
+    graph = deepcopy(mermaid)
+    graph["layoutOptions"]["elk.direction"] = direction
+    graph["children"][0]["layoutOptions"]["elk.padding"] = "[top=7,left=13,bottom=19,right=23]"
+    graph["edges"][0]["labels"] = [{"text": "route", "width": 33, "height": 14}]
+    cases.append({"name": f"Compound insets and labelled boundary edge ({direction})", "graph": graph})
 failures=[]
 for mode in ("default","forced"):
     inputs = out / mode / "input"

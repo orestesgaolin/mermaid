@@ -28,17 +28,20 @@ def translate(source):
     # The Dart public options use unweighted integral crossing counts.
     restarts = block(block(java, "private void compareDifferentRandomizedLayouts"), "else {")
     iteration = block(java, "private int minimizeCrossingsWithCounter")
-    methods = "void run() {" + restarts + "}\nint _minimize() {" + iteration + "}"
+    methods = "void run() {" + restarts + "}\nint runOnce() {" + iteration + "}"
+    no_counter = block(java, "private void minimizeCrossingsNoCounter")
+    methods += "\nvoid runNoCounter() {" + no_counter.replace("improved |= sweepReducingCrossings(gData, isForwardSweep, false);", "improved = sweep(isForwardSweep, false) || improved;") + "}"
     for java, dart in {
         "gData.lGraph().getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_STRATEGY) != OrderingStrategy.NONE": "useModelOrder",
         "gData.lGraph().getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_STRATEGY) == OrderingStrategy.NONE": "!useModelOrder",
         "gData.lGraph().getProperty(LayeredOptions.THOROUGHNESS)": "thoroughness",
         "Integer.MAX_VALUE": "0x7fffffff",
-        "minimizeCrossingsWithCounter(gData)": "_minimize()",
+        "minimizeCrossingsWithCounter(gData)": "runOnce()",
         "saveAllNodeOrdersOfChangedGraphs()": "saveBest()",
         "setCurrentlyBestNodeOrders()": "saveCurrent()",
         "countCurrentNumberOfCrossings(gData)": "count()",
         "double initialCrossings": "int initialCrossings",
+        "boolean improved": "bool improved",
         "boolean isForwardSweep": "bool isForwardSweep",
         "gData.crossMinimizer().setFirstLayerOrder(gData.currentNodeOrder(), ": "setFirstLayer(",
         "sweepReducingCrossings(gData, ": "sweep(",
@@ -62,8 +65,8 @@ class SweepDriver {
   final int thoroughness;
   final bool useModelOrder;
   final int Function() count;
-  final void Function(bool forward) setFirstLayer;
-  final void Function(bool forward, bool firstSweep) sweep;
+  final bool Function(bool forward) setFirstLayer;
+  final bool Function(bool forward, bool firstSweep) sweep;
   final void Function() saveCurrent, saveBest;
   bool firstTry = false;
   // Both ELK 0.12.2 properties have the id "firstTryWithInitialOrder".

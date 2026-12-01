@@ -14,7 +14,8 @@ classes = work/"classes"
 cp = (release/"classpath.txt").read_text().strip()
 up = Path(os.environ["ELK_UPSTREAM_DIR"])
 testdir = up/"test/org.eclipse.elk.alg.layered.test/src/org/eclipse/elk/alg/layered"
-greedy = "--greedy" in sys.argv
+one_sided = "--one-sided" in sys.argv
+greedy = "--greedy" in sys.argv or one_sided and "--hierarchy" not in sys.argv
 test = testdir/"p3order/LayerSweepCrossingMinimizerTest.java"
 if greedy:
     test = testdir/"intermediate/greedyswitch/GreedySwitchProcessorTest.java"
@@ -46,7 +47,7 @@ if junit.returncode:
     raise RuntimeError("Java reference failed; see "+str(work/"junit.log"))
 calls=0
 lines=iter(junit.stdout.splitlines())
-corpus = "greedy-fixtures" if greedy else "fixtures"
+corpus = "greedy-one-hierarchy-fixtures" if "--hierarchy" in sys.argv else "greedy-one-fixtures" if one_sided else "greedy-fixtures" if greedy else "fixtures"
 with gzip.open(work/(corpus+".gz"),"wt") as out:
     for line in lines:
         if "SWEEP " in line:
@@ -54,3 +55,17 @@ with gzip.open(work/(corpus+".gz"),"wt") as out:
             calls+=1
 print(junit.stdout.splitlines()[-2],calls,"captured "+corpus+" invocations",flush=True)
 subprocess.run([sys.executable,here/"compare.py",release,corpus],check=True)
+
+if greedy and not one_sided:
+    # The published greedy JUnit suite covers single graphs. Exercise both
+    # directions at compound boundaries using its upstream graph builder.
+    subprocess.run(["javac", "-cp", str(classes)+os.pathsep+cp, "-d", classes,
+                    here/"HierarchicalGreedyCases.java"], check=True)
+    with gzip.open(work/"greedy-boundary.gz", "wb") as out:
+        run = subprocess.run(["java", "--add-opens", "java.base/java.util=ALL-UNNAMED", "-cp",
+                              str(classes)+os.pathsep+cp, "comparison.HierarchicalGreedyCases"],
+                             stdout=subprocess.PIPE, check=True)
+        if len(run.stdout.splitlines()) != 3 * 72:
+            raise AssertionError("Expected 72 complete hierarchical switch cases")
+        out.write(run.stdout)
+    subprocess.run([sys.executable, here/"compare.py", release, "greedy-boundary"], check=True)

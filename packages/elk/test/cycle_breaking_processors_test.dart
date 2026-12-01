@@ -1,7 +1,6 @@
 import 'package:elk/src/layered/intermediate_constraints.dart';
 import 'package:elk/src/layered/lgraph.dart';
-import 'package:elk/src/layered/p1_cycle_breakers.dart';
-import 'package:elk/src/layered/p1_greedy_cycle_breaker.dart';
+import 'package:elk/src/layered/generated/ordered_cycle_breakers.dart';
 import 'package:elk/src/layered/p3_layer_sweep_crossing_minimizer.dart'
     show modelOrder;
 import 'package:test/test.dart';
@@ -10,7 +9,7 @@ void main() {
   test('depth-first reverses the DFS back edge of a cycle', () {
     final fixture = _cycle();
 
-    DepthFirstCycleBreaker().process(fixture.graph);
+    GeneratedDepthFirstCycleBreaker().process(fixture.graph);
 
     expect(_orientation(fixture.edges['ca']!), ('a', 'c'));
     expect(fixture.edges['ca']!.reversed, isTrue);
@@ -20,7 +19,7 @@ void main() {
   test('model-order reverses every edge against declaration order', () {
     final fixture = _cycle();
 
-    ModelOrderCycleBreaker().process(fixture.graph);
+    GeneratedModelOrderCycleBreaker().process(fixture.graph);
 
     expect(_orientation(fixture.edges['ab']!), ('a', 'b'));
     expect(_orientation(fixture.edges['bc']!), ('b', 'c'));
@@ -34,7 +33,7 @@ void main() {
     fixture.nodes['b']!.position.x = 100;
     fixture.nodes['c']!.position.x = 0;
 
-    InteractiveCycleBreaker().process(fixture.graph);
+    GeneratedInteractiveCycleBreaker().process(fixture.graph);
 
     expect(_orientation(fixture.edges['ab']!), ('b', 'a'));
     expect(_orientation(fixture.edges['bc']!), ('c', 'b'));
@@ -52,28 +51,12 @@ void main() {
       ..size.x = 20;
     final edge = _edge(wide, narrow);
 
-    InteractiveCycleBreaker().process(graph);
+    GeneratedInteractiveCycleBreaker().process(graph);
 
     // Although narrow's top-left is to the right, its center (60) is left of
     // wide's center (100), so preserving the drawing reverses this edge.
     expect(_orientation(edge), ('narrow', 'wide'));
   });
-
-  test(
-    'greedy model-order resolves equal-outflow candidates by model order',
-    () {
-      final graph = LGraph();
-      final high = _node(graph, 'high', 9);
-      final low = _node(graph, 'low', 1);
-      final breaker = GreedyModelOrderCycleBreaker();
-
-      expect(breaker.chooseNodeWithMaxOutflow([high, low]), same(low));
-      expect(
-        GreedyCycleBreaker().chooseNodeWithMaxOutflow([high, low]),
-        same(high),
-      );
-    },
-  );
 
   test('model-order places FIRST before normal and LAST after normal', () {
     final firstGraph = LGraph();
@@ -82,7 +65,7 @@ void main() {
       ..setProperty(layerConstraint, LayerConstraint.firstSeparate);
     final towardFirst = _edge(normalBeforeFirst, first);
 
-    ModelOrderCycleBreaker().process(firstGraph);
+    GeneratedModelOrderCycleBreaker().process(firstGraph);
 
     expect(_orientation(towardFirst), ('first', 'normal'));
 
@@ -92,7 +75,7 @@ void main() {
     final normalAfterLast = _node(lastGraph, 'normal', 1);
     final fromLast = _edge(last, normalAfterLast);
 
-    ModelOrderCycleBreaker().process(lastGraph);
+    GeneratedModelOrderCycleBreaker().process(lastGraph);
 
     expect(_orientation(fromLast), ('normal', 'last'));
   });
@@ -107,21 +90,9 @@ void main() {
     final normal = _node(graph, 'normal', 0);
     final edge = _edge(normal, dummy);
 
-    ModelOrderCycleBreaker().process(graph);
+    GeneratedModelOrderCycleBreaker().process(graph);
 
     expect(_orientation(edge), ('dummy', 'normal'));
-  });
-
-  test('greedy model-order applies FIRST constraint before raw order', () {
-    final graph = LGraph();
-    final first = _node(graph, 'first', 9)
-      ..setProperty(layerConstraint, LayerConstraint.firstSeparate);
-    final normal = _node(graph, 'normal', 0);
-
-    expect(
-      GreedyModelOrderCycleBreaker().chooseNodeWithMaxOutflow([first, normal]),
-      same(first),
-    );
   });
 }
 

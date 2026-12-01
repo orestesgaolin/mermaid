@@ -5,6 +5,9 @@ import subprocess
 import sys
 import tempfile
 
+# Comparisons import adapters from the source checkout. Keep build files in output.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+
 here = Path(__file__).resolve().parent
 output = Path(tempfile.mkdtemp(prefix="elk-dart-"))
 print(f"Writing experiment to {output}", flush=True)
@@ -35,7 +38,7 @@ binary = next(Path(item) for item in classpath if Path(item).name == name + ".ja
 run("ordering/generate_typed.py", current / (name + "-sources.jar"), "--check")
 run("barycenter/generate.py", current / (name + "-sources.jar"), "--check")
 for component in ("port_ranks", "port_distribution", "crossing_count", "cycle_greedy", "cycle_order", "layer_assignment", "constraint_resolver",
-                  "routing_cycles", "routing_stage", "north_south", "node_placement", "hierarchy_ports", "long_edges", "component_packing", "alternative_placement", "self_loops"):
+                  "routing_cycles", "routing_stage", "north_south", "node_placement", "hierarchy_ports", "long_edges", "component_packing", "alternative_placement", "self_loops", "edge_labels"):
     run(component + "/generate.py", current / (name + "-sources.jar"), "--check")
 run("simplex_solver/generate.py", upstream, "--check")
 run("port_ranks/verify.py", current)
@@ -54,6 +57,7 @@ run("layer_tests/run.py", current)
 run("simplex_junit/run.py", current)
 run("cycle_models/run.py", current, current / "layer-tests/layer", "--layering")
 run("upstream_forster/run.py", current)
+run("edge_labels/run.py", current)
 run("forster_models/run.py", current)
 run("routing_cycles/run.py", current)
 run("routing_stage/run.py", current)
@@ -70,6 +74,13 @@ run("sweep/compare.py", current, "matrix")
 run("sweep/capture.py", current, "--greedy")
 run("sweep/compare.py", current, "greedy")
 run("sweep/junit.py", current, "--greedy")
+run("sweep/capture.py", current, "--one-sided")
+run("sweep/compare.py", current, "greedy-one")
+run("sweep/junit.py", current, "--one-sided")
+run("sweep/junit.py", current, "--one-sided", "--hierarchy")
+for mode, suffix in (("--greedy", ""), ("--one-sided", "-one")):
+    run("sweep/capture.py", current, mode, "--hierarchical")
+    run("sweep/compare.py", current, "greedy"+suffix+"-hierarchy")
 run("sweep/capture.py", current, "--sort")
 run("sweep/compare.py", current, "sort")
 run("sweep/preserve.py", current)
@@ -82,3 +93,4 @@ run("alternative_placement/run.py", current)
 run("self_loops/run.py", current)
 run("public_layout/run.py", current, "--require-match")
 run("public_layout/run.py", current, "--routing-test", "--require-match")
+run("hierarchy_ports/public.py", current)

@@ -102,12 +102,14 @@ class HyperedgeExpansion {
           nodeFlexibility: n.nodeFlexibility,
           sizeForLabels: n.sizeForLabels,
           sizeForPorts: n.sizeForPorts,
+          sizeForPortLabels: n.sizeForPortLabels,
           preserveMinimumSize: n.preserveMinimumSize,
           inLayerSuccessors: n.inLayerSuccessors,
           barycenterAssociates: n.barycenterAssociates,
         ),
     ];
     graph = ElkGraph(
+      allowMixedHierarchyDirections: input.allowMixedHierarchyDirections,
       id: input.id,
       layoutOptions: input.layoutOptions,
       children: clone(input.children),

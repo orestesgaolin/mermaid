@@ -70,22 +70,12 @@ Set `hierarchyHandling` on root or compound `ElkLayoutOptions`. JSON accepts
 | `separateChildren` / `SEPARATE_CHILDREN` | Lays out groups independently. Edges internal to each group, including links from its own boundary ports to its children, remain routed; edges crossing a separated boundary remain in the result with empty `sections`. |
 | `inherit` / `INHERIT` | Uses the enclosing mode; at the root, resolves to `SEPARATE_CHILDREN`. |
 
-Omitting the root mode preserves Dart's existing `INCLUDE_CHILDREN` default.
-Omitting a compound override inherits its enclosing mode. An explicit included
-child does not reconnect a boundary separated by an ancestor. A direction-only
-compound override changes direction without changing the inherited mode; a
-hierarchy-only override preserves the inherited direction.
-
-Unlike elkjs 0.9.3, Dart retains cross-boundary edge IDs with empty `sections`
-when an included parent contains a separated child, rather than throwing.
-Unrouted edges have no positioned labels. Their original label metadata remains
-on the input graph. Consumers should draw only the sections that are present.
-
-Dart also retains its existing mixed-direction support under `INCLUDE_CHILDREN`.
-elkjs 0.9.3 ignores nested directions in that mode. The broader coordinated
-hierarchy optimization remains tracked in
-[issue #78](https://github.com/orestesgaolin/mermaid/issues/78); these modes do
-not promise identical coordinates or crossing order.
+The typed `ElkGraph` constructor defaults to `includeChildren` and allows
+included child graphs to override the flow direction. JSON uses ELK’s
+`SEPARATE_CHILDREN` default. With `INCLUDE_CHILDREN`, JSON uses one flow
+direction across the included hierarchy. Independently laid-out child graphs
+can override their direction. A separated boundary retains cross-boundary
+edge IDs with empty sections.
 
 ## Validation
 

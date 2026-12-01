@@ -5,7 +5,7 @@ import com.google.gson.*;
 import org.eclipse.elk.alg.layered.graph.*;
 import static org.eclipse.elk.alg.layered.options.InternalProperties.*;
 public final class Probe {
-    static final int[] counts = new int[4];
+    static final int[] counts = new int[7];
     static final LabelCases tests = new LabelCases();
     static String fixture;
     static final Gson JSON=new GsonBuilder().registerTypeAdapter(Double.class,(JsonSerializer<Double>)(v,t,c)->Double.isFinite(v)?new JsonPrimitive(v):new JsonPrimitive(v.toString())).create();

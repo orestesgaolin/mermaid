@@ -78,10 +78,11 @@ public class Phase {
                 .map(StackTraceElement::getMethodName).filter(n -> !n.equals("setUpAndMinimizeCrossings") && !n.equals("startGreedySwitcherWithCurrentType")).findFirst().orElseThrow();
             System.out.println("SWEEP " + test);
         } else System.out.println(Models.currentCase);
-        System.out.println(List.of(snap.graphs.stream().map(g -> List.of(g.getLayers().size(),g.getProperty(LayeredOptions.THOROUGHNESS),
+        System.out.println(List.of(snap.graphs.stream().map(g -> Arrays.asList(g.getLayers().size(),g.getProperty(LayeredOptions.THOROUGHNESS),
             name(g.getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_STRATEGY)),g.getProperty(LayeredOptions.CROSSING_MINIMIZATION_FORCE_NODE_MODEL_ORDER),
             g.getProperty(InternalProperties.IN_LAYER_SUCCESSOR_CONSTRAINTS_BETWEEN_NON_DUMMIES),g.getProperty(LayeredOptions.CROSSING_MINIMIZATION_HIERARCHICAL_SWEEPINESS),
-            g.getProperty(LayeredOptions.HIERARCHY_HANDLING) == HierarchyHandling.INCLUDE_CHILDREN)).toList(),nodes,ports,edges,rng));
+            g.getProperty(LayeredOptions.HIERARCHY_HANDLING) == HierarchyHandling.INCLUDE_CHILDREN,
+            g.getProperty(InternalProperties.FIRST_TRY_WITH_INITIAL_ORDER), g.getProperty(InternalProperties.RANDOM) == graph.getProperty(InternalProperties.RANDOM) ? null : rng(g.getProperty(InternalProperties.RANDOM)))).toList(),nodes,ports,edges,rng));
         return snap;
     }
     static String q(double d){return "\"" + Double.toString(d) + "\"";}

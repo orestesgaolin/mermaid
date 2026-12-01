@@ -770,9 +770,9 @@ _Fragment _layoutGraph(
     for (var i = 0; i < sgs.length; i++)
       if (!removedSubgraphs.contains(i) && sgs[i].title.isNotEmpty)
         sgs[i].id: (
-            sgs[i].title.text,
-            clusterTitleRich[sgs[i].id]?.size ??
-            measurer.measure(sgs[i].title.text, clusterTitleStyle),
+          sgs[i].title.text,
+          clusterTitleRich[sgs[i].id]?.size ??
+              measurer.measure(sgs[i].title.text, clusterTitleStyle),
         ),
   };
   if (useElk) {
@@ -863,7 +863,6 @@ _Fragment _layoutGraph(
             ? Size.zero
             : clusterTitleRich[sgs[i].id]?.size ??
                   measurer.measure(sgs[i].title.text, clusterTitleStyle),
-        ),
   };
   // Dagre's compound boundary includes its own generous top margin. Mermaid
   // paints the visible border around the title band and first member instead.

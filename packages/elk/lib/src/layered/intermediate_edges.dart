@@ -54,10 +54,6 @@ const endLabelEdge = Property<LEdge?>('endLabelEdge');
 ///
 /// Port of `ReversedEdgeRestorer.java`. Runs after phase 5.
 class ReversedEdgeRestorer implements ILayoutProcessor {
-  ReversedEdgeRestorer({this.useElkReversal = false});
-
-  final bool useElkReversal;
-
   @override
   void process(LGraph graph) {
     for (final layer in graph.layers) {
@@ -66,36 +62,11 @@ class ReversedEdgeRestorer implements ILayoutProcessor {
         for (final port in node.ports.toList()) {
           for (final edge in port.outgoingEdges.toList()) {
             if (edge.reversed) {
-              if (useElkReversal) {
-                reverseCycleEdge(graph, edge, adaptPorts: false);
-              } else {
-                edge.reverse();
-                _reverseBendPoints(edge);
-                _reverseJunctionPoints(edge);
-              }
+              reverseCycleEdge(graph, edge, adaptPorts: false);
             }
           }
         }
       }
-    }
-  }
-
-  void _reverseBendPoints(LEdge edge) {
-    final pts = edge.bendPoints.points;
-    for (var lo = 0, hi = pts.length - 1; lo < hi; lo++, hi--) {
-      final tmp = pts[lo];
-      pts[lo] = pts[hi];
-      pts[hi] = tmp;
-    }
-  }
-
-  void _reverseJunctionPoints(LEdge edge) {
-    final points = edge.getProperty(junctionPoints)?.points;
-    if (points == null) return;
-    for (var lo = 0, hi = points.length - 1; lo < hi; lo++, hi--) {
-      final tmp = points[lo];
-      points[lo] = points[hi];
-      points[hi] = tmp;
     }
   }
 }

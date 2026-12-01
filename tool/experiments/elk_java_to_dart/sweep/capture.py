@@ -27,8 +27,11 @@ if sort:
     file = "SortByInputModelProcessor.java"
 with zipfile.ZipFile(release / (name+"-sources.jar")) as jar:
     code = jar.read(pkg+file).decode()
-greedy = "--greedy" in sys.argv
-phase_type = "TWO_SIDED_GREEDY_SWITCH" if greedy else "BARYCENTER"
+one_sided = "--one-sided" in sys.argv
+hierarchical = "--hierarchical" in sys.argv
+greedy = "--greedy" in sys.argv or one_sided or hierarchical
+greedy_corpus = "greedy" + ("-one" if one_sided else "") + ("-hierarchy" if hierarchical else "")
+phase_type = ("ONE_SIDED_GREEDY_SWITCH" if one_sided else "TWO_SIDED_GREEDY_SWITCH") if greedy else "BARYCENTER"
 before = 'progressMonitor.begin("Minimize Crossings "'
 after = "progressMonitor.done();"
 if sort:
@@ -49,15 +52,25 @@ model_source = model_source.replace(site, """
         config.configure(ElkNode.class)
             .setProperty(LayeredOptions.CONSIDER_MODEL_ORDER_STRATEGY, OrderingStrategy.valueOf(System.getProperty("sweep.order", "NONE")))
             .setProperty(LayeredOptions.CROSSING_MINIMIZATION_FORCE_NODE_MODEL_ORDER, Boolean.getBoolean("sweep.force"));
+        if (Boolean.getBoolean("sweep.greedy")) {
+            var type=GreedySwitchType.valueOf(System.getProperty("sweep.greedyType"));
+            if (Boolean.getBoolean("sweep.hierarchy")) {
+                config.configure(ElkNode.class)
+                    .setProperty(CoreOptions.HIERARCHY_HANDLING, org.eclipse.elk.core.options.HierarchyHandling.INCLUDE_CHILDREN)
+                    .setProperty(LayeredOptions.CROSSING_MINIMIZATION_GREEDY_SWITCH_HIERARCHICAL_TYPE, type);
+            } else {
+                config.configure(ElkNode.class).setProperty(LayeredOptions.CROSSING_MINIMIZATION_GREEDY_SWITCH_TYPE,type);
+            }
+        }
         """ + site)
 (work/"Models.java").write_text(model_source)
 subprocess.run(["javac", "-cp", cp, "-d", classes, work/file, here/"Phase.java", work/"Models.java"], check=True)
 matrix = len(sys.argv)>2 and sys.argv[2]=="--matrix"
-with gzip.open(work/("sort.gz" if sort else "matrix.gz" if matrix else "greedy.gz" if greedy else "pairs.gz"),"wb",compresslevel=1) as out:
+with gzip.open(work/("sort.gz" if sort else "matrix.gz" if matrix else greedy_corpus+".gz" if greedy else "pairs.gz"),"wb",compresslevel=1) as out:
     for order in (["NONE", "PREFER_NODES", "PREFER_EDGES", "NODES_AND_EDGES"] if matrix else ["PREFER_EDGES","PREFER_NODES","NODES_AND_EDGES"] if sort else ["NONE"]):
         for force in ([True, False] if matrix else [False]):
             command=["java","-Xmx1g","--add-opens","java.base/java.util=ALL-UNNAMED",f"-Dsweep.order={order}",
-                     f"-Dsweep.force={str(force).lower()}","-cp",str(classes)+os.pathsep+cp,
+                     f"-Dsweep.force={str(force).lower()}",f"-Dsweep.greedy={str(greedy).lower()}",f"-Dsweep.greedyType={'ONE_SIDED' if one_sided else 'TWO_SIDED'}",f"-Dsweep.hierarchy={str(hierarchical).lower()}","-cp",str(classes)+os.pathsep+cp,
                      "comparison.Models",models/"realworld/ptolemy","greedy"]
             with subprocess.Popen(command,stdout=subprocess.PIPE) as java:
                 for line in java.stdout: out.write(line)

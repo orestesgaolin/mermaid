@@ -25,12 +25,15 @@ class ElkLabel {
 
   factory ElkLabel.fromJson(Map<String, dynamic> m) {
     final options = (m['layoutOptions'] as Map?) ?? const {};
-    Object? option(String key) => options['org.eclipse.elk.$key'] ?? options['elk.$key'] ?? options[key];
+    Object? option(String key) =>
+        options['org.eclipse.elk.$key'] ?? options['elk.$key'] ?? options[key];
     return ElkLabel(
       text: (m['text'] ?? '').toString(),
       width: (m['width'] as num?)?.toDouble() ?? 0,
       height: (m['height'] as num?)?.toDouble() ?? 0,
-      centerPlacement:CenterEdgeLabelPlacementStrategy.parse(option("layered.edgeLabels.centerLabelPlacementStrategy")),
+      centerPlacement: CenterEdgeLabelPlacementStrategy.parse(
+        option("layered.edgeLabels.centerLabelPlacementStrategy"),
+      ),
       inline: '${option('edgeLabels.inline')}'.toLowerCase() == 'true',
       placement: switch ('${option('edgeLabels.placement')}'.toUpperCase()) {
         'HEAD' => ElkEdgeLabelPlacement.head,
@@ -111,9 +114,16 @@ class ElkPort {
   final List<ElkLabel> labels;
 }
 
-enum ElkNodeLabelPlacement { topLeft, topCenter, center, bottomCenter, outsideTopLeft }
+enum ElkNodeLabelPlacement {
+  topLeft,
+  topCenter,
+  center,
+  bottomCenter,
+  outsideTopLeft,
+}
 
 enum ElkSelfLoopOrdering { stacked, reverseStacked, sequenced }
+
 enum ElkSelfLoopDistribution { north, northSouth, equally }
 
 enum ElkPortConstraints { free, fixedSide, fixedOrder, fixedRatio, fixedPos }
@@ -140,6 +150,7 @@ class ElkNode {
     this.fixedSize = true,
     this.sizeForLabels = false,
     this.sizeForPorts = false,
+    this.sizeForPortLabels = false,
     this.preserveMinimumSize = true,
     this.priority = 0,
     this.nodeFlexibility,
@@ -152,42 +163,61 @@ class ElkNode {
   });
 
   factory ElkNode.fromJson(Map<String, dynamic> m) {
+    final (
+      sizeForLabels,
+      sizeForPorts,
+      preserveMinimumSize,
+      sizeForPortLabels,
+    ) = _sizeConstraints(
+      m,
+    );
     double num0(Object? v) => v is num ? v.toDouble() : 0;
     return ElkNode(
       id: m['id'].toString(),
       x: (m['x'] as num?)?.toDouble(),
       y: (m['y'] as num?)?.toDouble(),
       layoutOptions: switch (m['layoutOptions']) {
-        final Map options
-            when (m['children'] as List?)?.isNotEmpty == true =>
-          ElkLayoutOptions.fromElkJson(options.cast<String,dynamic>(), root: false),
+        final Map options when (m['children'] as List?)?.isNotEmpty == true =>
+          ElkLayoutOptions.fromElkJson(
+            options.cast<String, dynamic>(),
+            root: false,
+          ),
         _ => null,
       },
-      labelPlacement:
-          switch ('${_option(m, 'nodeLabels.placement') ?? ''}') {
-            final value when value.contains('OUTSIDE') && value.contains('V_TOP') && value.contains('H_LEFT') =>
-              ElkNodeLabelPlacement.outsideTopLeft,
-            final value when value.contains('V_CENTER') =>
-              ElkNodeLabelPlacement.center,
-            final value when value.contains('V_BOTTOM') =>
-              ElkNodeLabelPlacement.bottomCenter,
-            final value when value.contains('H_CENTER') =>
-              ElkNodeLabelPlacement.topCenter,
-            _ => null,
-          },
+      labelPlacement: switch ('${_option(m, 'nodeLabels.placement') ?? ''}') {
+        final value
+            when value.contains('OUTSIDE') &&
+                value.contains('V_TOP') &&
+                value.contains('H_LEFT') =>
+          ElkNodeLabelPlacement.outsideTopLeft,
+        final value when value.contains('V_CENTER') =>
+          ElkNodeLabelPlacement.center,
+        final value when value.contains('V_BOTTOM') =>
+          ElkNodeLabelPlacement.bottomCenter,
+        final value when value.contains('H_CENTER') =>
+          ElkNodeLabelPlacement.topCenter,
+        _ => null,
+      },
       priority: int.tryParse('${_option(m, 'priority')}') ?? 0,
-      nodeFlexibility: ElkNodeFlexibility.parse(_option(m,'layered.nodePlacement.networkSimplex.nodeFlexibility')),
-      selfLoopOrdering: switch ('${_option(m,'layered.edgeRouting.selfLoopOrdering')}'.toUpperCase()) {
-        'REVERSE_STACKED' => ElkSelfLoopOrdering.reverseStacked,
-        'SEQUENCED' => ElkSelfLoopOrdering.sequenced,
-        _ => ElkSelfLoopOrdering.stacked,
-      },
-      selfLoopDistribution: switch ('${_option(m,'layered.edgeRouting.selfLoopDistribution')}'.toUpperCase()) {
-        'NORTH_SOUTH' => ElkSelfLoopDistribution.northSouth,
-        'EQUALLY' => ElkSelfLoopDistribution.equally,
-        _ => ElkSelfLoopDistribution.north,
-      },
-      portConstraints: switch ('${_option(m,'portConstraints')}'.toUpperCase()) {
+      nodeFlexibility: ElkNodeFlexibility.parse(
+        _option(m, 'layered.nodePlacement.networkSimplex.nodeFlexibility'),
+      ),
+      selfLoopOrdering:
+          switch ('${_option(m, 'layered.edgeRouting.selfLoopOrdering')}'
+              .toUpperCase()) {
+            'REVERSE_STACKED' => ElkSelfLoopOrdering.reverseStacked,
+            'SEQUENCED' => ElkSelfLoopOrdering.sequenced,
+            _ => ElkSelfLoopOrdering.stacked,
+          },
+      selfLoopDistribution:
+          switch ('${_option(m, 'layered.edgeRouting.selfLoopDistribution')}'
+              .toUpperCase()) {
+            'NORTH_SOUTH' => ElkSelfLoopDistribution.northSouth,
+            'EQUALLY' => ElkSelfLoopDistribution.equally,
+            _ => ElkSelfLoopDistribution.north,
+          },
+      portConstraints: switch ('${_option(m, 'portConstraints')}'
+          .toUpperCase()) {
         'FIXED_SIDE' => ElkPortConstraints.fixedSide,
         'FIXED_ORDER' => ElkPortConstraints.fixedOrder,
         'FIXED_RATIO' => ElkPortConstraints.fixedRatio,
@@ -208,10 +238,11 @@ class ElkNode {
           for (final p in m['ports'] as List)
             if (p is Map) ElkPort.fromJson(p.cast<String, dynamic>()),
       ],
-      fixedSize: !_sizeConstraints(m).$1 && !_sizeConstraints(m).$2,
-      sizeForLabels: _sizeConstraints(m).$1,
-      sizeForPorts: _sizeConstraints(m).$2,
-      preserveMinimumSize: _sizeConstraints(m).$3,
+      fixedSize: !sizeForLabels && !sizeForPorts,
+      sizeForLabels: sizeForLabels,
+      sizeForPorts: sizeForPorts,
+      sizeForPortLabels: sizeForPortLabels,
+      preserveMinimumSize: preserveMinimumSize,
     );
   }
 
@@ -245,6 +276,9 @@ class ElkNode {
   /// Includes each side's port group when computing a non-fixed node's size.
   final bool sizeForPorts;
 
+  /// Include boundary port labels when sizing a compound graph's routing area.
+  final bool sizeForPortLabels;
+
   /// Treats the declared width and height as minima during content sizing.
   final bool preserveMinimumSize;
   final int priority;
@@ -265,14 +299,13 @@ class ElkNode {
   bool get isCompound => children.isNotEmpty;
 }
 
-(bool, bool, bool) _sizeConstraints(Map<String, dynamic> node) {
-  final value =
-      '${((node['layoutOptions'] as Map?) ?? const {})['elk.nodeSize.constraints'] ?? ''}'
-          .toUpperCase();
+(bool, bool, bool, bool) _sizeConstraints(Map<String, dynamic> node) {
+  final value = '${_option(node, 'nodeSize.constraints') ?? ''}'.toUpperCase();
   return (
     value.contains('NODE_LABELS'),
     value.contains('PORTS'),
     value.contains('MINIMUM_SIZE'),
+    value.contains('PORT_LABELS'),
   );
 }
 
@@ -317,6 +350,7 @@ class ElkEdge {
 class ElkGraph {
   const ElkGraph({
     this.id = 'root',
+    this.allowMixedHierarchyDirections = true,
     this.layoutOptions = const ElkLayoutOptions(),
     this.children = const [],
     this.edges = const [],
@@ -327,6 +361,7 @@ class ElkGraph {
   factory ElkGraph.fromJson(Map<String, dynamic> m) {
     return ElkGraph(
       id: (m['id'] ?? 'root').toString(),
+      allowMixedHierarchyDirections: false,
       layoutOptions: ElkLayoutOptions.fromElkJson(
         (m['layoutOptions'] as Map?)?.cast<String, dynamic>() ?? const {},
       ),
@@ -335,6 +370,9 @@ class ElkGraph {
     );
   }
 
+  /// Allow included child graphs to override the enclosing layout direction.
+  /// ELK JSON uses a single direction for each included hierarchy.
+  final bool allowMixedHierarchyDirections;
   final String id;
   final ElkLayoutOptions layoutOptions;
   final List<ElkNode> children;

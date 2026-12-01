@@ -1,6 +1,7 @@
 package comparison;
 
 import com.google.gson.*;
+import org.eclipse.elk.alg.common.nodespacing.cellsystem.LabelCell;
 import java.util.*;
 import org.eclipse.elk.alg.layered.graph.*;
 import org.eclipse.elk.alg.layered.graph.LNode.NodeType;
@@ -36,13 +37,26 @@ public final class State {
         }
         for(var e:edges)append(labels,e.getLabels());
     }
+    int adapterId(org.eclipse.elk.core.util.adapters.GraphAdapters.LabelAdapter<?> adapter){
+        for(int i=0;i<labels.size();i++)if(labels.get(i).getPosition()==adapter.getPosition())return i;
+        throw new AssertionError("Missing label adapter");
+    }
+    List<Object> cells(LNode n){
+        var result=new ArrayList<Object>();
+        Map<LPort,LabelCell> cells=n.getProperty(END_LABELS);
+        if(cells!=null)for(var p:n.getPorts()){
+            var c=cells.get(p);if(c==null)continue;var r=c.getCellRectangle();
+            result.add(List.of(ports.indexOf(p),List.of(r.x,r.y,r.width,r.height),c.getHorizontalAlignment().name(),c.getVerticalAlignment().name(),c.getLabels().stream().map(this::adapterId).toList()));
+        }
+        return result;
+    }
     List<Object> settings(){return List.of(g.getProperty(DIRECTION).name(),g.getProperty(SPACING_EDGE_LABEL),g.getProperty(SPACING_LABEL_LABEL),g.getProperty(SPACING_EDGE_NODE_BETWEEN_LAYERS),g.getProperty(SPACING_NODE_NODE_BETWEEN_LAYERS),g.getProperty(EDGE_LABELS_CENTER_LABEL_PLACEMENT_STRATEGY).name(),g.getProperty(EDGE_LABELS_SIDE_SELECTION).name());}
     List<Object> record(){
         collect();var ns=new ArrayList<>();var ps=new ArrayList<>();var es=new ArrayList<>();var ls=new ArrayList<>();var layers=new ArrayList<>();
         for(var layer:g)layers.add(List.of(layer.id,xy(layer.getSize()),ids(nodes,layer.getNodes())));
         for(var n:nodes){
             var origin=n.getType()==NodeType.LABEL?n.getProperty(ORIGIN):null;
-            ns.add(List.of(n.getType().name(),n.id,xy(n.getPosition()),xy(n.getSize()),ids(ports,n.getPorts()),n.getProperty(PORT_CONSTRAINTS).ordinal(),ports.indexOf(n.getProperty(LONG_EDGE_SOURCE)),ports.indexOf(n.getProperty(LONG_EDGE_TARGET)),n.getProperty(LONG_EDGE_BEFORE_LABEL_DUMMY),n.getProperty(LONG_EDGE_HAS_LABEL_DUMMIES),edges.indexOf(origin),ids(labels,n.getProperty(REPRESENTED_LABELS)),n.getProperty(LABEL_SIDE).name(),n.getProperty(ALIGNMENT).name()));
+            ns.add(List.of(n.getType().name(),n.id,xy(n.getPosition()),xy(n.getSize()),ids(ports,n.getPorts()),n.getProperty(PORT_CONSTRAINTS).ordinal(),ports.indexOf(n.getProperty(LONG_EDGE_SOURCE)),ports.indexOf(n.getProperty(LONG_EDGE_TARGET)),n.getProperty(LONG_EDGE_BEFORE_LABEL_DUMMY),n.getProperty(LONG_EDGE_HAS_LABEL_DUMMIES),edges.indexOf(origin),ids(labels,n.getProperty(REPRESENTED_LABELS)),n.getProperty(LABEL_SIDE).name(),n.getProperty(ALIGNMENT).name(),List.of(n.getMargin().top,n.getMargin().right,n.getMargin().bottom,n.getMargin().left),cells(n)));
         }
         for(var p:ports){
             var original=p.getProperty(ORIGIN);
@@ -64,6 +78,17 @@ public final class State {
                 for(var id:nativeLayers.get(j).getAsJsonArray().get(2).getAsJsonArray())l.getNodes().add(nodes.get(id.getAsInt()));
             }
             tests.checkRemoval(g);
+        } else if(stage==5 && Probe.fixture.contains("labels_ordering")) {
+            for(int i=0;i<nodes.size();i++){
+                var node=nodes.get(i);
+                for(var entry:state.get(2).getAsJsonArray().get(i).getAsJsonArray().get(15).getAsJsonArray()){
+                    var cell=entry.getAsJsonArray();var port=ports.get(cell.get(0).getAsInt());
+                    var adapters=node.getProperty(END_LABELS).get(port).getLabels();
+                    adapters.clear();
+                    for(var index:cell.get(4).getAsJsonArray())adapters.add(LGraphAdapters.adapt(labels.get(index.getAsInt())));
+                }
+            }
+            tests.testCorrectOrder(g);
         }
     }
 }

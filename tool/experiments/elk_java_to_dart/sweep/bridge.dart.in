@@ -32,11 +32,13 @@ class FixtureRandom extends JavaRandom {
 List run(List input) {
   final graphs=<LGraph>[];
   final r=input[4];
-  final random=r.length==1?JavaRandom(r[0]):FixtureRandom(r[0],(r[1] as num).toDouble(),(r[2] as num).toDouble(),r[3]);
+  JavaRandom restore(List r)=>r.length==1?JavaRandom(r[0]):FixtureRandom(r[0],(r[1] as num).toDouble(),(r[2] as num).toDouble(),r[3]);
+  final random=restore(r);
   for(final g in input[0]){
     final graph=LGraph(); graphs.add(graph);
     for (int i=0;i<g[0];i++) graph.layers.add(Layer(graph)..id=i);
-    graph.setProperty(cycleBreakingRandom,random);
+    graph.setProperty(cycleBreakingRandom,g.length>8 && g[8]!=null?restore(g[8]):random);
+    if(g.length>7)graph.setProperty(firstTryWithInitialOrder,g[7]);
     graph.setProperty(layerThoroughness,g[1]);
     graph.setProperty(considerModelOrder, enumValue(ModelOrderStrategy.values,g[2]));
     graph.setProperty(forceNodeModelOrder,g[3]);
@@ -91,7 +93,7 @@ List run(List input) {
   }
   final decisions=<bool>[];
   final minimizer=LayerSweepCrossingMinimizer(onSweepDecision:decisions.add);
-  if(Platform.environment["SWEEP_MODEL_ORDER"]=="true"){SortByInputModelProcessor().process(graphs.first);}else if(Platform.environment["SWEEP_GREEDY"]=="true"){minimizer.processGreedy(graphs.first);}else{minimizer.process(graphs.first); }
+  if(Platform.environment["SWEEP_MODEL_ORDER"]=="true"){SortByInputModelProcessor().process(graphs.first);}else if(Platform.environment["SWEEP_GREEDY"]=="true"){minimizer.processGreedy(graphs.first,oneSided:Platform.environment["SWEEP_ONE_SIDED"]=="true");}else{minimizer.process(graphs.first); }
   return [[for(final graph in graphs)[for(final l in graph.layers) [for(final n in l.nodes)nodes.indexOf(n)]]],
     [for(final n in nodes)[for(final p in n.ports)ports.indexOf(p)]],
     [for(final p in ports)enumName(p.side)],[for(final n in nodes)enumName(n.getProperty(portConstraints))],[random.equivalentSeed,if(random is FixtureRandom)...[random.current,random.delta,random.bit]],decisions];

@@ -5,73 +5,322 @@ import 'lib/src/api/options.dart';
 import 'lib/src/layered/intermediate_edges.dart';
 import 'lib/src/layered/intermediate_labels.dart';
 import 'lib/src/layered/intermediate_selfloops.dart' show loopInlineLabel;
-import 'lib/src/layered/intermediate_ports.dart' show portConstraints,portDummy,PortConstraints;
-import 'lib/src/layered/intermediate_sizing.dart' show longEdgeBeforeLabelDummy,longEdgeHasLabelDummies;
+import 'lib/src/layered/intermediate_ports.dart'
+    show portConstraints, portDummy, PortConstraints;
+import 'lib/src/layered/intermediate_sizing.dart'
+    show longEdgeBeforeLabelDummy, longEdgeHasLabelDummies;
 import 'lib/src/layered/port_distribution.dart' show northSouthOriginPort;
 import 'lib/src/layered/lgraph.dart';
 import 'lib/src/layered/phase.dart';
 
-double value(dynamic v)=>v is num?v.toDouble():double.parse(v);
-void put(KVector p,List v){p.x=value(v[0]);p.y=value(v[1]);}
-List<num> xy(KVector p)=>[p.x,p.y];
-Object? jsonValue(Object? v)=>v is double&&!v.isFinite?v.toString():v is List?v.map(jsonValue).toList():v;
-String snake(Enum v)=>v.name.replaceAllMapped(RegExp('[A-Z]'),(m) =>'_${m[0]}').toUpperCase();
-T from<T extends Enum>(List<T> values,String name)=>values.firstWhere((v)=>snake(v)==name);
-T? at<T>(List<T> values,dynamic i)=>i<0?null:values[i];
-int idx<T>(List<T> vals,Object? o)=>vals.indexWhere((v)=>v==o);
-void include<T>(List<T> vals,T? o){if(o!=null && !vals.contains(o))vals.add(o);}
-void append<T>(List<T> vals,Iterable<T>? items){if(items!=null)for(final item in items){include(vals,item);}}
-List<int> ids<T>(List<T> vals,Iterable<T>? items)=>(items??<T>[]).map(vals.indexOf).toList();
-const alignments=['AUTOMATIC','LEFT','RIGHT','CENTER','TOP','BOTTOM'];
-class State {
- final g=LGraph();
- late List<LNode> nodes;
- late List<LPort> ports;
- late List<LEdge> edges;
- late List<LLabel> labels;
- State(List options,List raw){
-   g.setProperty(labelLayoutDirection,options[0]=='UNDEFINED'?ElkDirection.right:from(ElkDirection.values,options[0]));
-   g.setProperty(edgeLabelSpacing,value(options[1]));g.setProperty(labelStackSpacing,value(options[2]));g.setProperty(labelEdgeNodeBetween,value(options[3]));g.setProperty(labelNodeNodeBetween,value(options[4]));
-   g.setProperty(centerLabelStrategy,from(CenterEdgeLabelPlacementStrategy.values,options[5]));g.setProperty(labelSideSelection,from(EdgeLabelSideSelection.values,options[6]));
-   final nrows=raw[2] as List,prows=raw[3] as List,erows=raw[4] as List,lrows=raw[5] as List;
-   nodes=List.generate(nrows.length,(_)=>LNode(g));
-   ports=[for(final p in prows)LPort(p[0]<0?LNode(g):nodes[p[0]])];
-   edges=List.generate(erows.length,(_)=>LEdge());labels=List.generate(lrows.length,(_)=>LLabel(''));
-   g.layerlessNodes.addAll([for(final id in raw[0])nodes[id]]);
-   for(final row in raw[1]){
-    final layer=Layer(g)..id=row[0];put(layer.size,row[1]);g.layers.add(layer);
-    for(final id in row[2]){layer.nodes.add(nodes[id]);nodes[id].layer=layer;}
-   }
-   for(var i=0;i<nrows.length;i++){
-    final n=nodes[i],r=nrows[i];n.type=from(NodeType.values,r[0]);n.id=r[1];put(n.position,r[2]);put(n.size,r[3]);for(final id in r[4]){n.ports.add(ports[id]);}
-    n.setProperty(portConstraints,PortConstraints.values[r[5]]);n.setProperty(longEdgeSource,at(ports,r[6]));n.setProperty(longEdgeTarget,at(ports,r[7]));n.setProperty(longEdgeBeforeLabelDummy,r[8]);n.setProperty(longEdgeHasLabelDummies,r[9]);n.setProperty(labelDummyOriginEdge,at(edges,r[10]));n.setProperty(representedLabels,[for(final id in r[11])labels[id]]);n.setProperty(selectedLabelSide,from(LabelSide.values,r[12]));n.setProperty(labelAlignment,alignments.indexOf(r[13]));
-   }
-   for(var i=0;i<prows.length;i++){
-    final p=ports[i],r=prows[i];p.id=r[1];p.side=PortSide.values[r[2]];put(p.position,r[3]);put(p.size,r[4]);put(p.anchor,r[5]);p.setProperty(portDummy,at(nodes,r[8]));p.setProperty(northSouthOriginPort,at(ports,r[9]));p.setProperty(maxEndLabelThickness,value(r[10]));
-   }
-   for(var i=0;i<erows.length;i++){
-    final e=edges[i],r=erows[i];e.source=at(ports,r[0]);e.target=at(ports,r[1]);e.reversed=r[2];e.labels.addAll([for(final id in r[3])labels[id]]);e.setProperty(labelEdgeThickness,value(r[4]));
-    for(final p in r[5]){final v=KVector();put(v,p);e.bendPoints.add(v);}
-    if((r[6] as List).isNotEmpty){final chain=KVectorChain();for(final p in r[6]){final v=KVector();put(v,p);chain.add(v);}e.setProperty(junctionPoints,chain);}
-   }
-   for(var i=0;i<prows.length;i++){final p=ports[i],r=prows[i];p.incomingEdges..clear()..addAll([for(final id in r[6])edges[id]]);p.outgoingEdges..clear()..addAll([for(final id in r[7])edges[id]]);}
-   for(var i=0;i<lrows.length;i++){
-    final l=labels[i],r=lrows[i];put(l.position,r[0]);put(l.size,r[1]);l.setProperty(labelPlacement,from(ElkEdgeLabelPlacement.values,r[2]));l.setProperty(loopInlineLabel,r[3]);l.setProperty(selectedLabelSide,from(LabelSide.values,r[4]));if(r[5]!='')l.setProperty(centerLabelStrategy,from(CenterEdgeLabelPlacementStrategy.values,r[5]));l.setProperty(includeLabel,r[6]);if(r[7]>=0)l.setProperty(endLabelEdge,edges[r[7]]);
-   }
- }
- List record(){
-   append(nodes,g.layerlessNodes);for(final l in g.layers){append(nodes,l.nodes);}
-   for(var i=0;i<nodes.length;i++){final n=nodes[i];
-    append(ports,n.ports);append(labels,n.getProperty(representedLabels));if(n.type==NodeType.label)include(edges,n.getProperty(labelDummyOriginEdge));
-    for(final p in n.ports){append(edges,p.incomingEdges);append(edges,p.outgoingEdges);include(nodes,p.getProperty(portDummy));}
-   }
-   for(final e in edges){append(labels,e.labels);}
-   return [ids(nodes,g.layerlessNodes),[for(final l in g.layers)[l.id,xy(l.size),ids(nodes,l.nodes)]],
-    [for(final n in nodes)[snake(n.type),n.id,xy(n.position),xy(n.size),ids(ports,n.ports),n.getProperty(portConstraints).index,idx(ports,n.getProperty(longEdgeSource)),idx(ports,n.getProperty(longEdgeTarget)),n.getProperty(longEdgeBeforeLabelDummy),n.getProperty(longEdgeHasLabelDummies),n.type==NodeType.label?idx(edges,n.getProperty(labelDummyOriginEdge)):-1,ids(labels,n.getProperty(representedLabels)),snake(n.getProperty(selectedLabelSide)),alignments[n.getProperty(labelAlignment)]]],
-    [for(final p in ports)[idx(nodes,p.node),p.id,p.side.index,xy(p.position),xy(p.size),xy(p.anchor),ids(edges,p.incomingEdges),ids(edges,p.outgoingEdges),idx(nodes,p.getProperty(portDummy)),idx(ports,p.getProperty(northSouthOriginPort)),p.getProperty(maxEndLabelThickness)]],
-    [for(final e in edges)[idx(ports,e.source),idx(ports,e.target),e.reversed,ids(labels,e.labels),e.getProperty(labelEdgeThickness),e.bendPoints.points.map(xy).toList(),e.getProperty(junctionPoints)?.points.map(xy).toList()??[]]],
-    [for(final l in labels)[xy(l.position),xy(l.size),snake(l.getProperty(labelPlacement)),l.getProperty(loopInlineLabel),snake(l.getProperty(selectedLabelSide)),l.hasProperty(centerLabelStrategy)?snake(l.getProperty(centerLabelStrategy)):'',l.getProperty(includeLabel),idx(edges,l.getProperty(endLabelEdge))]]
-   ];
- }
+double value(dynamic v) => v is num ? v.toDouble() : double.parse(v);
+void put(KVector p, List v) {
+  p.x = value(v[0]);
+  p.y = value(v[1]);
 }
-void main(){String? line;while((line=stdin.readLineSync())!=null){final input=jsonDecode(line!) as List;final state=State(input[1],input[2]);final ILayoutProcessor processor=[LabelDummyInserter(),LabelDummySwitcher(),LabelSideSelector(),LabelDummyRemover()][input[0]];processor.process(state.g);stdout.writeln(jsonEncode(jsonValue(state.record())));}}
+
+List<num> xy(KVector p) => [p.x, p.y];
+Object? jsonValue(Object? v) => v is double && !v.isFinite
+    ? v.toString()
+    : v is List
+    ? v.map(jsonValue).toList()
+    : v;
+String snake(Enum v) =>
+    v.name.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]}').toUpperCase();
+T from<T extends Enum>(List<T> values, String name) =>
+    values.firstWhere((v) => snake(v) == name);
+T? at<T>(List<T> values, dynamic i) => i < 0 ? null : values[i];
+int idx<T>(List<T> vals, Object? o) => vals.indexWhere((v) => v == o);
+void include<T>(List<T> vals, T? o) {
+  if (o != null && !vals.contains(o)) vals.add(o);
+}
+
+void append<T>(List<T> vals, Iterable<T>? items) {
+  if (items != null)
+    for (final item in items) {
+      include(vals, item);
+    }
+}
+
+List<int> ids<T>(List<T> vals, Iterable<T>? items) =>
+    (items ?? <T>[]).map(vals.indexOf).toList();
+const alignments = ['AUTOMATIC', 'LEFT', 'RIGHT', 'CENTER', 'TOP', 'BOTTOM'];
+
+class State {
+  final g = LGraph();
+  late List<LNode> nodes;
+  late List<LPort> ports;
+  late List<LEdge> edges;
+  late List<LLabel> labels;
+  State(List options, List raw) {
+    g.setProperty(
+      labelLayoutDirection,
+      options[0] == 'UNDEFINED'
+          ? ElkDirection.right
+          : from(ElkDirection.values, options[0]),
+    );
+    g.setProperty(edgeLabelSpacing, value(options[1]));
+    g.setProperty(labelStackSpacing, value(options[2]));
+    g.setProperty(labelEdgeNodeBetween, value(options[3]));
+    g.setProperty(labelNodeNodeBetween, value(options[4]));
+    g.setProperty(
+      centerLabelStrategy,
+      from(CenterEdgeLabelPlacementStrategy.values, options[5]),
+    );
+    g.setProperty(
+      labelSideSelection,
+      from(EdgeLabelSideSelection.values, options[6]),
+    );
+    final nrows = raw[2] as List,
+        prows = raw[3] as List,
+        erows = raw[4] as List,
+        lrows = raw[5] as List;
+    nodes = List.generate(nrows.length, (_) => LNode(g));
+    ports = [for (final p in prows) LPort(p[0] < 0 ? LNode(g) : nodes[p[0]])];
+    edges = List.generate(erows.length, (_) => LEdge());
+    labels = List.generate(lrows.length, (_) => LLabel(''));
+    g.layerlessNodes.addAll([for (final id in raw[0]) nodes[id]]);
+    for (final row in raw[1]) {
+      final layer = Layer(g)..id = row[0];
+      put(layer.size, row[1]);
+      g.layers.add(layer);
+      for (final id in row[2]) {
+        layer.nodes.add(nodes[id]);
+        nodes[id].layer = layer;
+      }
+    }
+    for (var i = 0; i < nrows.length; i++) {
+      final n = nodes[i], r = nrows[i];
+      n.type = from(NodeType.values, r[0]);
+      n.id = r[1];
+      put(n.position, r[2]);
+      put(n.size, r[3]);
+      for (final id in r[4]) {
+        n.ports.add(ports[id]);
+      }
+      n.margin.top = value(r[14][0]);
+      n.margin.right = value(r[14][1]);
+      n.margin.bottom = value(r[14][2]);
+      n.margin.left = value(r[14][3]);
+      n.setProperty(portConstraints, PortConstraints.values[r[5]]);
+      n.setProperty(longEdgeSource, at(ports, r[6]));
+      n.setProperty(longEdgeTarget, at(ports, r[7]));
+      n.setProperty(longEdgeBeforeLabelDummy, r[8]);
+      n.setProperty(longEdgeHasLabelDummies, r[9]);
+      n.setProperty(labelDummyOriginEdge, at(edges, r[10]));
+      n.setProperty(representedLabels, [for (final id in r[11]) labels[id]]);
+      n.setProperty(selectedLabelSide, from(LabelSide.values, r[12]));
+      n.setProperty(labelAlignment, alignments.indexOf(r[13]));
+    }
+    for (var i = 0; i < prows.length; i++) {
+      final p = ports[i], r = prows[i];
+      p.id = r[1];
+      p.side = PortSide.values[r[2]];
+      put(p.position, r[3]);
+      put(p.size, r[4]);
+      put(p.anchor, r[5]);
+      p.setProperty(portDummy, at(nodes, r[8]));
+      p.setProperty(northSouthOriginPort, at(ports, r[9]));
+      p.setProperty(maxEndLabelThickness, value(r[10]));
+    }
+    for (var i = 0; i < erows.length; i++) {
+      final e = edges[i], r = erows[i];
+      e.source = at(ports, r[0]);
+      e.target = at(ports, r[1]);
+      e.reversed = r[2];
+      e.labels.addAll([for (final id in r[3]) labels[id]]);
+      e.setProperty(labelEdgeThickness, value(r[4]));
+      for (final p in r[5]) {
+        final v = KVector();
+        put(v, p);
+        e.bendPoints.add(v);
+      }
+      if ((r[6] as List).isNotEmpty) {
+        final chain = KVectorChain();
+        for (final p in r[6]) {
+          final v = KVector();
+          put(v, p);
+          chain.add(v);
+        }
+        e.setProperty(junctionPoints, chain);
+      }
+    }
+    for (var i = 0; i < prows.length; i++) {
+      final p = ports[i], r = prows[i];
+      p.incomingEdges
+        ..clear()
+        ..addAll([for (final id in r[6]) edges[id]]);
+      p.outgoingEdges
+        ..clear()
+        ..addAll([for (final id in r[7]) edges[id]]);
+    }
+    for (var i = 0; i < lrows.length; i++) {
+      final l = labels[i], r = lrows[i];
+      put(l.position, r[0]);
+      put(l.size, r[1]);
+      l.setProperty(labelPlacement, from(ElkEdgeLabelPlacement.values, r[2]));
+      l.setProperty(loopInlineLabel, r[3]);
+      l.setProperty(selectedLabelSide, from(LabelSide.values, r[4]));
+      if (r[5] != '')
+        l.setProperty(
+          centerLabelStrategy,
+          from(CenterEdgeLabelPlacementStrategy.values, r[5]),
+        );
+      l.setProperty(includeLabel, r[6]);
+      if (r[7] >= 0) l.setProperty(endLabelEdge, edges[r[7]]);
+    }
+    for (var i = 0; i < nrows.length; i++) {
+      final cells = <LPort, LabelCell>{};
+      for (final r in nrows[i][15]) {
+        final c = LabelCell(
+          value(options[2]),
+          options[0] != 'DOWN' && options[0] != 'UP',
+        );
+        for (final index in r[4]) {
+          c.addLabel(labels[index]);
+        }
+        c.cellRectangle.x = value(r[1][0]);
+        c.cellRectangle.y = value(r[1][1]);
+        c.cellRectangle.width = value(r[1][2]);
+        c.cellRectangle.height = value(r[1][3]);
+        c.horizontalAlignment = from(HorizontalLabelAlignment.values, r[2]);
+        c.verticalAlignment = from(VerticalLabelAlignment.values, r[3]);
+        cells[ports[r[0]]] = c;
+      }
+      if (cells.isNotEmpty) nodes[i].setProperty(endLabelCells, cells);
+    }
+  }
+  List cells(LNode n) {
+    final cells = n.getProperty(endLabelCells);
+    return [
+      if (cells != null)
+        for (final port in n.ports)
+          if (cells[port] case final c?)
+            [
+              ports.indexOf(port),
+              [
+                c.cellRectangle.x,
+                c.cellRectangle.y,
+                c.cellRectangle.width,
+                c.cellRectangle.height,
+              ],
+              snake(c.horizontalAlignment),
+              snake(c.verticalAlignment),
+              ids(labels, c.labels),
+            ],
+    ];
+  }
+
+  List record() {
+    append(nodes, g.layerlessNodes);
+    for (final l in g.layers) {
+      append(nodes, l.nodes);
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      final n = nodes[i];
+      append(ports, n.ports);
+      append(labels, n.getProperty(representedLabels));
+      if (n.type == NodeType.label)
+        include(edges, n.getProperty(labelDummyOriginEdge));
+      for (final p in n.ports) {
+        append(edges, p.incomingEdges);
+        append(edges, p.outgoingEdges);
+        include(nodes, p.getProperty(portDummy));
+      }
+    }
+    for (final e in edges) {
+      append(labels, e.labels);
+    }
+    return [
+      ids(nodes, g.layerlessNodes),
+      [
+        for (final l in g.layers) [l.id, xy(l.size), ids(nodes, l.nodes)],
+      ],
+      [
+        for (final n in nodes)
+          [
+            snake(n.type),
+            n.id,
+            xy(n.position),
+            xy(n.size),
+            ids(ports, n.ports),
+            n.getProperty(portConstraints).index,
+            idx(ports, n.getProperty(longEdgeSource)),
+            idx(ports, n.getProperty(longEdgeTarget)),
+            n.getProperty(longEdgeBeforeLabelDummy),
+            n.getProperty(longEdgeHasLabelDummies),
+            n.type == NodeType.label
+                ? idx(edges, n.getProperty(labelDummyOriginEdge))
+                : -1,
+            ids(labels, n.getProperty(representedLabels)),
+            snake(n.getProperty(selectedLabelSide)),
+            alignments[n.getProperty(labelAlignment)],
+            [n.margin.top, n.margin.right, n.margin.bottom, n.margin.left],
+            cells(n),
+          ],
+      ],
+      [
+        for (final p in ports)
+          [
+            idx(nodes, p.node),
+            p.id,
+            p.side.index,
+            xy(p.position),
+            xy(p.size),
+            xy(p.anchor),
+            ids(edges, p.incomingEdges),
+            ids(edges, p.outgoingEdges),
+            idx(nodes, p.getProperty(portDummy)),
+            idx(ports, p.getProperty(northSouthOriginPort)),
+            p.getProperty(maxEndLabelThickness),
+          ],
+      ],
+      [
+        for (final e in edges)
+          [
+            idx(ports, e.source),
+            idx(ports, e.target),
+            e.reversed,
+            ids(labels, e.labels),
+            e.getProperty(labelEdgeThickness),
+            e.bendPoints.points.map(xy).toList(),
+            e.getProperty(junctionPoints)?.points.map(xy).toList() ?? [],
+          ],
+      ],
+      [
+        for (final l in labels)
+          [
+            xy(l.position),
+            xy(l.size),
+            snake(l.getProperty(labelPlacement)),
+            l.getProperty(loopInlineLabel),
+            snake(l.getProperty(selectedLabelSide)),
+            l.hasProperty(centerLabelStrategy)
+                ? snake(l.getProperty(centerLabelStrategy))
+                : '',
+            l.getProperty(includeLabel),
+            idx(edges, l.getProperty(endLabelEdge)),
+          ],
+      ],
+    ];
+  }
+}
+
+void main() {
+  String? line;
+  while ((line = stdin.readLineSync()) != null) {
+    final input = jsonDecode(line!) as List;
+    final state = State(input[1], input[2]);
+    final ILayoutProcessor processor = [
+      LabelDummyInserter(),
+      LabelDummySwitcher(),
+      LabelSideSelector(),
+      LabelDummyRemover(),
+      EndLabelPreprocessor(),
+      EndLabelSorter(),
+      EndLabelPostprocessor(),
+    ][input[0]];
+    processor.process(state.g);
+    stdout.writeln(jsonEncode(jsonValue(state.record())));
+  }
+}

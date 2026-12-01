@@ -1,4 +1,4 @@
-"""Generate ELK's center edge label pipeline from the layered source JAR."""
+"""Generate ELK's center and end label phases from the pinned Java sources."""
 
 import argparse
 import hashlib
@@ -8,6 +8,10 @@ import re
 import subprocess
 import tempfile
 import zipfile
+import sys
+
+sys.dont_write_bytecode = True
+import ends
 
 HERE = Path(__file__).resolve().parent
 ENUMS = {
@@ -102,8 +106,6 @@ def dart(s):
         "LayeredOptions.SPACING_EDGE_NODE_BETWEEN_LAYERS": "labelEdgeNodeBetween",
         "LayeredOptions.SPACING_NODE_NODE_BETWEEN_LAYERS": "labelNodeNodeBetween",
         "LayeredOptions.ALIGNMENT": "labelAlignment",
-        "Alignment.LEFT": "1",
-        "Alignment.RIGHT": "2",
         "Math.max": "math.max",
         "Math.floor(": "_floor(",
         "Math.ceil(": "_ceil(",
@@ -136,6 +138,8 @@ def dart(s):
     # Longest first avoids rewriting property prefixes and nested generic names.
     for a, b in sorted(rep.items(), key=lambda x: -len(x[0])):
         s = s.replace(a, b)
+    s = re.sub(r"\bAlignment\.LEFT\b", "1", s)
+    s = re.sub(r"\bAlignment\.RIGHT\b", "2", s)
     # Normalize Java enum names after the type conversion.
     s = (
         s.replace("getProperty(representedLabels)", "getProperty(_representedLabels)")
@@ -435,12 +439,14 @@ def generate(jar):
             src[Path(path).stem] = re.sub(
                 r"/\*.*?\*/|//[^\n]*", "", raw.decode(), flags=re.S
             )
+    src.update(ends.load_sources(HERE))
     t = Translator(src)
     return (
         "// SPDX-License-Identifier: EPL-2.0 OR GPL-3.0-or-later\n// Generated from Eclipse Layout Kernel 0.12.2.\npart of '../intermediate_labels.dart';\n"
         + center(t)
         + switcher(t)
         + selector(t)
+        + ends.generate(t)
     )
 
 

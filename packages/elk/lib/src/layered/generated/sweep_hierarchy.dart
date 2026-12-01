@@ -32,7 +32,12 @@ class _NodeInfo {
   }
 }
 
-bool useBottomUp(LGraph graph, List<List<LNode>> order, LNode? parent) {
+bool useBottomUp(
+  LGraph graph,
+  List<List<LNode>> order,
+  LNode? parent, {
+  bool deterministic = false,
+}) {
   final info = <LNode, _NodeInfo>{
     for (final layer in order)
       for (final n in layer) n: _NodeInfo(),
@@ -52,6 +57,9 @@ bool useBottomUp(LGraph graph, List<List<LNode>> order, LNode? parent) {
       ports(parent, PortSide.east).length < 2 &&
           ports(parent, PortSide.west).length < 2) {
     return true;
+  }
+  if (deterministic) {
+    return false;
   }
   int pathsToRandom = 0;
   int pathsToHierarchical = 0;

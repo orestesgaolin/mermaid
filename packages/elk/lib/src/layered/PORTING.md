@@ -7,7 +7,7 @@ The package targets Mermaid’s layered layout with orthogonal routing. Test exp
 | Stage | Implementation | Current behavior |
 | --- | --- | --- |
 | Graph/model and builder | `lgraph.dart`, `property.dart`, `elk_layered_engine.dart` | Public JSON graph, nested scopes, direction transforms, recursive layout and extraction |
-| Cycle breaking | `p1_greedy_cycle_breaker.dart`, `p1_cycle_breakers.dart` | Greedy, depth-first, interactive, model-order and greedy model-order strategies; reversed-edge restoration |
+| Cycle breaking | `cycle_stage.dart`, `generated/*cycle_breaker*.dart` | Greedy, depth-first, interactive, model-order and greedy model-order strategies; reversed-edge restoration |
 | Layering | `p2_network_simplex_layerer.dart` | Network simplex with intermediate long-edge and label nodes |
 | Crossing minimization | `p3_layer_sweep_crossing_minimizer.dart` | Layer sweeps, seeded Java-compatible random generator, model order, explicit port ordering |
 | Node placement | `p4_bk_node_placer.dart` | Generated Brandes–Köpf, network simplex, linear segments and simple placers |

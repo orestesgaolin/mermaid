@@ -31,8 +31,8 @@ class SweepDriver {
   final int thoroughness;
   final bool useModelOrder;
   final int Function() count;
-  final void Function(bool forward) setFirstLayer;
-  final void Function(bool forward, bool firstSweep) sweep;
+  final bool Function(bool forward) setFirstLayer;
+  final bool Function(bool forward, bool firstSweep) sweep;
   final void Function() saveCurrent, saveBest;
   bool firstTry = false;
   // Both ELK 0.12.2 properties have the id "firstTryWithInitialOrder".
@@ -46,7 +46,7 @@ class SweepDriver {
     }
     int runCount = thoroughness;
     for (int i = 0; i < runCount; i++) {
-      int crossings = _minimize();
+      int crossings = runOnce();
       if (crossings < bestCrossings) {
         bestCrossings = crossings;
         saveBest();
@@ -57,7 +57,7 @@ class SweepDriver {
     }
   }
 
-  int _minimize() {
+  int runOnce() {
     bool isForwardSweep = random.nextBoolean();
 
     int initialCrossings = count();
@@ -94,5 +94,17 @@ class SweepDriver {
     } while (oldNumberOfCrossings > crossingsInGraph);
 
     return oldNumberOfCrossings;
+  }
+
+  void runNoCounter() {
+    bool isForwardSweep = random.nextBoolean();
+    bool improved = true;
+    while (improved) {
+      improved = false;
+      improved = setFirstLayer(isForwardSweep);
+      improved = sweep(isForwardSweep, false) || improved;
+      isForwardSweep = !isForwardSweep;
+    }
+    saveCurrent();
   }
 }

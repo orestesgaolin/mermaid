@@ -263,7 +263,7 @@ class _StateLayout {
         direction: diagram.direction,
         options: effectiveElkOptions,
         edgeLabelText: {
-          for (final i in labelSizes.keys) 'e$i': diagram.transitions[i].label!,
+          for (final i in labelSizes.keys) 'e$i': diagram.transitions[i].label!.text,
         },
         straightenEdges: straightenElkEdges,
       );

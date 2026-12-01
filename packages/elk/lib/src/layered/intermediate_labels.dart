@@ -103,35 +103,9 @@ double _maxNormalWidth(Layer l) =>
           .fold(0.0, (w, n) => math.max(w, n.size.x));
 
 /// Collect labels at this edge endpoint and its north/south dummy proxy.
-List<LLabel>? gatherEndLabels(LPort port) {
-  final labels = <LLabel>[];
-  var thickness = -1.0;
-  void addPort(LPort p) {
-    for (final edge in p.connectedEdges) {
-      thickness = math.max(thickness, edge.getProperty(labelEdgeThickness));
-      final placement = edge.source == p
-          ? ElkEdgeLabelPlacement.tail
-          : ElkEdgeLabelPlacement.head;
-      for (final l in edge.labels.where(
-        (l) => l.getProperty(labelPlacement) == placement,
-      )) {
-        if (!l.hasProperty(endLabelEdge)) l.setProperty(endLabelEdge, edge);
-        labels.add(l);
-      }
-    }
-  }
-
-  addPort(port);
-  final dummy = port.getProperty(portDummy);
-  if (dummy != null) {
-    for (final dp in dummy.ports.where(
-      (p) => p.getProperty(northSouthOriginPort) == port,
-    )) {
-      addPort(dp);
-    }
-  }
-  if (labels.isNotEmpty) port.setProperty(maxEndLabelThickness, thickness);
-  return thickness < 0 ? null : labels;
-}
+List<LLabel>? gatherEndLabels(LPort port) =>
+    EndLabelPreprocessor.gatherLabels(port);
 
 const maxEndLabelThickness = Property<double>('label.maxIncidentThickness', -1);
+
+const endLabelCells = Property<Map<LPort, LabelCell>?>('label.endCells');

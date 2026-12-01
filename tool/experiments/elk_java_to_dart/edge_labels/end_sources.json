@@ -1,0 +1,9 @@
+{
+  "plugins/org.eclipse.elk.alg.layered/src/org/eclipse/elk/alg/layered/intermediate/EndLabelPreprocessor.java": "89d43269b286b9d7bfecb1db8edcc228184e7b7561a0c339afb711d60d18112b",
+  "plugins/org.eclipse.elk.alg.layered/src/org/eclipse/elk/alg/layered/intermediate/EndLabelPostprocessor.java": "037b883c7eb6ec7024d61ed7d2079db1c7d452e81f9742d259b1ca6cf7694fd8",
+  "plugins/org.eclipse.elk.alg.layered/src/org/eclipse/elk/alg/layered/intermediate/EndLabelSorter.java": "b89af9f43acbf0cdd848441be1aaf3cdac19dd7de1ce4c87023f07ce3f10f18e",
+  "plugins/org.eclipse.elk.core/src/org/eclipse/elk/core/math/ElkRectangle.java": "1836b23e9b104292f8a4994f8fcca1b6da954deb5253e93ead594446d644fb93",
+  "plugins/org.eclipse.elk.alg.common/src/org/eclipse/elk/alg/common/nodespacing/cellsystem/LabelCell.java": "159c14ab7c8dcdb2cd73331d266b092f3b196d632163bca378e506620ab86bec",
+  "plugins/org.eclipse.elk.alg.common/src/org/eclipse/elk/alg/common/overlaps/RectangleStripOverlapRemover.java": "cd4a082960f6d04e23cefe318e8b085a1a6be87ea67705d37660629649051498",
+  "plugins/org.eclipse.elk.alg.common/src/org/eclipse/elk/alg/common/overlaps/GreedyRectangleStripOverlapRemover.java": "51360e990d49886a0a5c38449691a8b7bb57ccea6d7b20b107ae0053d991f604"
+}

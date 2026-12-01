@@ -12,12 +12,12 @@
  *
  * SPDX-License-Identifier: EPL-2.0 OR GPL-3.0-or-later
  *******************************************************************************/
-// Generated from ELK 0.12.2's two-sided greedy switch and crossing counters.
+// Generated from ELK 0.12.2's greedy switch and crossing counters.
 import 'dart:collection';
 import '../lgraph.dart';
 import '../intermediate_ports.dart' show portConstraints, portDummy;
 import '../port_distribution.dart' show northSouthOriginPort;
-import '../java_random.dart';
+import 'sweep_hierarchy.dart' show sweepOrigin;
 import 'forster_constraint_resolver.dart'
     show inLayerLayoutUnit, inLayerSuccessors;
 import 'crossing_count.dart';
@@ -237,9 +237,10 @@ class _Between {
             positions[(side == PortSide.west ? edge.source : edge.target)!]!,
     ]..sort(),
   );
-  (int, int) count(LNode upper, LNode lower) {
+  (int, int) count(LNode upper, LNode lower, [PortSide? selected]) {
     int upperLowerCrossings = 0, lowerUpperCrossings = 0;
     for (final side in [PortSide.west, PortSide.east]) {
+      if (selected != null && selected != side) continue;
       final upperAdjacencies = _Adjacencies(adjacent(upper, side));
       final lowerAdjacencies = _Adjacencies(adjacent(lower, side));
       while (!upperAdjacencies.empty && !lowerAdjacencies.empty) {
@@ -364,8 +365,13 @@ class _PairCounter extends CrossingCount {
 }
 
 class _GreedyLayer {
-  _GreedyLayer(this.order, this.index, List<int> positions)
-    : freeLayer = order[index],
+  _GreedyLayer(
+    this.order,
+    this.index,
+    List<int> positions,
+    this.selected,
+    this.parentCounter,
+  ) : freeLayer = order[index],
       between = _Between(order, index),
       ns = _NorthSouth(order[index]),
       left = _PairCounter(positions),
@@ -376,6 +382,8 @@ class _GreedyLayer {
   final List<List<LNode>> order;
   final int index;
   final List<LNode> freeLayer;
+  final PortSide? selected;
+  final _PairCounter? parentCounter;
   final _Between between;
   final _NorthSouth ns;
   final _PairCounter left, right;
@@ -385,15 +393,25 @@ class _GreedyLayer {
     final l = left.nodeCounts(upper, lower, PortSide.west),
         r = right.nodeCounts(upper, lower, PortSide.east);
     ns.countCrossings(upper, lower);
-    final pair = between.count(upper, lower);
-    return pair.$1 + l.$1 + r.$1 + ns.upperLowerCrossings >
-        pair.$2 + l.$2 + r.$2 + ns.lowerUpperCrossings;
+    final pair = between.count(upper, lower, selected);
+    final external =
+        parentCounter?.portCounts(
+          upper.getProperty(sweepOrigin)!,
+          lower.getProperty(sweepOrigin)!,
+        ) ??
+        (0, 0);
+    return external.$1 + pair.$1 + l.$1 + r.$1 + ns.upperLowerCrossings >
+        external.$2 + pair.$2 + l.$2 + r.$2 + ns.lowerUpperCrossings;
   }
 
   void exchangeNodes(int i, int j, int layerIndex) {
     final upper = freeLayer[i], lower = freeLayer[j];
     left.switchNodes(upper, lower, PortSide.west);
     right.switchNodes(upper, lower, PortSide.east);
+    parentCounter?.switchPorts(
+      upper.getProperty(sweepOrigin)!,
+      lower.getProperty(sweepOrigin)!,
+    );
     freeLayer[i] = lower;
     freeLayer[j] = upper;
   }
@@ -502,10 +520,15 @@ class _GreedyLayer {
   }
 }
 
-class TwoSidedGreedy {
-  TwoSidedGreedy(this.order, int portCount)
-    : positions = List.filled(portCount, 0),
-      portCounter = _PairCounter(List.filled(portCount, 0));
+class GreedySwitch {
+  GreedySwitch(
+    this.order,
+    int portCount, {
+    required this.oneSided,
+    this.parentOrder,
+    this.parentNode,
+  }) : positions = List.filled(portCount, 0),
+       portCounter = _PairCounter(List.filled(portCount, 0));
   final List<List<LNode>> order;
   final List<int> positions;
   final _PairCounter portCounter;
@@ -554,30 +577,45 @@ class TwoSidedGreedy {
     return improved;
   }
 
+  final bool oneSided;
+  final List<List<LNode>>? parentOrder;
+  final LNode? parentNode;
+  _GreedyLayer layer(int index, bool forward) {
+    _PairCounter? counter;
+    if (!oneSided &&
+        parentOrder != null &&
+        order[index].isNotEmpty &&
+        order[index].first.type == NodeType.externalPort) {
+      final parent = parentOrder!;
+      final at = parent.indexWhere((layer) => layer.contains(parentNode));
+      final ports = parent
+          .expand((layer) => layer)
+          .fold<int>(0, (n, node) => n + node.ports.length);
+      counter = _PairCounter(List.filled(ports, 0));
+      if (index == order.length - 1) {
+        counter.init(
+          parent[at],
+          at + 1 < parent.length ? parent[at + 1] : [],
+          PortSide.east,
+        );
+      } else {
+        counter.init(at > 0 ? parent[at - 1] : [], parent[at], PortSide.east);
+      }
+    }
+    return _GreedyLayer(
+      order,
+      index,
+      positions,
+      oneSided ? (forward ? PortSide.west : PortSide.east) : null,
+      counter,
+    );
+  }
+
   bool setFirstLayerOrder(bool forward) {
     final i = forward ? 0 : order.length - 1;
-    return _GreedyLayer(order, i, positions).sweepDownwardInLayer(i);
+    return layer(i, forward).sweepDownwardInLayer(i);
   }
 
-  bool sweepReducingCrossings(bool forward) {
-    var i = forward ? 0 : order.length - 1;
-    var improved = distribute(i, forward);
-    final step = forward ? 1 : -1;
-    for (i += step; i >= 0 && i < order.length; i += step) {
-      improved = _GreedyLayer(order, i, positions).untilStable(i) || improved;
-      improved = distribute(i, forward) || improved;
-    }
-    return improved;
-  }
-
-  void run(JavaRandom random) {
-    bool isForwardSweep = random.nextBoolean();
-    bool improved = true;
-    while (improved) {
-      improved = false;
-      improved = setFirstLayerOrder(isForwardSweep);
-      improved = sweepReducingCrossings(isForwardSweep) || improved;
-      isForwardSweep = !isForwardSweep;
-    }
-  }
+  bool minimizeLayer(int index, bool forward) =>
+      layer(index, forward).untilStable(index);
 }

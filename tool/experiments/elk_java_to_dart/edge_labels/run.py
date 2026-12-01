@@ -57,6 +57,9 @@ with zipfile.ZipFile(release / "org.eclipse.elk.alg.layered-0.12.2-sources.jar")
             "LabelDummySwitcher",
             "LabelSideSelector",
             "LabelDummyRemover",
+            "EndLabelPreprocessor",
+            "EndLabelSorter",
+            "EndLabelPostprocessor",
         ]
     ):
         src = jar.read(pkg + cls + ".java").decode()
@@ -107,6 +110,15 @@ methods += [
         "testRemovedNodes", "checkRemoval"
     ),
 ]
+sorter = (tests / "EndLabelSorterTest.java").read_text()
+methods += [
+    body(sorter, n)
+    for n in (
+        "public void testCorrectOrder(",
+        "private void testNode(",
+        "private void failIfUnsorted(",
+    )
+]
 f = work / "LabelCases.java"
 f.write_text(
     (here / "LabelCases.java.in").read_text().replace("// UPSTREAM", "\n".join(methods))
@@ -125,6 +137,7 @@ files = subprocess.check_output(
         rev,
         "tests/layered/edge_label_placement",
         "tests/layered/labels",
+        "tests/layered/labels_ordering",
         "tickets/layered/599_unimportantPortIndex.elkt",
     ],
     text=True,
@@ -158,3 +171,9 @@ subprocess.run(
     check=True,
     timeout=900,
 )
+
+# Check the public importer, phase order and exporter together.
+sys.dont_write_bytecode = True
+from public import compare
+
+compare(here, work, cp)

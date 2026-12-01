@@ -8,6 +8,8 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.nio.file.*;
 import java.util.*;
+import java.util.stream.Collectors;
+import org.eclipse.elk.alg.common.nodespacing.cellsystem.LabelCell;
 import org.eclipse.elk.alg.layered.options.*;
 import org.eclipse.elk.alg.layered.graph.*;
 import org.eclipse.elk.alg.layered.graph.LNode.NodeType;
