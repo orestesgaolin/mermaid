@@ -12,6 +12,21 @@ print(f"Writing experiment to {output}", flush=True)
 def run(script, *args):
     subprocess.run([sys.executable, here / script, *args], check=True)
 
+# Reuse a local release checkout if supplied. Always verify its identity.
+revision = "cd287dc28adc79628ebaaee93d4e47b9e54f4622"
+if "ELK_UPSTREAM_DIR" in os.environ:
+    upstream = Path(os.environ["ELK_UPSTREAM_DIR"]).resolve()
+else:
+    upstream = output / "upstream"
+    subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", "v0.12.2",
+                    "https://github.com/eclipse-elk/elk.git", upstream], check=True)
+head = subprocess.check_output(["git", "-C", upstream, "rev-parse", "HEAD"], text=True).strip()
+if head != revision:
+    raise ValueError(f"Expected upstream ELK {revision}, found {head}")
+subprocess.run(["git", "-C", upstream, "diff", "--quiet", "HEAD", "--", "test"], check=True)
+os.environ["ELK_UPSTREAM_DIR"] = str(upstream)
+
+run("tree/generate_upstream_tests.py", "--check")
 run("ordering/run.py", output / "ordering")
 current = output / "ordering/0.12.2"
 name = "org.eclipse.elk.alg.layered-0.12.2"

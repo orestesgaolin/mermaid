@@ -36,3 +36,29 @@ jobs:
           name: validation-log
           path: build/ci-evidence/check.log
           if-no-files-found: ignore
+
+
+  upstream-elk:
+    name: Upstream ELK tests and regeneration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.9
+          channel: stable
+          cache: true
+      - name: Compare native Dart with upstream Java
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/ci-evidence
+          python3 -u tool/experiments/elk_java_to_dart/reproduce.py 2>&1 | tee build/ci-evidence/upstream-elk.log
+      - name: Retain comparison results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-elk-results
+          path: build/ci-evidence/upstream-elk.log
+          if-no-files-found: ignore
