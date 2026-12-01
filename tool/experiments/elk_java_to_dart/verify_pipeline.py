@@ -33,6 +33,19 @@ for direction in ("RIGHT", "LEFT", "DOWN", "UP"):
     graph["children"][0]["layoutOptions"]["elk.padding"] = "[top=7,left=13,bottom=19,right=23]"
     graph["edges"][0]["labels"] = [{"text": "route", "width": 33, "height": 14}]
     cases.append({"name": f"Compound insets and labelled boundary edge ({direction})", "graph": graph})
+# These two graphs distinguish the one-sided and two-sided passes from OFF.
+for edges in ("ab ac ae af ai be bf bg bh bi cg dg dh ef eg fg gh gi",
+              "af ah ai bc bd bf de df dg dh eg eh fg fh gh gi"):
+    for hierarchy, option in (("SEPARATE_CHILDREN", "greedySwitch"),
+                              ("INCLUDE_CHILDREN", "greedySwitchHierarchical")):
+        for greedy in ("OFF", "ONE_SIDED", "TWO_SIDED"):
+            cases.append({"name": f"{edges[:2]} {hierarchy} {greedy}", "graph": {
+                "id": "root",
+                "layoutOptions": {"elk.direction": "RIGHT", "elk.hierarchyHandling": hierarchy,
+                    f"elk.layered.crossingMinimization.{option}.type": greedy},
+                "children": [{"id": n, "width": 20, "height": 20} for n in "abcdefghi"],
+                "edges": [{"id": e, "sources": [e[0]], "targets": [e[1]]} for e in edges.split()],
+            }})
 failures=[]
 for mode in ("default","forced"):
     inputs = out / mode / "input"

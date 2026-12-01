@@ -58,6 +58,18 @@ Edges can refer to a node ID or to an `ElkPort` ID. A node with children is
 laid out as a compound node. Existing elkjs graph JSON can be loaded with
 `ElkGraph.fromJson`.
 
+Both greedy-switch options accept `OFF`, `ONE_SIDED`, and `TWO_SIDED`.
+For separate graphs, use `elk.layered.crossingMinimization.greedySwitch.type`.
+It defaults to `TWO_SIDED` and runs on graphs with fewer than 40 nodes.
+`greedySwitch.activationThreshold` under the same prefix changes this limit.
+A threshold of zero enables the pass at every graph size.
+
+For `INCLUDE_CHILDREN`, set
+`elk.layered.crossingMinimization.greedySwitchHierarchical.type` on the root.
+Its default is `OFF`. Enabling it includes eligible child graphs in the root
+sweep. One-sided switching counts crossings toward the fixed neighboring
+layer. Two-sided switching counts crossings toward both neighbors.
+
 ## Hierarchy modes
 
 Set `hierarchyHandling` on root or compound `ElkLayoutOptions`. JSON accepts
