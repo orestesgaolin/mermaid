@@ -29,6 +29,7 @@ jobs:
           set -o pipefail
           mkdir -p build/ci-evidence
           bash tool/check.sh 2>&1 | tee build/ci-evidence/check.log
+          dart run --define=elk.experimental.cycleBreaking=true packages/elk/test/cycle_breaking_strategies_test.dart 2>&1 | tee -a build/ci-evidence/check.log
       - name: Retain validation log
         if: always()
         uses: actions/upload-artifact@v7

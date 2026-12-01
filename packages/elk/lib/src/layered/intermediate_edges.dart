@@ -9,6 +9,7 @@
 ///   `org.eclipse.elk.alg.layered.intermediate/ReversedEdgeRestorer.java`
 library;
 
+import 'cycle_edge_reversal.dart';
 import 'lgraph.dart';
 import 'phase.dart';
 import 'property.dart';
@@ -281,6 +282,10 @@ class LongEdgeJoiner implements ILayoutProcessor {
 ///
 /// Port of `ReversedEdgeRestorer.java`. Runs after phase 5.
 class ReversedEdgeRestorer implements ILayoutProcessor {
+  ReversedEdgeRestorer({this.useElkReversal = false});
+
+  final bool useElkReversal;
+
   @override
   void process(LGraph graph) {
     for (final layer in graph.layers) {
@@ -289,11 +294,12 @@ class ReversedEdgeRestorer implements ILayoutProcessor {
         for (final port in node.ports.toList()) {
           for (final edge in port.outgoingEdges.toList()) {
             if (edge.reversed) {
-              // Reverse source/target and toggle the flag.
-              edge.reverse();
-              // Also reverse the bend-point list (the Java does this too via
-              // KVectorChain.reverse inside LEdge.reverse).
-              _reverseBendPoints(edge);
+              if (useElkReversal) {
+                reverseCycleEdge(graph, edge, adaptPorts: false);
+              } else {
+                edge.reverse();
+                _reverseBendPoints(edge);
+              }
               _reverseJunctionPoints(edge);
             }
           }

@@ -47,6 +47,8 @@ import 'intermediate_selfloops.dart';
 import 'intermediate_sizing.dart';
 import 'lgraph.dart';
 import 'property.dart';
+import 'cycle_stage.dart';
+import 'generated/ordered_cycle_breakers.dart' show cycleMaxModelOrder;
 import 'p1_greedy_cycle_breaker.dart';
 import 'p1_cycle_breakers.dart';
 import 'p2_network_simplex_layerer.dart';
@@ -318,6 +320,7 @@ class _Engine {
     _HierarchyMode hierarchyMode,
   ) {
     final lg = LGraph();
+    if (useGeneratedCycleStage) lg.setProperty(cycleMaxModelOrder, nodes.length);
     _directionByGraph[lg] = localDirection;
     _hierarchyByGraph[lg] = hierarchyMode;
     final localTranspose =
@@ -901,13 +904,15 @@ class _Engine {
   LPort _resolveOrCreatePort(
     LNode node,
     String endpoint,
-    PortSide defaultSide,
-  ) {
+    PortSide defaultSide, {
+    required bool isSource,
+  }) {
     return _implicitPorts.resolve(
       node,
       endpoint,
       defaultSide,
       declaredPortsById,
+      isSource: isSource,
     );
   }
 
@@ -947,7 +952,7 @@ class _Engine {
     final isChildItself =
         childElk.id == endpoint || childElk.ports.any((p) => p.id == endpoint);
     if (isChildItself) {
-      return _resolveOrCreatePort(childLn, endpoint, clusterSide);
+      return _resolveOrCreatePort(childLn, endpoint, clusterSide, isSource: isSource);
     }
 
     final nested = childLn.nestedGraph;
@@ -1105,9 +1110,11 @@ class _Engine {
     // self-loops detached before everything else
     SelfLoopPreProcessor(),
     // before P1
-    EdgeAndLayerConstraintEdgeReverser(),
+    EdgeAndLayerConstraintEdgeReverser(useElkReversal: useGeneratedCycleStage),
     // P1
-    switch (options.cycleBreaking) {
+    if (useGeneratedCycleStage)
+      generatedCycleStage(options.cycleBreaking)
+    else switch (options.cycleBreaking) {
       ElkCycleBreaking.greedy => GreedyCycleBreaker(),
       ElkCycleBreaking.depthFirst => DepthFirstCycleBreaker(),
       ElkCycleBreaking.interactive => InteractiveCycleBreaker(),
@@ -1154,7 +1161,7 @@ class _Engine {
     SelfLoopPostProcessor(),
     LabelDummyRemover(),
     LongEdgeJoiner(),
-    ReversedEdgeRestorer(),
+    ReversedEdgeRestorer(useElkReversal: useGeneratedCycleStage),
   ];
 
   void _runProcessors(List<ILayoutProcessor> ps, LGraph lg) {

@@ -1,4 +1,4 @@
-# Generating Dart crossing-minimization routines
+# Generating Dart layout stages from ELK
 
 The ELK package ships native Dart for barycenter calculation, unknown-value placement, the node model-order comparator and sorter, the binary indexed tree, and the loops that count edge crossings between and within layers. A compile-time experiment adds generated port ranks and barycenter-based port ordering. The generated code uses the existing typed nodes and layer state. Generation and JVM validation use Java and Python at development time.
 
@@ -35,6 +35,14 @@ The CI job **Upstream ELK tests and regeneration** runs the reproduction command
 - **Full JVM layout with one Dart phase component.** The independent JVM layout comparison replaces the forced-order sort inside a 19-node, 27-edge graph with calls to the native Dart executable. It compares all node rectangles and routed edges to stock Java. The other phases run on the JVM in this comparison.
 
 The source hashes in the generators identify the Java code each translation was written against. To update the upstream version, review changes to those Java methods and their dependencies, regenerate, then compare against the matching published JVM binary. The sweep driver, constraint resolver, routing and other layout stages still use the existing Dart implementations.
+
+## Cycle-breaking stage
+
+Build with `-Delk.experimental.cycleBreaking=true` to run the generated first stage in the public layered engine. It covers all five cycle-breaking strategies exposed by the Dart API. The phase chooses which edges to temporarily reverse before assigning layers. Java has additional strategies outside this API.
+
+The reproduction script compares complete observable phase output for 128 seeded inputs per strategy, including node IDs and order, edge endpoints and reversal flags, port lists and adjacency order, label placements, bend points, and the next random draw. It applies the original acyclicity assertion from `BasicCycleBreakerTest` to 160 native outputs with valid phase inputs. Skipping the stage fails the assertion.
+
+The script also runs stock Java on the 550 pinned Ptolemy models with each strategy, captures the actual intermediate graph and RNG state at stage entry, and replays that input in native Dart. It compares 2,538 phase outputs per strategy, including connected components. Java test tooling reads the seed without consuming a draw. Some models contain NaN port positions, which the bridge preserves. The Java importer and subsequent layout stages have separate responsibilities. Dart still differs in graph preparation, including nested model ordering and interactive external ports.
 
 ## Port distribution experiment
 

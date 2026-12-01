@@ -20,6 +20,7 @@
 ///     (i.e., not FREE and not UNDEFINED → side is fixed).
 library;
 
+import 'cycle_edge_reversal.dart';
 import 'lgraph.dart';
 import 'phase.dart';
 import 'property.dart';
@@ -170,6 +171,10 @@ enum _HiddenNodeConnections {
 ///
 /// Faithful port of `EdgeAndLayerConstraintEdgeReverser.java`.
 class EdgeAndLayerConstraintEdgeReverser implements ILayoutProcessor {
+  EdgeAndLayerConstraintEdgeReverser({this.useElkReversal = false});
+
+  final bool useElkReversal;
+
   @override
   void process(LGraph graph) {
     final remainingNodes = _handleOuterNodes(graph);
@@ -305,7 +310,7 @@ class EdgeAndLayerConstraintEdgeReverser implements ILayoutProcessor {
           targetPortType == PortType.undefined) {
         for (final edge in port.outgoingEdges.toList()) {
           if (_canReverseOutgoing(nodeLayerConstraint, edge)) {
-            edge.reverse();
+            _reverse(graph, edge);
           }
         }
       }
@@ -315,10 +320,18 @@ class EdgeAndLayerConstraintEdgeReverser implements ILayoutProcessor {
           targetPortType == PortType.undefined) {
         for (final edge in port.incomingEdges.toList()) {
           if (_canReverseIncoming(nodeLayerConstraint, edge)) {
-            edge.reverse();
+            _reverse(graph, edge);
           }
         }
       }
+    }
+  }
+
+  void _reverse(LGraph graph, LEdge edge) {
+    if (useElkReversal) {
+      reverseCycleEdge(graph, edge);
+    } else {
+      edge.reverse();
     }
   }
 

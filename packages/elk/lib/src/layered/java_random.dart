@@ -34,8 +34,7 @@ class JavaRandom {
 
   /// Mirrors `Random.setSeed`: `(seed ^ 0x5DEECE66D) & ((1<<48)-1)`.
   void setSeed(int seed) {
-    var s = seed.toDouble() % _two48;
-    if (s < 0) s += _two48;
+    final s = (seed % 0x1000000000000).toDouble();
     _seed = _xor48(s, _mult);
   }
 
@@ -82,18 +81,19 @@ class JavaRandom {
 
   /// Mirrors `Random.nextInt(bound)` — uniform in `[0, bound)`.
   int nextInt(int bound) {
-    if (bound <= 0) {
-      throw ArgumentError('bound must be positive');
+    if (bound <= 0 || bound > 0x7fffffff) {
+      throw RangeError.range(bound, 1, 0x7fffffff, 'bound');
     }
-    // Power of two: take the high bits directly.
     if ((bound & -bound) == bound) {
-      return (bound * _next(31)) >> 31;
+      // Divide by the equivalent power of two, including on Dart web.
+      return _next(31) ~/ (0x80000000 ~/ bound);
     }
+    // Java rejects a draw when its signed 32-bit sum overflows.
     int bits, val;
     do {
       bits = _next(31);
       val = bits % bound;
-    } while (bits - val + (bound - 1) < 0);
+    } while (bits - val + (bound - 1) >= 0x80000000);
     return val;
   }
 }
