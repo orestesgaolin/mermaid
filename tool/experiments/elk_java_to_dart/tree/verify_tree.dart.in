@@ -1,0 +1,31 @@
+import 'dart:convert';
+import 'dart:io';
+import 'binary_indexed_tree.dart';
+
+void main(List<String> args) {
+  BinaryIndexedTree? previous;
+  int? capacity;
+  var count = 0;
+  for (final line in File(args.single).readAsLinesSync()) {
+    final row = jsonDecode(line);
+    if (row['capacity'] != capacity) {
+      capacity = row['capacity'] as int;
+      previous = BinaryIndexedTree(capacity);
+    }
+    final tree = previous!;
+    final op = (row['operation'] as String).split(' ');
+    switch (op.first) {
+      case 'add': tree.add(int.parse(op.last));
+      case 'clear': tree.clear();
+      case 'removeAll': tree.removeAll(int.parse(op.last));
+      default: throw StateError(op.first);
+    }
+    final ranks = row['ranks'] as List;
+    if (tree.size() != row['size'] || tree.isEmpty() != row['empty'] ||
+        List.generate(ranks.length, tree.rank).indexed.any((p) => p.$2 != ranks[p.$1])) {
+      throw StateError('JVM mismatch after operation ${count + 1}: $line');
+    }
+    count++;
+  }
+  print('$count operation results matched the upstream JVM class');
+}

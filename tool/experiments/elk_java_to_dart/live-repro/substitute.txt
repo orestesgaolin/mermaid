@@ -1,0 +1,23 @@
+        java.util.List<LNode> snapshot = new java.util.ArrayList<>(layer);
+        java.util.List<String> values = new java.util.ArrayList<>();
+        for(LNode n:layer) {
+            String model=n.hasProperty(InternalProperties.MODEL_ORDER)?n.getProperty(InternalProperties.MODEL_ORDER).toString():"x";
+            String bary=java.util.Objects.toString(barycenterHeuristic.stateOf(n).barycenter,"x");
+            String group=n.getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_GROUP_MODEL_ORDER_CROSSING_MINIMIZATION_ID).toString();
+            String constraint=n.hasProperty(LayeredOptions.LAYERING_LAYER_CONSTRAINT)?n.getProperty(LayeredOptions.LAYERING_LAYER_CONSTRAINT).toString():"x";
+            values.add(model+","+bary+","+group+","+constraint);
+        }
+        try {
+            java.nio.file.Path dir=java.nio.file.Path.of(System.getProperty("phaseDir"));
+            java.nio.file.Path path=dir.resolve("request.txt");
+            String row="live|"+layer.get(0).getGraph().getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_GROUP_MODEL_ORDER_CM_GROUP_ORDER_STRATEGY)+"|"+String.join(";",values);
+            java.nio.file.Files.writeString(path,row+"\n");
+            Process nativeProcess=new ProcessBuilder(System.getProperty("phaseExe"),path.toString()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            String result=new String(nativeProcess.getInputStream().readAllBytes()).trim();
+            if(nativeProcess.waitFor()!=0) throw new IllegalStateException(result);
+            String[] perm=result.substring(1,result.length()-1).split(",");
+            if(perm.length!=layer.size()) throw new IllegalStateException(result);
+            for(int i=0;i<perm.length;i++)layer.set(i,snapshot.get(Integer.parseInt(perm[i])));
+            java.nio.file.Files.writeString(dir.resolve("calls.txt"),row+" "+result+"\n",java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
+        } catch(Exception e) { throw new RuntimeException(e); }
+        barycenterHeuristic.clearTransitiveOrdering();
