@@ -109,7 +109,7 @@ belongs to the LCA graph of its endpoints regardless of which graph it was
 endpoints lie inside a single compound child is pushed down into that child's
 nested graph; everything else is owned at the current level. This is what makes
 the eclipse-elk README "complexRouter" example lay out as a real dataflow
-(`example/readme_repro.dart`): edges declared at the root that connect nodes
+(`tool/readme_repro.dart`): edges declared at the root that connect nodes
 deep inside `router`/`channel1`/… now reach their proper nested graph instead of
 being dropped.
 
@@ -123,7 +123,7 @@ dummy. After the nested graph is laid out, the dummy's resolved border position
 is copied onto the cluster port, and the per-graph segment polylines are stitched
 (source→target) into one edge during extraction. This is what pulls a node toward
 the boundary it must exit (e.g. `Counter-q1` is drawn toward `MonitorValue-q1`
-outside the `router` cluster) and makes `example/readme_repro.dart` reproduce the
+outside the `router` cluster) and makes `tool/readme_repro.dart` reproduce the
 eclipse-elk README "complexRouter" dataflow.
 
 Residual: only **one-level** crossings are split this way; an endpoint nested two

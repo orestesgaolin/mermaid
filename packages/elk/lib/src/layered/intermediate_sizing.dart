@@ -10,7 +10,7 @@
 ///     that share the same hyperedge (same source/target port).
 ///
 /// Supports fixed dimensions or content-derived sizes and free or
-/// explicit-side ports. See PORTING.md for the remaining option limits.
+/// explicit-side ports. See `doc/porting/PORTING.md` for the remaining option limits.
 library;
 
 import 'attached_labels.dart'
@@ -391,9 +391,6 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
 /// [LGraph.offset].y so that the topmost node edge is at y = 0.
 ///
 /// Faithful port of `intermediate/LayerSizeAndGraphHeightCalculator.java`.
-///
-/// Scope simplification: the `EXTERNAL_PORT` branch (which subtracts/adds
-/// `SPACING_PORTS_SURROUNDING`) is stubbed out.
 class LayerSizeAndGraphHeightCalculator implements ILayoutProcessor {
   @override
   void process(LGraph graph) {

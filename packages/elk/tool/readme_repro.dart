@@ -3,7 +3,7 @@
 // PORTS so edges attach at distinct points on node borders. Run from the
 // package root:
 //
-//   dart run example/readme_repro.dart > /tmp/elk_repro.svg
+//   dart run tool/readme_repro.dart > /tmp/elk_repro.svg
 import 'package:elk/elk.dart';
 
 final _labels = <String, String>{};
