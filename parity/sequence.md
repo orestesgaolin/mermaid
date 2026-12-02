@@ -106,3 +106,24 @@
 
 ## HTML markup in labels
 - Upstream draws actors, messages, notes and loop labels as SVG text with `.text()` (`sequence/svgDraw.js:141-270`, `:1731`); there is no HTML label path except KaTeX. Tags other than `<br>` show as text, and ours keep them as text too.
+
+## mermaid.js 12 default look (`redux-color` + `neo`)
+mermaid.js 12.4.1 renders sequence diagrams with the `redux-color` theme and the `neo` look by default. Source: `sequence/svgDraw.js`, `sequence/actorBands.ts`, `sequence/sequenceRenderer.ts`, `sequence/styles.js` at tag `mermaid@12.4.1`. The port applies these rules only when the resolved theme has `look == MermaidLook.neo` (geometry, widths, fonts) or a per-item palette (`theme.hasItemPalette`, colours). The classic look does not change.
+
+- **Text:** every sequence text is 16px (set inline upstream), in the theme font (Recursive). Notes stay at weight 400 (`noteFontWeight` is not emitted). Measured with the default line height, not the 1.5 of the `redux-color` HTML labels.
+- **Palette:** a participant takes slot `index % 12`, where index is its position among the drawn participants (after `hideUnusedParticipants`). `actor` stick figures take a slot too. Slot colours go to the box border and fill (top and bottom copy), the stick figure stroke, and the activation bars of that participant.
+- **Participant box:** rx 6, 2px border, `neo` drop shadow (+4,+4, 6% black). Height = `max(height, 44 + 12 + label height)` with one line = 18px, so 74 for one line and 92 for two lines; the tallest participant sets the height of the row.
+- **Stick figure:** the classic figure moved down 5px and scaled 44/65 into the glyph band (head r 10.15); label centred at top + 44 + 6 + label height / 2. The bottom copy sits 6px lower, as upstream draws it. No shadow.
+- **Lifelines:** 2px (the unscoped CSS `line{stroke-width:2px}` wins over the 0.5px attribute).
+- **Messages:** line end pulled back 3px toward the sender for every arrow except `->`; bidirectional arrows also at the start. Dotted lines dash 3,3 (inline style wins). Arrowheads in `signalColor` (#28253D), not `lineColor`.
+- **Frames:** label tab 35 tall (`labelBoxHeight + 15`), keyword at weight 400 centred in the tab, title baseline at top + 18. Section titles (`else`, `and`, `option`) have no background chip. Frame content does not move down for the taller tab.
+- **Autonumber:** the r=6 marker circle is scaled ×2 by the 2px `line` rule, so it paints at r=12, in `signalColor`; 12px white number. Upstream asks for `sans-serif`; the port uses the theme font, because a generic family does not resolve in every Flutter environment.
+- **No shadow** on notes, label tabs and `rect` blocks: upstream references `url(#drop-shadow)`, which does not exist, so mermaid.js 12.4.1 draws none. Activations have no shadow either.
+- **Diagram size:** 30px extra below the bottom actors (`sequenceRenderer.ts:1461`).
+
+Remaining differences against 12.4.1 (they exist in the classic look too, not caused by `neo`):
+- `participant X@{ "type": "database" }` and the other participant types are not parsed; they render as a box with the raw text, which also moves later palette slots.
+- `autonumber` turned on in the middle of a diagram counts from 1; upstream counts every message before it.
+- Self-message label sits right of the loop; upstream centres it above the loop.
+- Single-side notes use text width + margins; upstream uses at least `width` (150).
+- Frame tops sit about 4px lower after a message than upstream.
