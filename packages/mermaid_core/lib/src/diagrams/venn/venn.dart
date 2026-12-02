@@ -22,6 +22,7 @@ import '../../parse_error.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
 import '../../theme/theme.dart';
+import 'venn_layout.dart';
 
 final _vennHeader = RegExp(r'^venn-beta\b');
 final _textOnlyLine = RegExp('^text\\s+(.+)\$');
@@ -101,20 +102,30 @@ class VennConfig {
     this.width = 800,
     this.height = 450,
     this.padding = 8,
+    this.circlePadding,
     this.useDebugLayout = false,
   });
 
   final double width;
   final double height;
+
+  /// `venn.padding`: upstream fits the layout that places text nodes with it.
   final double padding;
+
+  /// Padding of the drawn circles. Upstream draws them with the venn.js
+  /// default of 15 and ignores `venn.padding`; we use `venn.padding` when the
+  /// source sets it, and 15 otherwise.
+  final double? circlePadding;
   final bool useDebugLayout;
 
   factory VennConfig.fromSource(String source) {
     final values = resolveDiagramConfig(source, 'venn');
+    final setPadding = nonNegativeDouble(values, 'padding', -1);
     return VennConfig(
       width: positiveDouble(values, 'width', 800),
       height: positiveDouble(values, 'height', 450),
-      padding: nonNegativeDouble(values, 'padding', 8),
+      padding: setPadding < 0 ? 8 : setPadding,
+      circlePadding: setPadding < 0 ? null : setPadding,
       useDebugLayout: boolValue(values, 'useDebugLayout', false),
     );
   }
@@ -368,13 +379,6 @@ bool _isDark(Color c) {
 
 // --- Layout geometry --------------------------------------------------------
 
-class _Circle {
-  _Circle(this.x, this.y, this.radius);
-  double x;
-  double y;
-  double radius;
-}
-
 /// Synthesizes the missing pairwise (2-set) intersections for any union with
 /// ≥3 members, so 3+ way overlaps render a visible shared region. Mirrors
 /// upstream `ensurePairwiseSubsets`. Returns a new list; never mutates input.
@@ -404,123 +408,6 @@ List<VennSubset> _ensurePairwiseSubsets(List<VennSubset> subsets) {
   return synthetic.isEmpty ? subsets : [...subsets, ...synthetic];
 }
 
-/// Area of a circular lens where two circles of radii r1,r2 are distance d apart.
-double _lensArea(double r1, double r2, double d) {
-  if (d <= (r1 - r2).abs()) {
-    return math.pi * math.min(r1, r2) * math.min(r1, r2);
-  }
-  if (d >= r1 + r2) return 0;
-  final r1sq = r1 * r1, r2sq = r2 * r2;
-  final a1 =
-      r1sq * math.acos(((d * d + r1sq - r2sq) / (2 * d * r1)).clamp(-1.0, 1.0));
-  final a2 =
-      r2sq * math.acos(((d * d + r2sq - r1sq) / (2 * d * r2)).clamp(-1.0, 1.0));
-  final a3 =
-      0.5 *
-      math.sqrt(
-        math.max(
-          0,
-          (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2),
-        ),
-      );
-  return a1 + a2 - a3;
-}
-
-/// Solves the centre distance so the lens area between r1,r2 equals [target].
-double _distanceForOverlap(double r1, double r2, double target) {
-  final maxOverlap = math.pi * math.min(r1, r2) * math.min(r1, r2);
-  if (target <= 0) return r1 + r2;
-  if (target >= maxOverlap) return (r1 - r2).abs();
-  var lo = (r1 - r2).abs();
-  var hi = r1 + r2;
-  for (var i = 0; i < 60; i++) {
-    final mid = (lo + hi) / 2;
-    final area = _lensArea(r1, r2, mid);
-    if (area > target) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-  return (lo + hi) / 2;
-}
-
-/// Computes per-set circles (in layout-space units, centred near origin) that
-/// honor the requested sizes/overlaps. Analytic for 1–2 sets; constraint
-/// relaxation for ≥3.
-Map<String, _Circle> _layoutCircles(
-  List<String> setIds,
-  List<VennSubset> subsets,
-) {
-  final radii = <String, double>{};
-  for (final id in setIds) {
-    final s = subsets.firstWhere(
-      (e) => e.sets.length == 1 && e.sets[0] == id,
-      orElse: () => VennSubset([id], 10, null),
-    );
-    radii[id] = math.sqrt(s.size / math.pi);
-  }
-  final circles = <String, _Circle>{
-    for (final id in setIds) id: _Circle(0, 0, radii[id]!),
-  };
-
-  if (setIds.isEmpty) return circles;
-  if (setIds.length == 1) return circles;
-
-  // Desired pairwise distances from the union sizes (default overlap if absent).
-  double pairDistance(String a, String b) {
-    final key = ([a, b]..sort()).join('|');
-    final sub = subsets
-        .where((e) => e.key == key && e.sets.length == 2)
-        .toList();
-    final ra = radii[a]!, rb = radii[b]!;
-    final overlap = sub.isNotEmpty
-        ? sub.first.size
-        : math.min(ra, rb) * math.min(ra, rb) * 0.5;
-    return _distanceForOverlap(ra, rb, overlap);
-  }
-
-  if (setIds.length == 2) {
-    final d = pairDistance(setIds[0], setIds[1]);
-    circles[setIds[0]] = _Circle(-d / 2, 0, radii[setIds[0]]!);
-    circles[setIds[1]] = _Circle(d / 2, 0, radii[setIds[1]]!);
-    return circles;
-  }
-
-  // ≥3: seed on a ring, then relax toward the desired pairwise distances.
-  final avgR = radii.values.reduce((a, b) => a + b) / radii.length;
-  for (var i = 0; i < setIds.length; i++) {
-    final a = -math.pi / 2 + 2 * math.pi * i / setIds.length;
-    circles[setIds[i]] = _Circle(
-      avgR * 1.2 * math.cos(a),
-      avgR * 1.2 * math.sin(a),
-      radii[setIds[i]]!,
-    );
-  }
-  for (var iter = 0; iter < 200; iter++) {
-    for (var i = 0; i < setIds.length; i++) {
-      for (var j = i + 1; j < setIds.length; j++) {
-        final ca = circles[setIds[i]]!, cb = circles[setIds[j]]!;
-        final target = pairDistance(setIds[i], setIds[j]);
-        var dx = cb.x - ca.x, dy = cb.y - ca.y;
-        var dist = math.sqrt(dx * dx + dy * dy);
-        if (dist < 1e-6) {
-          dx = 1;
-          dy = 0;
-          dist = 1;
-        }
-        final adjust = (target - dist) / 2 * 0.5;
-        final ux = dx / dist, uy = dy / dist;
-        ca.x -= ux * adjust;
-        ca.y -= uy * adjust;
-        cb.x += ux * adjust;
-        cb.y += uy * adjust;
-      }
-    }
-  }
-  return circles;
-}
-
 // --- Rendering --------------------------------------------------------------
 
 RenderScene layoutVenn(
@@ -534,19 +421,15 @@ RenderScene layoutVenn(
   final scale = svgWidth / 1600.0;
   final padding = config.padding;
 
-  // Mermaid's `.venn-title` stylesheet fixes the rendered font at 32px,
-  // overriding the scaled `font-size` presentation attribute from its renderer.
-  // Upstream reserves a nominal `48 * scale` header band, which is shorter than
-  // a 32px line box; reserve the measured line box instead so the title always
-  // clears the circle area and the scene keeps the 800x450 viewBox.
+  // Upstream reserves a `48 * scale` band for the title and centres the
+  // title text on `y = 32 * scale`; the `.venn-title` stylesheet fixes its
+  // font at 32px, overriding the scaled `font-size` attribute.
   final titleText = (d.title?.isNotEmpty ?? false) ? d.title! : null;
   final titleStyle = TextStyleSpec(fontFamily: theme.fontFamily, fontSize: 32);
   final titleSize = titleText == null
       ? null
       : measurer.measure(titleText, titleStyle);
-  final titleHeight = titleSize == null
-      ? 0.0
-      : math.max(48.0 * scale, titleSize.height);
+  final titleHeight = titleSize == null ? 0.0 : 48.0 * scale;
 
   final themeDark = _isDark(theme.background);
   // Upstream intersection/text-node fill = `vennSetTextColor`.
@@ -560,15 +443,47 @@ RenderScene layoutVenn(
 
   final renderSubsets = _ensurePairwiseSubsets(d.subsets);
 
-  // Compute circle geometry in layout units, then fit into the viewport.
-  final raw = _layoutCircles(d.sets, renderSubsets);
-  final fitted = _fitCircles(
-    raw,
-    width: svgWidth - 2 * padding,
-    height: svgHeight - titleHeight - 2 * padding,
-    offsetX: padding,
-    offsetY: padding + titleHeight,
+  // venn.js lays the circles out in the box under the title band; the
+  // renderer then moves that box down by the band height.
+  final areas = [for (final s in renderSubsets) VennArea(s.sets, s.size)];
+  final local = vennLayout(
+    areas,
+    width: svgWidth,
+    height: svgHeight - titleHeight,
+    padding: config.circlePadding ?? 15,
   );
+  final fitted = {
+    for (final e in local.entries)
+      e.key: VennCircle(e.value.x, e.value.y + titleHeight, e.value.radius),
+  };
+  // venn.js puts each area label at the floored text centre.
+  final labelCentres = {
+    for (final e in vennTextCentres(local, areas).entries)
+      e.key: Point(
+        e.value.x.floorToDouble(),
+        e.value.y.floorToDouble() + titleHeight,
+      ),
+  };
+  Point? labelPoint(String key) => labelCentres[key];
+
+  // Text nodes follow a second layout of the same areas fitted with
+  // `venn.padding` (upstream `venn.layout`).
+  final textLayout = config.circlePadding == null && padding != 15
+      ? vennLayout(
+          areas,
+          width: svgWidth,
+          height: svgHeight - titleHeight,
+          padding: padding,
+        )
+      : local;
+  final textCircles = {
+    for (final e in textLayout.entries)
+      e.key: VennCircle(e.value.x, e.value.y + titleHeight, e.value.radius),
+  };
+  final textCentres = {
+    for (final e in vennTextCentres(textLayout, areas).entries)
+      e.key: Point(e.value.x, e.value.y + titleHeight),
+  };
 
   final nodes = <SceneNode>[];
 
@@ -608,9 +523,7 @@ RenderScene layoutVenn(
       fontSize: 48 * scale,
     );
     final ls = measurer.measure(labelText, labelStyle);
-    // Approximate venn.js' exclusive-region text centre by moving away from
-    // the other sets. Equal horizontal sets then share the union's baseline.
-    final lp = _setLabelCenter(id, circle, fitted);
+    final lp = labelPoint(id) ?? Point(circle.x, circle.y);
     nodes.add(
       SceneText(
         text: labelText,
@@ -628,10 +541,11 @@ RenderScene layoutVenn(
     if (sub.sets.length < 2) continue;
     final memberCircles = sub.sets
         .map((s) => fitted[s])
-        .whereType<_Circle>()
+        .whereType<VennCircle>()
         .toList();
     if (memberCircles.length != sub.sets.length) continue;
-    final centroid = _intersectionCentroid(memberCircles);
+    final centroid =
+        labelPoint(sub.key) ?? _intersectionCentroid(memberCircles);
     final custom = styleByKey[sub.key];
 
     final customFill = _resolveColor(custom?['fill']);
@@ -669,7 +583,8 @@ RenderScene layoutVenn(
   // Free text nodes: grid placement inside each region (font 40*scale).
   _placeTextNodes(
     d,
-    fitted,
+    textCircles,
+    textCentres,
     styleByKey,
     scale,
     measurer,
@@ -681,14 +596,16 @@ RenderScene layoutVenn(
 
   final children = <SceneNode>[...nodes];
 
-  // Title centred in the reserved header band, horizontally centred on the
-  // viewBox (upstream `x="50%"`).
+  // Title centred on `y = 32 * scale` (upstream `dominant-baseline:
+  // middle`) and on the viewBox width (`x="50%"`). The line box is taller
+  // than the 32px glyphs, so it moves down only as far as needed to stay
+  // inside the viewBox.
   if (titleText != null && titleSize != null) {
     children.add(
       SceneText(
         text: titleText,
         bounds: Rect.fromCenter(
-          Point(svgWidth / 2, titleHeight / 2),
+          Point(svgWidth / 2, math.max(32 * scale, titleSize.height / 2)),
           titleSize.width,
           titleSize.height,
         ),
@@ -722,29 +639,9 @@ String _setLabel(List<VennSubset> subsets, String id) {
   return id;
 }
 
-Point _setLabelCenter(String id, _Circle circle, Map<String, _Circle> circles) {
-  final others = circles.entries.where((entry) => entry.key != id).toList();
-  if (others.isEmpty) return Point(circle.x, circle.y);
-
-  final otherX =
-      others.fold(0.0, (sum, entry) => sum + entry.value.x) / others.length;
-  final otherY =
-      others.fold(0.0, (sum, entry) => sum + entry.value.y) / others.length;
-  final dx = circle.x - otherX;
-  final dy = circle.y - otherY;
-  final distance = math.sqrt(dx * dx + dy * dy);
-  if (distance == 0) return Point(circle.x, circle.y);
-
-  final offset = circle.radius * 0.45;
-  return Point(
-    circle.x + dx / distance * offset,
-    circle.y + dy / distance * offset,
-  );
-}
-
 /// Centroid of the overlap region: the average of the two nearest boundary
 /// midpoints, approximated as the size-weighted mean of member centres.
-Point _intersectionCentroid(List<_Circle> circles) {
+Point _intersectionCentroid(List<VennCircle> circles) {
   var sx = 0.0, sy = 0.0;
   for (final c in circles) {
     sx += c.x;
@@ -753,44 +650,10 @@ Point _intersectionCentroid(List<_Circle> circles) {
   return Point(sx / circles.length, sy / circles.length);
 }
 
-/// Scales+translates layout-space circles to fit a [width]×[height] box,
-/// preserving aspect ratio and centering, offset by [offsetX]/[offsetY].
-Map<String, _Circle> _fitCircles(
-  Map<String, _Circle> circles, {
-  required double width,
-  required double height,
-  required double offsetX,
-  required double offsetY,
-}) {
-  if (circles.isEmpty) return circles;
-  var minX = double.infinity, minY = double.infinity;
-  var maxX = -double.infinity, maxY = -double.infinity;
-  for (final c in circles.values) {
-    minX = math.min(minX, c.x - c.radius);
-    minY = math.min(minY, c.y - c.radius);
-    maxX = math.max(maxX, c.x + c.radius);
-    maxY = math.max(maxY, c.y + c.radius);
-  }
-  final w = maxX - minX, h = maxY - minY;
-  final sx = w > 0 ? width / w : 1.0;
-  final sy = h > 0 ? height / h : 1.0;
-  final s = math.min(sx, sy);
-  final drawnW = w * s, drawnH = h * s;
-  final dx = offsetX + (width - drawnW) / 2;
-  final dy = offsetY + (height - drawnH) / 2;
-  return {
-    for (final e in circles.entries)
-      e.key: _Circle(
-        (e.value.x - minX) * s + dx,
-        (e.value.y - minY) * s + dy,
-        e.value.radius * s,
-      ),
-  };
-}
-
 void _placeTextNodes(
   VennDiagram d,
-  Map<String, _Circle> fitted,
+  Map<String, VennCircle> fitted,
+  Map<String, Point> textCentres,
   Map<String, Map<String, String>> styleByKey,
   double scale,
   TextMeasurer measurer,
@@ -808,10 +671,11 @@ void _placeTextNodes(
     final memberIds = entry.key.split('|');
     final memberCircles = memberIds
         .map((s) => fitted[s])
-        .whereType<_Circle>()
+        .whereType<VennCircle>()
         .toList();
     if (memberCircles.length != memberIds.length) continue;
-    final center = _intersectionCentroid(memberCircles);
+    final center =
+        textCentres[entry.key] ?? _intersectionCentroid(memberCircles);
     final minR = memberCircles.map((c) => c.radius).reduce(math.min);
     var innerRadius = double.infinity;
     for (final c in memberCircles) {
