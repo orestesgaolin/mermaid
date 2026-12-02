@@ -147,4 +147,27 @@ void main() {
     expect(background.fill!.color, Color.white);
     expect(_rect(background).size, textsOf(label.children).first.bounds.size);
   });
+
+  test('a long body row wraps near the width mermaid 12 gives it', () {
+    // mermaid.js 12 wraps a row at `calculateTextWidth(row) + 50`, so this
+    // 110-character row takes two lines in a box about 700 px wide.
+    const text =
+        'really long text to test overflow. really long text to test '
+        'overflow. really long text to test overflow.';
+    final scene = _neo('''
+  designConstraint test_req6 {
+    id: 1.2.3
+    text: $text
+  }''');
+    final box = _rect(_box(scene, 'test_req6'));
+    final row = textsOf(
+      _node(scene, 'test_req6').children,
+    ).where((t) => text.contains(t.text.trim()) || t.text.contains('Text:'));
+    final rowBounds = row.map((t) => t.bounds).reduce((a, b) => a.union(b));
+    final lineHeight = textsOf(
+      _node(scene, 'test_req6').children,
+    ).firstWhere((t) => t.text.startsWith('ID:')).bounds.height;
+    expect(box.width, greaterThan(500));
+    expect(rowBounds.height, closeTo(2 * lineHeight, 1));
+  });
 }

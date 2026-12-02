@@ -527,7 +527,11 @@ RenderScene layoutRequirementDiagram(
       lines.add((
         text,
         style,
-        labels.measure(text, style, maxWidth: 240),
+        labels.measure(
+          text,
+          style,
+          maxWidth: neo ? _neoWrapWidth(labels, text, style) : 240,
+        ),
         gapAfter,
       ));
     }
@@ -1171,6 +1175,18 @@ List<Point> _translateRoute(
   ];
 }
 
+/// The width a box row wraps at in mermaid.js 12: `requirementBox.ts`
+/// `addText` passes `calculateTextWidth(text) + 50`, and
+/// `calculateTextWidth` measures in the config font, about 0.85 of the
+/// width the row then takes in the theme font. So a row wraps only when it
+/// is longer than about 330 px (a 770 px row wraps at about 705 px).
+double _neoWrapWidth(RichLabels labels, LabelText text, TextStyleSpec style) =>
+    labels.measure(text, style).width * _calculatedWidthRatio + 50;
+
+/// `calculateTextWidth` over the rendered width of a box row, measured on
+/// the rows of mermaid.js 12.4.1 `upstream-requirement-02` (0.83 to 0.90).
+const double _calculatedWidthRatio = 0.85;
+
 /// The relation label: `<<type>>` in mermaid.js 12, `«type»` before.
 String _relationText(ReqRelation r, {required bool neo}) =>
     neo ? '<<${r.label}>>' : '«${r.label}»';
@@ -1246,7 +1262,7 @@ SceneGroup _neoBox(
         ),
         style: style,
         color: textColor,
-        maxWidth: 240,
+        maxWidth: _neoWrapWidth(labels, text, style),
         align: centred ? TextAlignH.center : TextAlignH.left,
       ),
     );
