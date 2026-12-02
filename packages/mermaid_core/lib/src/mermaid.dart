@@ -91,6 +91,7 @@ class Mermaid {
           engine: resolveLayout(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
           lineHops: resolveElkLineHops(source),
           config: FlowchartConfig.fromSource(source),
         );
@@ -113,9 +114,10 @@ class Mermaid {
           parseStateDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(source, defaultLayout: 'auto'),
-          elkOptions: resolveElkConfig(source, defaultPreset: 'legacy'),
+          engine: resolveLayout(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
           config: StateConfig.fromSource(source),
         );
       case DiagramType.er:
@@ -171,7 +173,11 @@ class Mermaid {
           parseMindmap(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(source),
+          engine: resolveLayout(
+            source,
+            defaultLayout: 'cose-bilkent',
+            flowchartRenderer: false,
+          ),
           config: MindmapConfig.fromSource(source),
         );
       case DiagramType.requirement:

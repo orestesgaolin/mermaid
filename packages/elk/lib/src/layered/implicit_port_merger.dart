@@ -1,3 +1,4 @@
+import 'cycle_edge_reversal.dart';
 import 'lgraph.dart';
 
 /// Resolves undeclared node endpoints to implicit ports.
@@ -9,18 +10,18 @@ class ImplicitPortMerger {
   ImplicitPortMerger({required this.enabled});
 
   final bool enabled;
-  final Map<(LNode, PortSide), LPort> _shared = {};
 
   LPort resolve(
     LNode node,
     String endpoint,
     PortSide side,
-    Map<LNode, Map<String, LPort>> declaredPorts,
-  ) {
+    Map<LNode, Map<String, LPort>> declaredPorts, {
+    required bool isSource,
+  }) {
     final declared = declaredPorts[node]?[endpoint];
     if (declared != null) return declared;
     if (enabled) {
-      return _shared.putIfAbsent((node, side), () => _create(node, side));
+      return provideCycleCollector(node, side, output: isSource);
     }
     return _create(node, side);
   }

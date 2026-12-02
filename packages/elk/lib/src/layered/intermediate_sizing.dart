@@ -15,6 +15,8 @@ library;
 
 import 'attached_labels.dart'
     show labelTranspose, nodeLabelSpacing, placePortLabels, portLabelSpacing;
+import 'intermediate_ports.dart'
+    show PortConstraints, portConstraints, extPortSide;
 import 'intermediate_labels.dart' show labelStackSpacing;
 import 'lgraph.dart';
 import 'phase.dart';
@@ -40,12 +42,17 @@ const longEdgeTarget = Property<LPort?>('longEdgeTarget');
 
 /// Whether any long-edge dummy in this chain has a label dummy.
 /// ELK `InternalProperties.LONG_EDGE_HAS_LABEL_DUMMIES`.
-const longEdgeHasLabelDummies = Property<bool>('longEdgeHasLabelDummies', false);
+const longEdgeHasLabelDummies = Property<bool>(
+  'longEdgeHasLabelDummies',
+  false,
+);
 
 /// Whether this long-edge dummy comes *before* the label dummy in its chain.
 /// ELK `InternalProperties.LONG_EDGE_BEFORE_LABEL_DUMMY`.
-const longEdgeBeforeLabelDummy =
-    Property<bool>('longEdgeBeforeLabelDummy', false);
+const longEdgeBeforeLabelDummy = Property<bool>(
+  'longEdgeBeforeLabelDummy',
+  false,
+);
 
 /// Per-port ratio or absolute position used by fixed-ratio port placement.
 /// ELK `PortPlacementCalculator.PORT_RATIO_OR_POSITION`.
@@ -61,10 +68,14 @@ const preserveNodeMinimumSize = Property<bool>('preserveNodeMinimumSize', true);
 
 /// Extra clearance before and after the external-port dummies on a graph's
 /// first and last layer. Mirrors `CoreOptions.SPACING_PORTS_SURROUNDING`.
-const spacingPortsSurroundingTop =
-    Property<double>('spacingPortsSurrounding.top', 0.0);
-const spacingPortsSurroundingBottom =
-    Property<double>('spacingPortsSurrounding.bottom', 0.0);
+const spacingPortsSurroundingTop = Property<double>(
+  'spacingPortsSurrounding.top',
+  0.0,
+);
+const spacingPortsSurroundingBottom = Property<double>(
+  'spacingPortsSurrounding.bottom',
+  0.0,
+);
 
 // ---------------------------------------------------------------------------
 // 1.  InnermostNodeMarginCalculator
@@ -86,19 +97,19 @@ class InnermostNodeMarginCalculator implements ILayoutProcessor {
   void process(LGraph graph) {
     for (final layer in graph.layers) {
       for (final node in layer.nodes) {
-        _processNode(node);
+        processNode(node);
       }
     }
     // Also cover layerless nodes (pre-layering pass, rarely needed here but
     // matches ELK's "adapt whole graph" call).
     for (final node in graph.layerlessNodes) {
-      _processNode(node);
+      processNode(node);
     }
   }
 
   /// Mirrors `NodeMarginCalculator.processNode` with
   /// `includeEdgeHeadTailLabels = false`.
-  void _processNode(LNode node) {
+  void processNode(LNode node) {
     // Bounding box starts identical to the node box (in absolute coords).
     double bbLeft = node.position.x;
     double bbTop = node.position.y;
@@ -142,11 +153,9 @@ class InnermostNodeMarginCalculator implements ILayoutProcessor {
     // Convert the absolute bounding box back to per-side margins (clamped to 0
     // to guard against floating-point noise, matching ELK's `Math.max(0, ...)`).
     node.margin.top = _max(0, node.position.y - bbTop);
-    node.margin.bottom =
-        _max(0, bbBottom - (node.position.y + node.size.y));
+    node.margin.bottom = _max(0, bbBottom - (node.position.y + node.size.y));
     node.margin.left = _max(0, node.position.x - bbLeft);
-    node.margin.right =
-        _max(0, bbRight - (node.position.x + node.size.x));
+    node.margin.right = _max(0, bbRight - (node.position.x + node.size.x));
   }
 }
 
@@ -173,7 +182,19 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         if (node.type == NodeType.normal) {
           _processNode(node, graph);
         }
-        if (node.type == NodeType.externalPort) placePortLabels(node);
+        if (node.type == NodeType.externalPort && node.ports.length == 1) {
+          final port = node.ports.single;
+          final side = node.getProperty(extPortSide);
+          final vertical = side == PortSide.west || side == PortSide.east;
+          final gap = graph.getProperty(portLabelSpacing);
+          var y = vertical ? port.position.y + gap : 0.0;
+          for (final label in port.labels) {
+            label.position
+              ..x = vertical ? 0 : port.position.x + gap
+              ..y = y;
+            y += label.size.y + graph.getProperty(labelStackSpacing);
+          }
+        }
       }
     }
   }
@@ -181,40 +202,65 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
   void _processNode(LNode node, LGraph graph) {
     final portPortSpacing = graph.getProperty(spacingPortPort);
     if (!node.getProperty(nodeSizeFixed)) {
-      final explicitSources = node.getProperty(nodeSizeForLabels) ||
+      final explicitSources =
+          node.getProperty(nodeSizeForLabels) ||
           node.getProperty(nodeSizeForPorts);
-      final growLabels = node.getProperty(nodeSizeForLabels) || !explicitSources;
+      final growLabels =
+          node.getProperty(nodeSizeForLabels) || !explicitSources;
       final growPorts = node.getProperty(nodeSizeForPorts) || !explicitSources;
       double extent(PortSide side, bool horizontal) {
         final ports = node.ports.where((port) => port.side == side).toList();
         if (ports.isEmpty) return 0;
-        final sizes = ports.map((port) => horizontal ? port.size.x : port.size.y);
+        final sizes = ports.map(
+          (port) => horizontal ? port.size.x : port.size.y,
+        );
         return sizes.reduce((a, b) => a + b) +
             (ports.length - 1) * portPortSpacing;
       }
-      final horizontal = _max(extent(PortSide.north, true),
-          extent(PortSide.south, true));
-      final vertical = _max(extent(PortSide.east, false),
-          extent(PortSide.west, false));
+
+      final horizontal = _max(
+        extent(PortSide.north, true),
+        extent(PortSide.south, true),
+      );
+      final vertical = _max(
+        extent(PortSide.east, false),
+        extent(PortSide.west, false),
+      );
       final transposeLabels = graph.getProperty(labelTranspose);
       final stackGap = graph.getProperty(labelStackSpacing);
       final nodeGap = graph.getProperty(nodeLabelSpacing) * 2;
       final labelWidth = transposeLabels
-          ? node.labels.fold<double>(0, (value, label) => value + label.size.x) +
-              _max(0, node.labels.length - 1) * stackGap + nodeGap
-          : node.labels.fold<double>(0,
-                  (value, label) => _max(value, label.size.x)) +
-              nodeGap;
+          ? node.labels.fold<double>(
+                  0,
+                  (value, label) => value + label.size.x,
+                ) +
+                _max(0, node.labels.length - 1) * stackGap +
+                nodeGap
+          : node.labels.fold<double>(
+                  0,
+                  (value, label) => _max(value, label.size.x),
+                ) +
+                nodeGap;
       final labelHeight = transposeLabels
-          ? node.labels.fold<double>(0,
-                  (value, label) => _max(value, label.size.y)) +
-              nodeGap
-          : node.labels.fold<double>(0, (value, label) => value + label.size.y) +
-              _max(0, node.labels.length - 1) * stackGap + nodeGap;
+          ? node.labels.fold<double>(
+                  0,
+                  (value, label) => _max(value, label.size.y),
+                ) +
+                nodeGap
+          : node.labels.fold<double>(
+                  0,
+                  (value, label) => value + label.size.y,
+                ) +
+                _max(0, node.labels.length - 1) * stackGap +
+                nodeGap;
       final contentWidth = _max(
-          growPorts ? horizontal : 0, growLabels ? labelWidth : 0);
+        growPorts ? horizontal : 0,
+        growLabels ? labelWidth : 0,
+      );
       final contentHeight = _max(
-          growPorts ? vertical : 0, growLabels ? labelHeight : 0);
+        growPorts ? vertical : 0,
+        growLabels ? labelHeight : 0,
+      );
       node.size.x = node.getProperty(preserveNodeMinimumSize)
           ? _max(node.size.x, contentWidth)
           : contentWidth;
@@ -232,9 +278,18 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
 
   /// Equal gap around free ports under ELK's default DISTRIBUTED alignment.
   /// Like elkjs, it may drop below the port-port spacing on a crowded side.
-  static double _distributedGap(double sideLength, Iterable<double> sizes) {
+  static double _distributedGap(
+    double sideLength,
+    Iterable<double> sizes,
+    double portSpacing,
+  ) {
     final used = sizes.fold<double>(0, (sum, size) => sum + size);
-    return (sideLength - used) / (sizes.length + 1);
+    if (sizes.length == 1) return (sideLength - used) / 2;
+    // PortPlacementCalculator adjusts the configured spacing. Keep its
+    // operation order because BK compares alternative alignments by height.
+    final intervals = sizes.length + 1;
+    final required = used + intervals * portSpacing;
+    return portSpacing + (sideLength - required) / intervals;
   }
 
   /// Horizontal counterpart of [_placeVerticalFreePorts]. North and south
@@ -245,10 +300,20 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         .toList();
     if (ports.isEmpty) return;
 
-    final gap = _distributedGap(node.size.x, ports.map((p) => p.size.x));
+    final gap = _distributedGap(
+      node.size.x,
+      ports.map((p) => p.size.x),
+      node.graph.getProperty(spacingPortPort),
+    );
     var currentX = gap;
-    for (final port in ports) {
-      port.position.x = currentX;
+    final constraints = node.getProperty(portConstraints);
+    for (final port in side == PortSide.south ? ports.reversed : ports) {
+      port.position.x = switch (constraints) {
+        PortConstraints.fixedPos => port.position.x,
+        PortConstraints.fixedRatio =>
+          node.size.x * port.getProperty(portRatioOrPosition),
+        _ => currentX,
+      };
       port.position.y = side == PortSide.north ? -port.size.y : node.size.y;
       port.anchor.x = port.size.x / 2;
       // Edges meet the outward face of a nonzero port, matching ELK. The
@@ -274,70 +339,40 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         .toList();
     if (ports.isEmpty) return;
 
-    // Order the ports along the side by the cross-axis order of the node each
-    // edge connects to (the barycenter port order). Without this, two ports
-    // can be placed opposite to their neighbours' order, forcing the edges to
-    // cross right at the node — the defect ELK's AbstractBarycenterPort
-    // distributor prevents. A port with no resolvable neighbour sorts last.
-    double neighbourRank(LPort p) {
-      final ranks = <double>[];
-      for (final e in p.incomingEdges) {
-        final i = e.source?.node.index;
-        if (i != null && i >= 0) ranks.add(i.toDouble());
-      }
-      for (final e in p.outgoingEdges) {
-        final i = e.target?.node.index;
-        if (i != null && i >= 0) ranks.add(i.toDouble());
-      }
-      if (ranks.isEmpty) return double.maxFinite;
-      return ranks.reduce((a, b) => a + b) / ranks.length;
-    }
-
-    // Secondary key for ports tied on neighbour node (e.g. two antiparallel
-    // edges B→D and D→B both connect this node to the same neighbour): order
-    // by where each edge attaches on the *other* node, so the two ends stay in
-    // the same vertical order and the edges don't cross at this node. The
-    // neighbour's ports are already placed when its layer precedes this one;
-    // otherwise this reads 0 and the tie falls back to stable order.
-    double connectedPortRank(LPort p) {
-      final ys = <double>[];
-      for (final e in p.incomingEdges) {
-        final o = e.source;
-        if (o != null) ys.add(o.absoluteAnchor.y);
-      }
-      for (final e in p.outgoingEdges) {
-        final o = e.target;
-        if (o != null) ys.add(o.absoluteAnchor.y);
-      }
-      if (ys.isEmpty) return double.maxFinite;
-      return ys.reduce((a, b) => a + b) / ys.length;
-    }
-
-    ports.sort((a, b) {
-      final byNode = neighbourRank(a).compareTo(neighbourRank(b));
-      if (byNode != 0) return byNode;
-      return connectedPortRank(a).compareTo(connectedPortRank(b));
-    });
+    // P3 has already selected the clockwise port order. ELK's NodeContext
+    // turns west and south back into top-to-bottom and left-to-right order.
+    final constraints = node.getProperty(portConstraints);
 
     // As in elkjs, each end keeps portsSurrounding minus the port-label spacing.
     final graph = node.graph;
     final labelGap = graph.getProperty(portLabelSpacing);
     final marginTop = _max(
-        0, graph.getProperty(spacingPortsSurroundingTop) - labelGap);
+      0,
+      graph.getProperty(spacingPortsSurroundingTop) - labelGap,
+    );
     final marginBottom = _max(
-        0, graph.getProperty(spacingPortsSurroundingBottom) - labelGap);
+      0,
+      graph.getProperty(spacingPortsSurroundingBottom) - labelGap,
+    );
 
     final nodeWidth = node.size.x;
     final gap = _distributedGap(
-        node.size.y - marginTop - marginBottom, ports.map((p) => p.size.y));
+      node.size.y - marginTop - marginBottom,
+      ports.map((p) => p.size.y),
+      graph.getProperty(spacingPortPort),
+    );
     var currentY = marginTop + gap;
 
-    for (final port in ports) {
+    for (final port in side == PortSide.west ? ports.reversed : ports) {
       // x: east ports flush with the right edge; west ports flush with the
       // left edge (negative, i.e. outside the node box).
-      port.position.x =
-          side == PortSide.east ? nodeWidth : -port.size.x;
-      port.position.y = currentY;
+      port.position.x = side == PortSide.east ? nodeWidth : -port.size.x;
+      port.position.y = switch (constraints) {
+        PortConstraints.fixedPos => port.position.y,
+        PortConstraints.fixedRatio =>
+          node.size.y * port.getProperty(portRatioOrPosition),
+        _ => currentY,
+      };
 
       // Anchor = centre of the port face that connects to edges.
       port.anchor.x = side == PortSide.east ? port.size.x : 0;
@@ -509,28 +544,26 @@ class HyperedgeDummyMerger implements ILayoutProcessor {
 
   /// Mirrors `HyperedgeDummyMerger.checkMergeAllowed`.
   _MergeState _checkMergeAllowed(LNode currNode, LNode lastNode) {
-    final currHasLabel =
-        currNode.getProperty(longEdgeHasLabelDummies);
-    final lastHasLabel =
-        lastNode.getProperty(longEdgeHasLabelDummies);
+    final currHasLabel = currNode.getProperty(longEdgeHasLabelDummies);
+    final lastHasLabel = lastNode.getProperty(longEdgeHasLabelDummies);
 
     final currSource = currNode.getProperty(longEdgeSource);
     final lastSource = lastNode.getProperty(longEdgeSource);
     final currTarget = currNode.getProperty(longEdgeTarget);
     final lastTarget = lastNode.getProperty(longEdgeTarget);
 
-    final sameSource =
-        currSource != null && identical(currSource, lastSource);
-    final sameTarget =
-        currTarget != null && identical(currTarget, lastTarget);
+    final sameSource = currSource != null && identical(currSource, lastSource);
+    final sameTarget = currTarget != null && identical(currTarget, lastTarget);
 
     if (!currHasLabel && !lastHasLabel) {
       // No label dummies in either chain: merge when the ports share the same
       // hyperedge id (ELK: "both ports have the same id").
-      final currFirstPortId =
-          currNode.ports.isNotEmpty ? currNode.ports.first.id : -2;
-      final lastFirstPortId =
-          lastNode.ports.isNotEmpty ? lastNode.ports.first.id : -3;
+      final currFirstPortId = currNode.ports.isNotEmpty
+          ? currNode.ports.first.id
+          : -2;
+      final lastFirstPortId = lastNode.ports.isNotEmpty
+          ? lastNode.ports.first.id
+          : -3;
       return _MergeState(
         allowMerge: currFirstPortId == lastFirstPortId,
         sameSource: sameSource,
@@ -553,7 +586,8 @@ class HyperedgeDummyMerger implements ILayoutProcessor {
             !lastNode.getProperty(longEdgeBeforeLabelDummy));
 
     return _MergeState(
-      allowMerge: (sameSource && eligibleForSourceMerging) ||
+      allowMerge:
+          (sameSource && eligibleForSourceMerging) ||
           (sameTarget && eligibleForTargetMerging),
       sameSource: sameSource,
       sameTarget: sameTarget,
@@ -566,13 +600,19 @@ class HyperedgeDummyMerger implements ILayoutProcessor {
   ///
   /// Mirrors `HyperedgeDummyMerger.mergeNodes`.
   void _mergeNodes(
-      LNode mergeSource, LNode mergeTarget, bool keepSource, bool keepTarget) {
+    LNode mergeSource,
+    LNode mergeTarget,
+    bool keepSource,
+    bool keepTarget,
+  ) {
     // Long-edge dummies always have exactly one west (input) and one east
     // (output) port.
-    final targetIn = mergeTarget.ports
-        .firstWhere((p) => p.side == PortSide.west);
-    final targetOut = mergeTarget.ports
-        .firstWhere((p) => p.side == PortSide.east);
+    final targetIn = mergeTarget.ports.firstWhere(
+      (p) => p.side == PortSide.west,
+    );
+    final targetOut = mergeTarget.ports.firstWhere(
+      (p) => p.side == PortSide.east,
+    );
 
     for (final port in mergeSource.ports) {
       while (port.incomingEdges.isNotEmpty) {

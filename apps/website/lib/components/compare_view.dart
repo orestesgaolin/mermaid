@@ -51,12 +51,6 @@ class CompareView extends StatefulComponent {
 }
 
 /// Layout engines offered in the picker (label, config value).
-const _layouts = <(String, String)>[
-  ('Default (dagre)', 'dagre'),
-  ('ELK', 'elk'),
-  ('Tidy tree', 'tidy-tree'),
-];
-
 /// Render looks offered in the picker (label, `look` config value).
 const _looks = <(String, String)>[
   ('Default', 'classic'),
@@ -73,18 +67,24 @@ final _layoutCapableDiagram = RegExp(
 
 class _CompareViewState extends State<CompareView> {
   int _selected = 0;
-  String _layout = 'dagre';
+  String? _layout;
   String _look = 'classic';
 
   /// Live editor contents; starts from the selected sample and is edited in
   /// place. Both previews re-render from this, not from the sample.
-  String _source = samples[0].source.trim();
+  late String _source = _decorate(samples[0].source.trim());
   Timer? _debounce;
   final _jsPane = GlobalNodeKey<web.HTMLElement>();
   final _pelePane = GlobalNodeKey<web.HTMLElement>();
   final _editor = GlobalNodeKey<web.HTMLTextAreaElement>();
 
   Sample get _sample => samples[_selected];
+
+  String? _defaultLayout(String source) =>
+      RegExp(r'^\s*(flowchart|graph|stateDiagram(?:-v2)?)\b', multiLine: true)
+              .hasMatch(source)
+          ? 'elk'
+          : null;
 
   /// Whether the current diagram supports an alternate layout engine.
   bool get _supportsLayout => _layoutCapableDiagram.hasMatch(_source);
@@ -120,7 +120,10 @@ class _CompareViewState extends State<CompareView> {
       // flips the toggle on so it stays in sync.
       if (src.contains('handDrawn')) _look = 'handDrawn';
       // Don't carry a stale ELK/tidy choice into a diagram that can't use it.
-      if (!_layoutCapableDiagram.hasMatch(src)) _layout = 'dagre';
+      if (!_layoutCapableDiagram.hasMatch(src) ||
+          _defaultLayout(_source) != _defaultLayout(src)) {
+        _layout = null;
+      }
       _source = _decorate(src);
     });
     if (kIsWeb) {
@@ -142,7 +145,7 @@ class _CompareViewState extends State<CompareView> {
   /// Selecting a layout rewrites the editor text: the `%%{init}%%` layout
   /// directive is added/updated/removed in-place so the source shown matches
   /// what both panes render.
-  void _selectLayout(String layout) {
+  void _selectLayout(String? layout) {
     setState(() {
       _layout = layout;
       _source = _decorate(_source);
@@ -167,7 +170,7 @@ class _CompareViewState extends State<CompareView> {
   /// Applies the current layout + look choices to [base] as managed
   /// `%%{init}%%` directives (idempotent — re-running normalises in place).
   String _decorate(String base) => _withInitDirective(
-        _withInitDirective(base, 'layout', _layout == 'dagre' ? null : _layout),
+        _withInitDirective(base, 'layout', _layout ?? _defaultLayout(base)),
         'look',
         _look == 'handDrawn' ? 'handDrawn' : null,
       );
@@ -257,7 +260,16 @@ class _CompareViewState extends State<CompareView> {
       if (_supportsLayout)
         div(classes: 'layout-row', [
           span(classes: 'layout-label', [.text('Layout')]),
-          for (final (label, value) in _layouts)
+          for (final (label, value) in <(String, String?)>[
+            if (_defaultLayout(_source) == 'elk') ...[
+              ('ELK (default)', null),
+              ('Dagre', 'dagre'),
+            ] else ...[
+              ('Radial (default)', null),
+              ('ELK', 'elk'),
+            ],
+            ('Tidy tree', 'tidy-tree'),
+          ])
             button(
               classes: value == _layout ? 'chip selected' : 'chip',
               onClick: () => _selectLayout(value),

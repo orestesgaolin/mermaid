@@ -1,4 +1,5 @@
 import 'package:elk/src/layered/intermediate_selfloops.dart';
+import 'package:elk/src/layered/intermediate_ports.dart' show PortConstraints;
 import 'package:elk/src/layered/intermediate_sizing.dart';
 import 'package:elk/src/layered/lgraph.dart';
 import 'package:elk/elk.dart';
@@ -100,7 +101,7 @@ void main() {
     });
   }
 
-  test('IMPROVE_STRAIGHTNESS changes the active elkjs oracle fixture', () {
+  test('all BK orientations match stock Java with both straightening modes', () {
     const children = [
       ElkNode(id: 'n0', width: 52, height: 32),
       ElkNode(id: 'n1', width: 69, height: 40),
@@ -123,48 +124,49 @@ void main() {
       ElkEdge(id: 'e46', sources: ['n4'], targets: ['n7']),
       ElkEdge(id: 'e57', sources: ['n5'], targets: ['n7']),
     ];
-    var changed = false;
-    var straightened = false;
-    for (final alignment in ElkFixedAlignment.values) {
-      final regular = const ElkLayered().layout(ElkGraph(
-        layoutOptions: ElkLayoutOptions(
-          direction: ElkDirection.right, fixedAlignment: alignment),
-        children: children, edges: edges));
-      final improved = const ElkLayered().layout(ElkGraph(
-        layoutOptions: ElkLayoutOptions(direction: ElkDirection.right,
-          fixedAlignment: alignment, improveStraightness: true),
-        children: children, edges: edges));
-      changed |= '${[for (final n in regular.children) (n.x, n.y)]}' !=
-          '${[for (final n in improved.children) (n.x, n.y)]}';
-      int straight(ElkResult result) => result.edges.where((edge) {
-        final points = edge.sections.single.points;
-        return points.every(
-          (point) => (point.y - points.first.y).abs() < 0.01,
-        );
-      }).length;
-      straightened |= straight(improved) > straight(regular);
-      for (var i = 0; i < improved.children.length; i++) {
-        for (var j = i + 1; j < improved.children.length; j++) {
-          final a = improved.children[i], b = improved.children[j];
-          expect(a.x + a.width <= b.x || b.x + b.width <= a.x ||
-              a.y + a.height <= b.y || b.y + b.height <= a.y, isTrue);
-        }
+    // Stock Java ELK 0.12.2 on this input with the typed Mermaid spacing
+    // profile gives the same geometry for both straightening modes.
+    const javaPositions = {
+      ElkFixedAlignment.none: (27.083333333333336, 10.833333333333332),
+      ElkFixedAlignment.balanced: (36.95833333333333, 65.83333333333331),
+      ElkFixedAlignment.leftUp: (17.666666666666686, 140.16666666666666),
+      ElkFixedAlignment.rightUp: (96.16666666666669, 170.16666666666669),
+      ElkFixedAlignment.leftDown: (96.16666666666669, 10.833333333333332),
+      ElkFixedAlignment.rightDown: (27.083333333333336, 10.833333333333332),
+    };
+    for (final entry in javaPositions.entries) {
+      for (final improve in [false,true]) {
+        final result = const ElkLayered().layout(ElkGraph(
+          layoutOptions: ElkLayoutOptions(direction: ElkDirection.right,
+            fixedAlignment: entry.key, improveStraightness: improve),
+          children: children, edges: edges));
+        expect(result.nodesById['n0']!.y, closeTo(entry.value.$1,1e-8));
+        expect(result.nodesById['n7']!.y, closeTo(entry.value.$2,1e-8));
       }
     }
-    expect(changed, isTrue);
-    expect(straightened, isTrue);
   });
 
   for (final direction in ElkDirection.values) {
-    test('node-id self-loop defaults to NORTH in ${direction.name}', () {
+    test('node-id self-loop follows the Java route in ${direction.name}', () {
       final result = const ElkLayered().layout(ElkGraph(
         children: [ElkNode(id: 'n', width: 80, height: 40)],
         edges: [ElkEdge(id: 'loop', sources: ['n'], targets: ['n'])],
       ).copyWithDirection(direction));
       final node = result.nodesById['n']!;
       final section = result.edges.single.sections.single;
-      expect(section.points.every((point) => point.y <= node.y), isTrue,
-          reason: '${direction.name}: ${section.points}, node y=${node.y}');
+      final vertical = direction == ElkDirection.down || direction == ElkDirection.up;
+      final reverse = direction == ElkDirection.up || direction == ElkDirection.left;
+      final length = vertical ? node.height : node.width;
+      final a = (reverse ? 2 : 1) * length / 3;
+      final b = (reverse ? 1 : 2) * length / 3;
+      final offsets = vertical
+          ? [(0.0, a), (-10.0, a), (-10.0, b), (0.0, b)]
+          : [(a, 0.0), (a, -10.0), (b, -10.0), (b, 0.0)];
+      expect(section.points, hasLength(offsets.length));
+      for (var i = 0; i < offsets.length; i++) {
+        expect(section.points[i].x - node.x, closeTo(offsets[i].$1, 1e-10));
+        expect(section.points[i].y - node.y, closeTo(offsets[i].$2, 1e-10));
+      }
     });
 
     test('public layout routes multi-side self-loops in ${direction.name}', () {
@@ -231,13 +233,14 @@ void main() {
       _loop(node, side, side, '${side.name}1');
     }
 
-    SelfLoopPreProcessor().process(graph);
+    node.setProperty(loopPortConstraints, PortConstraints.fixedSide);
+    _layoutLoops(graph, node);
+    // Two loops on a side share the same channel when their port intervals
+    // are disjoint. The stacked ordering makes them overlap here.
     expect(node.margin.top, 30);
     expect(node.margin.right, 30);
     expect(node.margin.bottom, 30);
     expect(node.margin.left, 30);
-    SelfLoopRouter().process(graph);
-    SelfLoopPostProcessor().process(graph);
 
     final edges = node.outgoingEdges.toList();
     for (var i = 0; i < edges.length; i += 2) {
@@ -264,9 +267,8 @@ void main() {
     final corner = _loop(node, PortSide.north, PortSide.east, 'corner');
     final opposing = _loop(node, PortSide.north, PortSide.south, 'opposing');
 
-    SelfLoopPreProcessor().process(graph);
-    SelfLoopRouter().process(graph);
-    SelfLoopPostProcessor().process(graph);
+    node.setProperty(loopPortConstraints, PortConstraints.fixedSide);
+    _layoutLoops(graph, node);
 
     expect(corner.bendPoints.points, hasLength(3));
     expect(opposing.bendPoints.points, hasLength(4));
@@ -319,4 +321,17 @@ void _position(LPort port, PortSide side, LNode node) {
     case PortSide.undefined:
       break;
   }
+}
+
+
+void _layoutLoops(LGraph graph, LNode node) {
+  SelfLoopPreProcessor().process(graph);
+  final layer = Layer(graph);
+  graph.layerlessNodes.remove(node);
+  graph.layers.add(layer);
+  node.layer = layer;
+  layer.nodes.add(node);
+  SelfLoopPortRestorer().process(graph);
+  SelfLoopRouter().process(graph);
+  SelfLoopPostProcessor().process(graph);
 }

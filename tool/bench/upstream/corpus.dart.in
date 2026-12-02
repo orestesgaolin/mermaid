@@ -1,0 +1,36 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/elk.dart';
+
+void main(List<String> args) {
+  final location = args.single;
+  final files = Directory('$location/in').listSync().whereType<File>().toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  final models = [for (final file in files) (() {
+    final name = file.uri.pathSegments.last;
+    final expected = jsonDecode(File('$location/java/$name').readAsStringSync());
+    return (file.readAsStringSync(), expected['width'] as num,
+            expected['height'] as num, name.startsWith('flattened_') ? 0 : 1);
+  })()];
+  for (var pass = -2; pass < 5; pass++) {
+    final ticks = [0, 0];
+    final counts = [0, 0];
+    final clock = Stopwatch();
+    for (final (source, width, height, group) in models) {
+      final graph = ElkGraph.fromJson(jsonDecode(source));
+      clock..reset()..start();
+      final result = const ElkLayered().layout(graph);
+      clock.stop();
+      ticks[group] += clock.elapsedTicks;
+      counts[group]++;
+      if (!((result.width - width).abs() <= 1e-6 && (result.height - height).abs() <= 1e-6)) {
+        throw StateError('Unexpected layout bounds');
+      }
+    }
+    if (counts[0] != 294 || counts[1] != 256) throw StateError('Incomplete corpus');
+    if (pass >= 0) {
+      final ns = ticks.map((t) => (t * 1e9 / clock.frequency).round());
+      print('$pass ${ns.join(" ")}');
+    }
+  }
+}

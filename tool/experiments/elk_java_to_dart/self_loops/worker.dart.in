@@ -1,0 +1,263 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/intermediate_selfloops.dart';
+import 'lib/src/layered/intermediate_labels.dart'
+    show edgeLabelSpacing, labelStackSpacing;
+import 'lib/src/layered/attached_labels.dart' show labelTranspose;
+import 'lib/src/layered/intermediate_ports.dart'
+    show portDummy, PortConstraints;
+import 'lib/src/layered/port_distribution.dart' show northSouthOriginPort;
+import 'lib/src/layered/generated/greedy_cycle_breaker.dart'
+    show cycleBreakingRandom;
+import 'lib/src/layered/java_random.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/phase.dart';
+
+double numValue(dynamic v) => v is num ? v.toDouble() : double.parse(v);
+Object? jsonValue(Object? v) => v is double && !v.isFinite
+    ? v.toString()
+    : v is List
+    ? v.map(jsonValue).toList()
+    : v;
+void put(KVector p, List v) {
+  p.x = numValue(v[0]);
+  p.y = numValue(v[1]);
+}
+
+List<double> xy(KVector p) => [p.x, p.y];
+
+class Case {
+  final graph = LGraph();
+  late final n = LNode(graph);
+  final ports = <LPort>[], edges = <LEdge>[];
+  final external = <LEdge>[];
+  List run(int phase, List settings, List state) {
+    final order = state[0] as List,
+        rows = state[4] as List,
+        edgeRows = state[5] as List;
+    while (ports.length < rows.length) {
+      ports.add(LPort(n));
+    }
+    n.ports
+      ..clear()
+      ..addAll(order.map((i) => ports[i]));
+    put(n.position, state[1]);
+    put(n.size, state[2]);
+    final margins = state[3] as List;
+    n.margin.top = numValue(margins[0]);
+    n.margin.right = numValue(margins[1]);
+    n.margin.bottom = numValue(margins[2]);
+    n.margin.left = numValue(margins[3]);
+    n.setProperty(loopPortConstraints, PortConstraints.values[settings[0]]);
+    n.setProperty(
+      loopDistribution,
+      SelfLoopDistributionStrategy.values.byName(
+        {
+          'NORTH': 'north',
+          'NORTH_SOUTH': 'northSouth',
+          'EQUALLY': 'equally',
+        }[settings[1]]!,
+      ),
+    );
+    n.setProperty(
+      loopOrdering,
+      SelfLoopOrderingStrategy.values.byName(
+        {
+          'STACKED': 'stacked',
+          'REVERSE_STACKED': 'reverseStacked',
+          'SEQUENCED': 'sequenced',
+        }[settings[2]]!,
+      ),
+    );
+    graph.setProperty(selfLoopNodeSpacing, numValue(settings[3]));
+    graph.setProperty(selfLoopEdgeSpacing, numValue(settings[4]));
+    graph.setProperty(edgeLabelSpacing, numValue(settings[5]));
+    graph.setProperty(labelStackSpacing, numValue(settings[6]));
+    graph.setProperty(labelTranspose, settings[7]);
+    graph.setProperty(cycleBreakingRandom, JavaRandom(settings[9]));
+    if (settings[8]) {
+      final nested = LGraph();
+      nested.layerlessNodes.add(LNode(nested)..type = NodeType.externalPort);
+      n.nestedGraph = nested;
+    }
+    for (final e in external) {
+      e.source = null;
+      e.target = null;
+    }
+    external.clear();
+    final other = LPort(LNode(graph));
+    for (var i = 0; i < rows.length; i++) {
+      final p = ports[i], r = rows[i];
+      p.side = PortSide.values[r[0]];
+      p.id = r[1];
+      put(p.position, r[2]);
+      put(p.anchor, r[3]);
+      put(p.size, r[7]);
+      p.explicitlySuppliedPortAnchor = r[8];
+      for (var j = 0; j < r[4]; j++) {
+        external.add(
+          LEdge()
+            ..source = other
+            ..target = p,
+        );
+      }
+      for (var j = 0; j < r[5]; j++) {
+        external.add(
+          LEdge()
+            ..source = p
+            ..target = other,
+        );
+      }
+      if ((r[6] as List).isNotEmpty) {
+        final dummy = LNode(graph)..type = NodeType.northSouthPort;
+        p.setProperty(portDummy, dummy);
+        for (final side in r[6]) {
+          final dp = LPort(dummy)..side = PortSide.values[side];
+          dp.setProperty(northSouthOriginPort, p);
+          dummy.ports.add(dp);
+          external.add(
+            LEdge()
+              ..source = dp
+              ..target = other,
+          );
+        }
+      } else {
+        p.setProperty(portDummy, null);
+      }
+    }
+    for (var i = 0; i < edgeRows.length; i++) {
+      final r = edgeRows[i];
+      if (i == edges.length) {
+        edges.add(LEdge());
+      }
+      final e = edges[i];
+      e.source = r[0] < 0 ? null : ports[r[0]];
+      e.target = r[1] < 0 ? null : ports[r[1]];
+      e.bendPoints.points
+        ..clear()
+        ..addAll(
+          (r[2] as List).map(
+            (v) => KVector()
+              ..x = numValue(v[0])
+              ..y = numValue(v[1]),
+          ),
+        );
+      for (var k = 0; k < r[3].length; k++) {
+        if (k == e.labels.length) {
+          e.labels.add(LLabel(''));
+        }
+        final l = e.labels[k], row = r[3][k];
+        put(l.size, row[0]);
+        put(l.position, row[1]);
+        l.setProperty(loopInlineLabel, row[2]);
+      }
+    }
+    if (phase == 0) {
+      graph.layerlessNodes.add(n);
+    } else if (graph.layers.isEmpty) {
+      graph.layerlessNodes.clear();
+      final l = Layer(graph);
+      graph.layers.add(l);
+      n.layer = l;
+      l.nodes.add(n);
+    }
+    if (phase == 4) {
+      SelfLoopHolder.install(n);
+    } else if (phase == 5) {
+      final h = n.getProperty(selfLoopHolder)!;
+      for (final loop in h.loops) {
+        loop.computePortsPerSide();
+      }
+      PortRestorer().restorePorts(h);
+    } else if (phase == 6) {
+      final h = n.getProperty(selfLoopHolder)!;
+      for (final loop in h.loops) {
+        loop.computePortsPerSide();
+      }
+      RoutingDirector().determineLoopRoutes(h);
+    } else if (phase == 7) {
+      LabelPlacer().placeLabels(n.getProperty(selfLoopHolder)!);
+    } else {
+      final ILayoutProcessor processor = [
+        SelfLoopPreProcessor(),
+        SelfLoopPortRestorer(),
+        SelfLoopRouter(),
+        SelfLoopPostProcessor(),
+      ][phase];
+      processor.process(graph);
+    }
+    final holder = n.getProperty(selfLoopHolder)!;
+    final loopRows = <List>[];
+    for (final loop in holder.loops) {
+      final label = loop.labels;
+      loopRows.add([
+        loop.ports.map((p) => ports.indexOf(p.port)).toList(),
+        loop.edges.map((e) => edges.indexOf(e.edge)).toList()..sort(),
+        [0, 4].contains(phase) ? -1 : loop.type.index,
+        [0, 1, 4, 5].contains(phase) ? -1 : ports.indexOf(loop.leftmost.port),
+        [0, 1, 4, 5].contains(phase) ? -1 : ports.indexOf(loop.rightmost.port),
+        loop.occupied.map((s) => s.index).toList()..sort(),
+        loop.routingSlot,
+        label == null
+            ? []
+            : [
+                xy(label.position),
+                xy(label.size),
+                [2, 3, 7].contains(phase) ? label.side.index : -1,
+                [2, 3, 7].contains(phase) ? label.alignment.index : -1,
+              ],
+      ]);
+    }
+    final pr = <List>[];
+    for (var i = 0; i < ports.length; i++) {
+      final p = ports[i];
+      pr.add([
+        p.side.index,
+        p.id,
+        xy(p.position),
+        xy(p.anchor),
+        p.incomingEdges.where(external.contains).length,
+        p.outgoingEdges.where(external.contains).length,
+        rows[i][6],
+        xy(p.size),
+        p.explicitlySuppliedPortAnchor,
+      ]);
+    }
+    return [
+      n.ports.map(ports.indexOf).toList(),
+      xy(n.position),
+      xy(n.size),
+      [n.margin.top, n.margin.right, n.margin.bottom, n.margin.left],
+      pr,
+      [
+        for (final e in edges)
+          [
+            ports.indexWhere((p) => p == e.source),
+            ports.indexWhere((p) => p == e.target),
+            e.bendPoints.points.map(xy).toList(),
+            [
+              for (final l in e.labels)
+                [xy(l.size), xy(l.position), l.getProperty(loopInlineLabel)],
+            ],
+          ],
+      ],
+      loopRows,
+    ];
+  }
+}
+
+void main() {
+  final cases = <int, Case>{};
+  String? line;
+  while ((line = stdin.readLineSync()) != null) {
+    final v = jsonDecode(line!) as List;
+    final c = cases.putIfAbsent(v[0], Case.new);
+    try {
+      stdout.writeln(jsonEncode(jsonValue(c.run(v[1], v[2], v[3]))));
+    } on RangeError catch (e) {
+      stdout.writeln(jsonEncode({"rangeError": e.toString()}));
+      cases.remove(v[0]);
+    }
+    if (v[1] == 3) cases.remove(v[0]);
+  }
+}

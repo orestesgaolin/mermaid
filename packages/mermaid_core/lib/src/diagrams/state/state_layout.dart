@@ -29,6 +29,8 @@ const double _clusterPadding = 10;
 class StateConfig {
   const StateConfig({
     this.padding = 8,
+    this.minNodeWidth = 120,
+    this.wrappingWidth = 120,
     this.noteMargin = 10,
     this.forkWidth = 70,
     this.forkHeight = 7,
@@ -42,6 +44,8 @@ class StateConfig {
        _rankSpacingOverride = rankSpacing;
 
   final double padding;
+  final double minNodeWidth;
+  final double wrappingWidth;
   final double noteMargin;
   final double forkWidth;
   final double forkHeight;
@@ -56,6 +60,8 @@ class StateConfig {
     final values = resolveDiagramConfig(source, 'state');
     return StateConfig(
       padding: nonNegativeDouble(values, 'padding', 8),
+      minNodeWidth: nonNegativeDouble(values, 'minNodeWidth', 120),
+      wrappingWidth: positiveDouble(values, 'wrappingWidth', 120),
       noteMargin: nonNegativeDouble(values, 'noteMargin', 10),
       forkWidth: positiveDouble(values, 'forkWidth', 70),
       forkHeight: positiveDouble(values, 'forkHeight', 7),
@@ -71,21 +77,23 @@ RenderScene layoutStateDiagram(
   StateDiagram diagram, {
   required TextMeasurer measurer,
   required MermaidTheme theme,
-  String engine = 'auto',
+  String engine = 'elk',
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
+  bool orientFeedbackEdges = true,
   StateConfig config = const StateConfig(),
 }) {
-  final options = elkOptions ?? resolveElkConfig('', defaultPreset: 'legacy');
+  final options = elkOptions ?? resolveElkConfig('');
   return _scopeLayout(
     diagram,
-    _externalComposites(diagram),
+    engine == 'elk' ? const <String>{} : _externalComposites(diagram),
     measurer: measurer,
     theme: theme,
     engine: engine,
     config: config,
     elkOptions: options,
     straightenElkEdges: straightenElkEdges,
+    orientFeedbackEdges: orientFeedbackEdges,
   ).run();
 }
 
@@ -165,6 +173,7 @@ _StateLayout _scopeLayout(
   required StateConfig config,
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
+  required bool orientFeedbackEdges,
   String? frameId,
   int depthOffset = 0,
   double rankSpacingDelta = 0,
@@ -252,6 +261,7 @@ _StateLayout _scopeLayout(
       config: config,
       elkOptions: elkOptions,
       straightenElkEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
       frameId: root,
       depthOffset: depthOffset + depthOf(root),
       rankSpacingDelta: rankSpacingDelta + 25,
@@ -297,6 +307,7 @@ _StateLayout _scopeLayout(
     config,
     elkOptions,
     straightenElkEdges,
+    orientFeedbackEdges,
     extracted: extracted,
     depthOffset: depthOffset,
     rankSpacingDelta: rankSpacingDelta,
@@ -325,7 +336,8 @@ class _StateLayout {
     this.engine,
     this.config,
     this.elkOptions,
-    this.straightenElkEdges, {
+    this.straightenElkEdges,
+    this.orientFeedbackEdges, {
     this.extracted = const {},
     this.depthOffset = 0,
     this.rankSpacingDelta = 0,
@@ -343,6 +355,7 @@ class _StateLayout {
   final StateConfig config;
   final elk.ElkLayoutOptions elkOptions;
   final bool straightenElkEdges;
+  final bool orientFeedbackEdges;
   final TextStyleSpec baseStyle;
 
   /// Composites laid out on their own (see [_scopeLayout]); each is one box
@@ -386,8 +399,7 @@ class _StateLayout {
   // Dagre's compound layout flattens the ranks of nested clusters through the
   // representative leaf nodes used for cross-cluster transitions. That places
   // sibling states beside nested composites and produces indirect curves.
-  // ELK retains the state hierarchy for this case. Keep Dagre for diagrams
-  // without nested composites so their established geometry does not change.
+  // The legacy explicit 'auto' option uses ELK for these composites.
   bool get useElk =>
       engine == 'elk' || (engine == 'auto' && hasNestedComposite);
 
@@ -472,10 +484,11 @@ class _StateLayout {
         size = labels.measure(t.label!, baseStyle, maxWidth: 200);
         labelSizes[i] = size;
       }
-      final (from, _) = endpoint(t.from);
-      final (to, _) = endpoint(t.to);
-      // Self-transitions (including composite-to-itself) are routed manually
-      // after layout, like flowchart self-loops.
+      final from = useElk ? t.from : endpoint(t.from).$1;
+      final to = useElk ? t.to : endpoint(t.to).$1;
+      // ELK can route directly to a composite. Dagre uses a representative
+      // leaf, then clips the route to the composite border. Self-transitions
+      // are drawn after layout.
       if (from == to) continue;
       g.addEdge(
         dagre.DagreEdge(
@@ -483,8 +496,8 @@ class _StateLayout {
           to,
           id: 'e$i',
           minLen: 1,
-          width: size?.width ?? 0,
-          height: size?.height ?? 0,
+          width: size == null ? 0 : size.width + (useElk ? 4 : 0),
+          height: size == null ? 0 : size.height + (useElk ? 4 : 0),
           labelPos: dagre.LabelPosition.center,
         ),
       );
@@ -512,7 +525,18 @@ class _StateLayout {
         g,
         direction: diagram.direction,
         options: effectiveElkOptions,
+        clusterOptions: _elkClusterOptions(effectiveElkOptions),
+        clusterLabels: {
+          for (final s in diagram.states.values)
+            if (s.kind == StateKind.composite && !_isEmptyComposite(s))
+              s.id: (s.label.text, labels.measure(s.label, baseStyle)),
+        },
+        edgeLabelText: {
+          for (final i in labelSizes.keys)
+            'e$i': diagram.transitions[i].label!.text,
+        },
         straightenEdges: straightenElkEdges,
+        orientFeedbackEdges: orientFeedbackEdges,
       );
       for (final p in [...placed.values, ...noteBoxes.values]) {
         final c = elkResult.center(p.node.id);
@@ -555,6 +579,7 @@ class _StateLayout {
     }
 
     compositeBounds = (String id) {
+      if (elkResult != null) return elkResult.rect(id);
       final pos = descendantBounds(id);
       if (pos == null) return null;
       final state = diagram.states[id]!;
@@ -584,62 +609,14 @@ class _StateLayout {
       return members.union(compound);
     };
 
-    void translateDescendants(String id, double dx, double dy) {
-      for (final childId in diagram.states[id]?.children ?? const <String>[]) {
-        final child = placed[childId];
-        if (child != null) {
-          child.center = child.center + Point(dx, dy);
-        } else {
-          translateDescendants(childId, dx, dy);
-        }
-      }
-    }
-
-    // ELK keeps nested members hierarchical, but its representative leaf
-    // endpoints can put every root-level branch on the rank below the source.
-    // Mermaid keeps the first branch below and places later composite targets
-    // beside the source. Apply that ordering after ELK, before cluster bounds
-    // and transition endpoints are resolved.
-    if (useElk && hasNestedComposite && diagram.direction == FlowDirection.tb) {
-      final targetsBySource = <String, List<String>>{};
-      for (final transition in diagram.transitions) {
-        final from = diagram.states[transition.from];
-        final to = diagram.states[transition.to];
-        if (from?.kind != StateKind.composite ||
-            to?.kind != StateKind.composite ||
-            from!.parent != null ||
-            to!.parent != null) {
-          continue;
-        }
-        targetsBySource.putIfAbsent(from.id, () => []).add(to.id);
-      }
-      for (final entry in targetsBySource.entries) {
-        if (entry.value.length < 2) continue;
-        final sourceRect = compositeBounds(entry.key);
-        if (sourceRect == null) continue;
-        for (final targetId in entry.value.skip(1)) {
-          final targetRect = compositeBounds(targetId);
-          if (targetRect == null) continue;
-          final dx = math.max(
-            0.0,
-            sourceRect.right + _nodeSpacing - targetRect.left,
-          );
-          final dy = sourceRect.top + _rankSpacing - targetRect.top;
-          translateDescendants(targetId, dx, dy);
-        }
-      }
-    }
-
     // --- scene ------------------------------------------------------------------
     final clusterNodes = <SceneNode>[];
     final edgeNodes = <SceneNode>[];
     final labelNodes = <SceneNode>[];
     final stateNodes = <SceneNode>[];
 
-    // Composite clusters, outermost-first (parents precede children in the
-    // map since composites register before their members). The rect is the
-    // union of descendant boxes: dagre's own cluster position is unreliable
-    // when edges cross the cluster boundary.
+    // Draw outer composites first. ELK supplies their bounds. For Dagre,
+    // use descendant bounds when an edge crosses the cluster border.
 
     for (final s in diagram.states.values) {
       if (s.kind != StateKind.composite || _isEmptyComposite(s)) continue;
@@ -754,7 +731,7 @@ class _StateLayout {
       final (fromId, clusterFrom) = endpoint(t.from);
       final (toId, clusterTo) = endpoint(t.to);
 
-      if (fromId == toId) {
+      if (useElk ? t.from == t.to : fromId == toId) {
         final anchor = clusterFrom != null
             ? clusterRects[clusterFrom]!
             : placed[fromId]!.rect;
@@ -822,26 +799,14 @@ class _StateLayout {
       if (points.length < 2) {
         points = [placed[fromId]!.center, placed[toId]!.center];
       }
-      final directCompositeRoute =
-          useElk && clusterFrom != null && clusterTo != null;
-      if (directCompositeRoute) {
-        // Root transitions between composite states should connect their
-        // visible containers directly. ELK routes from representative leaf
-        // nodes, which otherwise leaves a long right-angle detour outside the
-        // source cluster.
-        points = [
-          clusterRects[clusterFrom]!.center,
-          clusterRects[clusterTo]!.center,
-        ];
-      }
-      if (clusterTo != null) {
+      if (!useElk && clusterTo != null) {
         points = _dropInsideRect(
           points,
           clusterRects[clusterTo]!,
           fromEnd: true,
         );
       }
-      if (clusterFrom != null) {
+      if (!useElk && clusterFrom != null) {
         points = _dropInsideRect(
           points,
           clusterRects[clusterFrom]!,
@@ -886,34 +851,7 @@ class _StateLayout {
         points = [sourceRect.center, targetRect.center];
       }
 
-      final hasNestedParallelRoute =
-          directCompositeRoute &&
-          diagram.transitions.any(
-            (other) =>
-                other != t &&
-                _isDescendantOf(other.from, t.from) &&
-                _isDescendantOf(other.to, t.to),
-          );
-      final useSeparateCorridor =
-          hasNestedParallelRoute &&
-          targetRect.top >= sourceRect.bottom &&
-          math.min(sourceRect.right, targetRect.right) >
-              math.max(sourceRect.left, targetRect.left);
-      if (useSeparateCorridor) {
-        // Keep the parent transition in its own corridor when a descendant
-        // transition crosses the same pair of composite boundaries.
-        final overlapLeft = math.max(sourceRect.left, targetRect.left);
-        final overlapRight = math.min(sourceRect.right, targetRect.right);
-        final x = overlapLeft + (overlapRight - overlapLeft) * 0.25;
-        points = [Point(x, sourceRect.bottom), Point(x, targetRect.top)];
-      }
-      // ELK routes orthogonally, so clip the end segments perpendicular to the
-      // border (keeping the stub axis-aligned) rather than from the node centre,
-      // which would tilt a near-vertical/near-horizontal stub. Dagre paths are
-      // curves, so keep the centre-based intersect for them.
-      if (useSeparateCorridor) {
-        // The points already lie on the two visible cluster boundaries.
-      } else if (useElk && !directCompositeRoute) {
+      if (useElk) {
         points[0] = _clipRectPerp(sourceRect, points[0], points[1]);
         points[points.length - 1] = _clipRectPerp(
           targetRect,
@@ -958,13 +896,8 @@ class _StateLayout {
 
       final labelSize = labelSizes[i];
       if (labelSize != null) {
-        // Centre the label ON the edge line. ELK's own label centre is offset
-        // to the side of the edge (it reserves label space beside it), so for
-        // ELK use the polyline's arc-length midpoint, which lies on the line
-        // (NOT the index-midpoint, which lands near an end on an orthogonal path
-        // and overlaps the target node). Dagre supplies its own labelX/Y.
         final c = useElk
-            ? polylineMidpoint(points)
+            ? elkResult!.labelCenter('e$i') ?? polylineMidpoint(points)
             : (dagreEdge?.labelX != null && dagreEdge?.labelY != null
                   ? Point(dagreEdge!.labelX!, dagreEdge.labelY!)
                   : polylineMidpoint(points));
@@ -1119,13 +1052,41 @@ class _StateLayout {
     );
   }
 
-  bool _isDescendantOf(String candidateId, String ancestorId) {
-    var parentId = diagram.states[candidateId]?.parent;
-    while (parentId != null) {
-      if (parentId == ancestorId) return true;
-      parentId = diagram.states[parentId]?.parent;
+  Map<String, elk.ElkLayoutOptions> _elkClusterOptions(
+    elk.ElkLayoutOptions root,
+  ) {
+    // Match configureCrossHierarchyEdges in Mermaid's ELK adapter. The
+    // endpoints and their ancestors through the lowest common ancestor must
+    // take part in the same layout for an edge to cross a composite border.
+    List<String> ancestors(String id) => [
+      for (String? p = id; p != null; p = diagram.states[p]?.parent) p,
+    ];
+    final included = <String>{};
+    for (final t in diagram.transitions) {
+      if (diagram.states[t.from]?.parent == diagram.states[t.to]?.parent) {
+        continue;
+      }
+      final from = ancestors(t.from);
+      final to = ancestors(t.to);
+      final common = from.where(to.contains).firstOrNull;
+      for (final path in [from, to]) {
+        for (final id in path) {
+          included.add(id);
+          if (id == common) break;
+        }
+      }
     }
-    return false;
+    return {
+      for (final s in diagram.states.values)
+        if (s.kind == StateKind.composite && !_isEmptyComposite(s))
+          s.id: mermaidElkClusterOptions(
+            root,
+            direction: diagram.compositeDirections[s.id] ?? FlowDirection.tb,
+            hierarchy: included.contains(s.id)
+                ? elk.ElkHierarchyHandling.includeChildren
+                : elk.ElkHierarchyHandling.separateChildren,
+          ),
+    };
   }
 
   Rect _transitionRect(_Placed state) {
@@ -1153,10 +1114,15 @@ class _StateLayout {
       case StateKind.history || StateKind.historyDeep:
         return _Placed(s, 26, 26, Size.zero);
       case StateKind.normal || StateKind.composite:
-        final size = labels.measure(s.label, baseStyle, maxWidth: 200);
+        final size = labels.measure(
+          s.label,
+          baseStyle,
+          maxWidth: useElk ? config.wrappingWidth : 200,
+        );
         return _Placed(
           s,
-          size.width + 2 * _padding,
+          (useElk ? math.max(config.minNodeWidth, size.width) : size.width) +
+              2 * _padding,
           size.height + 2 * _padding,
           size,
         );
@@ -1267,7 +1233,7 @@ class _StateLayout {
             ),
             style: baseStyle,
             color: theme.textColor,
-            maxWidth: 200,
+            maxWidth: useElk ? config.wrappingWidth : 200,
           ),
         ]);
     }

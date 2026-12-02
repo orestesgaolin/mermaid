@@ -1,0 +1,72 @@
+package comparison;
+
+import static org.junit.Assert.fail;
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.graph.LNode.NodeType;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.text.ElkGraphStandaloneSetup;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.options.*;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.xtext.resource.XtextResourceSet;
+
+public final class OfficialNorthSouth {
+    // UPSTREAM_ASSERTIONS
+
+    public static void main(String[] args) throws Exception {
+        if (args[0].equals("--assert")) {
+            int checked = 0;
+            var test = new OfficialNorthSouth();
+            try (Scanner s = new Scanner(System.in)) {
+                while (s.hasNextInt()) {
+                    int phase = s.nextInt(), count = s.nextInt();
+                    LGraph g = new LGraph();
+                    Layer layer = new Layer(g); g.getLayers().add(layer);
+                    for (int i=0; i<count; i++) {
+                        LNode n = new LNode(g);
+                        n.setLayer(layer);
+                        n.setType(NodeType.values()[s.nextInt()]);
+                        n.setProperty(LayeredOptions.PORT_CONSTRAINTS,PortConstraints.values()[s.nextInt()]);
+                        int ports = s.nextInt();
+                        for (int j=0; j<ports; j++) {
+                            LPort p = new LPort(); p.setNode(n); p.setSide(PortSide.values()[s.nextInt()]);
+                            if (s.nextInt() != 0) { LEdge e = new LEdge(); e.setSource(p); }
+                        }
+                    }
+                    if (phase == 0) test.testIsolatedNorthSouthPorts(g);
+                    else test.testAllNorthSouthPortDummiesRemoved(g);
+                    checked++;
+                }
+            }
+            System.out.println(checked + " original upstream processor assertions on native output");
+        } else if (args[0].equals("--corpus")) {
+            Models.main(new String[] {args[1], "greedy"});
+        } else if (args[0].equals("--seeded")) {
+            LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+            for (int seed=0; seed<128; seed++) {
+                System.out.println("model seed-" + seed);
+                SeededNorthSouth.run(seed);
+            }
+        } else {
+            var injector = new ElkGraphStandaloneSetup().createInjectorAndDoEMFRegistration();
+            LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+            for (String file : args) {
+                var set = injector.getInstance(XtextResourceSet.class);
+                var resource = set.getResource(URI.createFileURI(file), true);
+                org.eclipse.emf.ecore.util.EcoreUtil.resolveAll(resource);
+                if (!resource.getErrors().isEmpty()) throw new AssertionError(resource.getErrors());
+                ElkNode graph = (ElkNode)resource.getContents().get(0);
+                LayoutConfigurator config = new LayoutConfigurator();
+                config.configure(ElkNode.class).setProperty(CoreOptions.ALGORITHM, LayeredOptions.ALGORITHM_ID);
+                ElkUtil.applyVisitors(graph,config);
+                System.out.println("model " + Path.of(file).getFileName());
+                new RecursiveGraphLayoutEngine().layout(graph,new BasicProgressMonitor());
+            }
+        }
+    }
+}

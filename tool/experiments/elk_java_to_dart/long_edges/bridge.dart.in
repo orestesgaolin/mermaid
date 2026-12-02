@@ -1,0 +1,69 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/api/graph.dart';
+import 'lib/src/layered/intermediate_edges.dart';
+import 'lib/src/layered/intermediate_labels.dart';
+import 'lib/src/layered/intermediate_ports.dart' show portConstraints, PortConstraints;
+import 'lib/src/layered/intermediate_sizing.dart' show longEdgeHasLabelDummies;
+import 'lib/src/layered/lgraph.dart';
+
+const javaTypes = [NodeType.normal,NodeType.longEdge,NodeType.externalPort,NodeType.northSouthPort,NodeType.label,NodeType.breakingPoint];
+const placements = [ElkEdgeLabelPlacement.center,ElkEdgeLabelPlacement.head,ElkEdgeLabelPlacement.tail];
+double number(dynamic n)=>n is String ? double.parse(n) : n.toDouble();
+void fill(KVector p,List v){p.x=number(v[0]);p.y=number(v[1]);}
+List xy(KVector p)=>[p.x,p.y];
+List? points(KVectorChain? c)=>c?.points.map(xy).toList();
+KVectorChain? chain(List? rows) {
+  if(rows==null)return null;
+  final result=KVectorChain();
+  for(final p in rows)result.add(KVector(number(p[0]),number(p[1])));
+  return result;
+}
+List replay(List input) {
+  final graph=LGraph()..setProperty(unnecessaryBendpoints,input[1] as bool);
+  final nodes=<LNode>[],ports=<LPort>[];
+  for(final count in input[2]) {
+    final layer=Layer(graph);graph.layers.add(layer);
+    for(var i=0;i<count;i++){
+      final row=input[3][nodes.length],n=LNode(graph)..layer=layer..type=javaTypes[row[0]];
+      nodes.add(n);layer.nodes.add(n);fill(n.position,row[1]);fill(n.size,row[2]);
+      n.setProperty(portConstraints,PortConstraints.values[row[3]]);
+      n.setProperty(longEdgeHasLabelDummies,row[6] as bool);
+      for(var j=0;j<row[7];j++){
+        final info=input[4][ports.length],p=LPort(n)..side=PortSide.values[info[0]];
+        ports.add(p);n.ports.add(p);fill(p.position,info[1]);fill(p.anchor,info[2]);
+      }
+    }
+  }
+  for(var i=0;i<nodes.length;i++){
+    final row=input[3][i];
+    if(row[4]>=0)nodes[i].setProperty(longEdgeSource,ports[row[4]]);
+    if(row[5]>=0)nodes[i].setProperty(longEdgeTarget,ports[row[5]]);
+  }
+  final edges=<LEdge>[];
+  for(List row in input[5]){
+    final e=LEdge()..source=ports[row[0]]..target=ports[row[1]];
+    edges.add(e);e.setProperty(labelEdgeThickness,number(row[2]));
+    e.bendPoints.addAll(chain(row[3])!.points);e.setProperty(junctionPoints,chain(row[4]));
+    for(final l in row[5]){
+      final label=LLabel('');label.setProperty(labelPlacement,placements[l[0]]);
+      label.size.x=number(l[1]);label.size.y=number(l[2]);e.labels.add(label);
+    }
+  }
+  for(var i=0;i<ports.length;i++){
+    ports[i].incomingEdges..clear()..addAll([for(final id in input[4][i][3])edges[id]]);
+    ports[i].outgoingEdges..clear()..addAll([for(final id in input[4][i][4])edges[id]]);
+  }
+  if(input[0]==0){LongEdgeSplitter().process(graph);}else{LongEdgeJoiner().process(graph);}
+  final allNodes=[for(final l in graph.layers)...l.nodes];
+  final allPorts=[for(final n in allNodes)...n.ports];
+  final allEdges=[for(final p in allPorts)...p.outgoingEdges];
+  return [input[0],input[1],[for(final l in graph.layers)l.nodes.length],
+    [for(final n in allNodes)[javaTypes.indexOf(n.type),xy(n.position),xy(n.size),n.getProperty(portConstraints).index,
+      allPorts.indexWhere((p)=>p==n.getProperty(longEdgeSource)),allPorts.indexWhere((p)=>p==n.getProperty(longEdgeTarget)),
+      n.getProperty(longEdgeHasLabelDummies),n.ports.length]],
+    [for(final p in allPorts)[p.side.index,xy(p.position),xy(p.anchor),p.incomingEdges.map(allEdges.indexOf).toList(),p.outgoingEdges.map(allEdges.indexOf).toList()]],
+    [for(final e in allEdges)[allPorts.indexOf(e.source!),allPorts.indexOf(e.target!),e.getProperty(labelEdgeThickness),
+      points(e.bendPoints),points(e.getProperty(junctionPoints)),[for(final l in e.labels)[placements.indexOf(l.getProperty(labelPlacement)),l.size.x,l.size.y]]]]];
+}
+void main(){for(String? line;(line=stdin.readLineSync())!=null;) stdout.writeln(jsonEncode(replay(jsonDecode(line!)),toEncodable:(v)=>v.toString()));}

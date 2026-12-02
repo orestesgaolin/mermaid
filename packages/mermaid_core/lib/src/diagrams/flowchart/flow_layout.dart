@@ -1,5 +1,5 @@
-/// Flowchart layout: sizes nodes via the text measurer, runs dagre, routes
-/// edges, and emits a fully resolved RenderScene.
+/// Measures flowchart nodes, lays them out with the selected engine, and
+/// emits a render scene with routed edges.
 ///
 /// Geometry conventions follow upstream mermaid:
 /// - node shape sizing math is ported from
@@ -257,9 +257,10 @@ RenderScene layoutFlowchart(
   FlowGraph graph, {
   required TextMeasurer measurer,
   required MermaidTheme theme,
-  String engine = 'dagre',
+  String engine = 'elk',
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
+  bool orientFeedbackEdges = true,
   ElkLineHops lineHops = ElkLineHops.arc,
   FlowchartConfig config = const FlowchartConfig(),
 }) {
@@ -277,6 +278,7 @@ RenderScene layoutFlowchart(
     config: config,
     elkOptions: elkOptions ?? resolveElkConfig(''),
     straightenElkEdges: straightenElkEdges,
+    orientFeedbackEdges: orientFeedbackEdges,
     lineHops: lineHops,
     originalLinkIndices: List<int>.generate(graph.edges.length, (i) => i),
   );
@@ -375,6 +377,7 @@ _Fragment _layoutGraph(
   required FlowchartConfig config,
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
+  required bool orientFeedbackEdges,
   required ElkLineHops lineHops,
   required List<int> originalLinkIndices,
 }) {
@@ -478,6 +481,7 @@ _Fragment _layoutGraph(
       config: config,
       elkOptions: elkOptions,
       straightenElkEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
       lineHops: lineHops,
       originalLinkIndices: subLinkIndices,
     );
@@ -770,12 +774,14 @@ _Fragment _layoutGraph(
       if (!removedSubgraphs.contains(i))
         sgs[i].id: ?layoutHtmlLabel(sgs[i].title, clusterTitleStyle, measurer),
   };
-  final clusterLabels = <String, Size>{
+  final clusterLabels = <String, (String, Size)>{
     for (var i = 0; i < sgs.length; i++)
       if (!removedSubgraphs.contains(i) && sgs[i].title.isNotEmpty)
-        sgs[i].id:
-            clusterTitleRich[sgs[i].id]?.size ??
-            measurer.measure(sgs[i].title.text, clusterTitleStyle),
+        sgs[i].id: (
+          sgs[i].title.text,
+          clusterTitleRich[sgs[i].id]?.size ??
+              measurer.measure(sgs[i].title.text, clusterTitleStyle),
+        ),
   };
   if (useElk) {
     final effectiveElkOptions = elkOptions.copyWith(
@@ -790,7 +796,21 @@ _Fragment _layoutGraph(
       direction: graph.direction,
       options: effectiveElkOptions,
       clusterLabels: clusterLabels,
+      clusterOptions: {
+        for (var i = 0; i < sgs.length; i++)
+          if (!removedSubgraphs.contains(i))
+            sgs[i].id: mermaidElkClusterOptions(
+              effectiveElkOptions,
+              hierarchy: elk.ElkHierarchyHandling.includeChildren,
+            ),
+      },
+      clusterTitleMargins:
+          config.subGraphTitleMarginTop + config.subGraphTitleMarginBottom,
+      edgeLabelText: {
+        for (final i in edgeLabelSizes.keys) 'e$i': graph.edges[i].label!.text,
+      },
       straightenEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
     );
     for (final p in placed.values) {
       final c = elkResult.center(p.node.id);
@@ -810,11 +830,7 @@ _Fragment _layoutGraph(
     }
   }
 
-  // Alternate engine: tidy-tree replaces the dagre placement when there are no
-  // clusters (which it doesn't model). It has no upstream counterpart — mermaid
-  // flowcharts only ship dagre — so it is a Dart-only extension reachable solely
-  // via an explicit `engine: 'tidy-tree'`; the default ('dagre') and the elk
-  // alias never select it implicitly.
+  // The explicit tidy-tree engine replaces Dagre placement on flat graphs.
   final useTidyTree = engine == 'tidy-tree' && sgs.isEmpty;
   if (useTidyTree) {
     final ids = [
@@ -873,14 +889,13 @@ _Fragment _layoutGraph(
   // draws it as a zero-height rect at that point, title width + 8 wide,
   // with the title below the line.
   final emptyClusters = <String>{
-    if (!useElk)
-      for (var i = 0; i < sgs.length; i++)
-        if (!removedSubgraphs.contains(i) &&
-            !placed.values.any((p) => parentOf[p.node.id] == sgs[i].id) &&
-            !Iterable<int>.generate(sgs.length).any(
-              (c) => !removedSubgraphs.contains(c) && sgs[c].parentIndex == i,
-            ))
-          sgs[i].id,
+    for (var i = 0; i < sgs.length; i++)
+      if (!removedSubgraphs.contains(i) &&
+          !placed.values.any((p) => parentOf[p.node.id] == sgs[i].id) &&
+          !Iterable<int>.generate(sgs.length).any(
+            (c) => !removedSubgraphs.contains(c) && sgs[c].parentIndex == i,
+          ))
+        sgs[i].id,
   };
   if (!useElk) {
     for (final id in emptyClusters) {
@@ -969,7 +984,7 @@ _Fragment _layoutGraph(
                 pos.bottom + _clusterPadding + titleSize.height,
           );
     final titleTop =
-        (useElk ? pos.top + _clusterPadding : rect.top) +
+        rect.top +
         config.subGraphTitleMarginTop +
         _clusterTitleOffset(clusterTitleStyle.fontSize, titleSize);
     clusterRects[sg.id] = rect;

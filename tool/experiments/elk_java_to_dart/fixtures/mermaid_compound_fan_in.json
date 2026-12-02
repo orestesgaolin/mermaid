@@ -1,0 +1,111 @@
+{
+  "id": "root",
+  "layoutOptions": {
+    "elk.algorithm": "layered",
+    "elk.direction": "RIGHT",
+    "elk.edgeRouting": "ORTHOGONAL",
+    "elk.randomSeed": 1,
+    "elk.padding": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+    "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+    "elk.spacing.nodeNode": 40.0,
+    "elk.spacing.edgeNode": 20.0,
+    "elk.layered.spacing.nodeNodeBetweenLayers": 40.0,
+    "elk.layered.spacing.edgeNodeBetweenLayers": 20.0,
+    "elk.spacing.edgeEdge": 10.0,
+    "elk.layered.spacing.edgeEdgeBetweenLayers": 10.0,
+    "elk.spacing.labelLabel": 0.0,
+    "elk.spacing.edgeLabel": 2.0,
+    "elk.spacing.labelNode": 5.0,
+    "elk.spacing.labelPortHorizontal": 1.0,
+    "elk.spacing.labelPortVertical": 1.0,
+    "elk.spacing.portsSurrounding": "[top=0.0,bottom=0.0]",
+    "elk.spacing.nodeSelfLoop": 10.0,
+    "elk.layered.mergeEdges": false,
+    "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
+    "elk.layered.nodePlacement.bk.edgeStraightening": "NONE",
+    "elk.layered.cycleBreaking.strategy": "DEPTH_FIRST",
+    "elk.layered.considerModelOrder.strategy": "NONE",
+    "elk.layered.crossingMinimization.forceNodeModelOrder": false
+  },
+  "children": [
+    {
+      "id": "S",
+      "width": 0.0,
+      "height": 0.0,
+      "layoutOptions": {
+        "elk.nodeLabels.placement": "INSIDE V_TOP H_CENTER"
+      },
+      "children": [
+        {
+          "id": "b1",
+          "width": 78.0,
+          "height": 50.0,
+          "layoutOptions": {}
+        }
+      ],
+      "labels": [
+        {
+          "text": "S",
+          "width": 11.0,
+          "height": 20.0
+        }
+      ]
+    },
+    {
+      "id": "a1",
+      "width": 78.0,
+      "height": 50.0,
+      "layoutOptions": {}
+    },
+    {
+      "id": "a2",
+      "width": 78.0,
+      "height": 50.0,
+      "layoutOptions": {}
+    },
+    {
+      "id": "a3",
+      "width": 78.0,
+      "height": 50.0,
+      "layoutOptions": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "sources": [
+        "a1"
+      ],
+      "targets": [
+        "b1"
+      ],
+      "layoutOptions": {
+        "elk.edge.thickness": 1.0
+      }
+    },
+    {
+      "id": "e1",
+      "sources": [
+        "a2"
+      ],
+      "targets": [
+        "b1"
+      ],
+      "layoutOptions": {
+        "elk.edge.thickness": 1.0
+      }
+    },
+    {
+      "id": "e2",
+      "sources": [
+        "a3"
+      ],
+      "targets": [
+        "b1"
+      ],
+      "layoutOptions": {
+        "elk.edge.thickness": 1.0
+      }
+    }
+  ]
+}

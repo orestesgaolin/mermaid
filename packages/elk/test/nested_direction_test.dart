@@ -439,17 +439,13 @@ void _expectEndLabelBesideRoute(
       );
   final dx = end.x - start.x;
   final dy = end.y - start.y;
+  // ELK 0.12.2 puts the label cell two units beyond the port's node
+  // boundary. Its perpendicular offset includes the one-unit edge thickness.
   if (dx.abs() >= dy.abs()) {
-    expect(
-      dx >= 0 ? label.x >= start.x : label.x + label.width <= start.x,
-      isTrue,
-    );
-    expect(label.y + label.height <= start.y, isTrue);
+    expect(label.x - start.x, closeTo(dx >= 0 ? 2 : -2 - label.width, 1e-6));
+    expect(label.y - start.y, closeTo(3, 1e-6));
   } else {
-    expect(
-      dy >= 0 ? label.y >= start.y : label.y + label.height <= start.y,
-      isTrue,
-    );
-    expect(label.x + label.width <= start.x, isTrue);
+    expect(label.y - start.y, closeTo(dy >= 0 ? 2 : -2 - label.height, 1e-6));
+    expect(label.x - start.x, closeTo(3, 1e-6));
   }
 }

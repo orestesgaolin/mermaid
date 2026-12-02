@@ -1,0 +1,15 @@
+part of 'p5_orthogonal_routing.dart';
+
+List<Object> checkRoutingCycles(List input) {
+  final segments = List.generate(input[0] as int, (_) => _HyperEdgeSegment(_WestToEastRoutingStrategy()));
+  final edges = <_HyperEdgeSegmentDependency>[];
+  for (final edge in input[3]) {
+    final a = segments[edge[0]], b = segments[edge[1]];
+    edges.add(edge[2] == -1 ? _HyperEdgeSegmentDependency.createCritical(a,b)
+        : _HyperEdgeSegmentDependency.createRegular(a,b,edge[2]));
+  }
+  final random = JavaRandom(input[1]);
+  final selected = _GeneratedRoutingCycles.detectCycles(segments,input[2],random);
+  return [selected.map(edges.indexOf).toList(), [for(final s in segments)
+    [s.mark,s.inWeight,s.outWeight,s.criticalInWeight,s.criticalOutWeight]], random.nextInt(1000000000)];
+}

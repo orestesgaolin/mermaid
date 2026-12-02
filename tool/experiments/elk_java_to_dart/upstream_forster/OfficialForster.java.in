@@ -1,0 +1,70 @@
+package org.eclipse.elk.alg.layered.p3order;
+
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import com.google.common.base.Strings;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import org.eclipse.elk.graph.text.ElkGraphStandaloneSetup;
+import org.eclipse.elk.alg.layered.graph.*;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.xtext.resource.XtextResourceSet;
+
+public class OfficialForster {
+    private final boolean useDefaultEdgeConfig = true, useDefaultPortConfig = true,
+            useDefaultNodeConfig = true, addRandomEdgeLabels = false;
+    private static final int DEFAULT_LABEL_FONT_SIZE = 10;
+    private static int phases, assertions;
+
+    private static void assertFalse(String message, boolean value) {
+        assertions++;
+        org.junit.Assert.assertFalse(message, value);
+    }
+
+    static void check(LGraph graph) {
+        var test = new OfficialForster();
+        test.testSuccessorConstraints(graph);
+        test.testNonOverlappingLayoutUnits(graph);
+        phases++;
+    }
+
+    // UPSTREAM_METHODS
+
+    public static void main(String[] args) throws Exception {
+        var injector = new ElkGraphStandaloneSetup().createInjectorAndDoEMFRegistration();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        for (String file : args) {
+            var set = injector.getInstance(XtextResourceSet.class);
+            var resource = set.getResource(URI.createFileURI(file), true);
+            org.eclipse.emf.ecore.util.EcoreUtil.resolveAll(resource);
+            if (!resource.getErrors().isEmpty()) throw new AssertionError(resource.getErrors());
+            ElkNode graph = (ElkNode) resource.getContents().get(0);
+            var algorithm = new LayoutConfigurator();
+            algorithm.configure(ElkNode.class).setProperty(org.eclipse.elk.core.options.CoreOptions.ALGORITHM,
+                    LayeredOptions.ALGORITHM_ID);
+            ElkUtil.applyVisitors(graph, algorithm);
+            var test = new OfficialForster();
+            test.applyDefaultConfiguration(graph);
+            test.ensureSensibleLabelSize(graph);
+            int before = assertions;
+            long previousCalls = ForsterBridge.calls;
+            new RecursiveGraphLayoutEngine().layout(graph, new BasicProgressMonitor());
+            if (before == assertions || System.getProperty("forster.worker") != null && previousCalls == ForsterBridge.calls)
+                throw new AssertionError("No test coverage on " + file);
+            System.out.printf("%s: %d upstream assertions, %d native calls%n",
+                    Path.of(file).getFileName(), assertions - before, ForsterBridge.calls - previousCalls);
+        }
+        ForsterBridge.close();
+        System.out.printf("%d post-sweeps, %d upstream assertions, %d native calls, %d constrained, %d reordered%n",
+                phases, assertions, ForsterBridge.calls, ForsterBridge.constrained, ForsterBridge.moved);
+        if (System.getProperty("forster.worker") != null && (ForsterBridge.constrained == 0 || ForsterBridge.moved == 0))
+            throw new AssertionError("Resolver did not handle any nontrivial constraints");
+    }
+}

@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 void main() {
   group('measured output bounds', () {
     for (final direction in ElkDirection.values) {
-      test('contain an unlabeled root self-loop for $direction', () {
+      test('match ELK 0.12.2 for a thick root self-loop in $direction', () {
         final result = const ElkLayered().layout(
           ElkGraph(
             layoutOptions: ElkLayoutOptions(direction: direction),
@@ -26,9 +26,14 @@ void main() {
         expect(_onBorder(edge.sections.single.endPoint, node), isTrue);
         expect(
           edge.sections.single.points,
-          everyElement(_strokeInsideResult(result, 3)),
+          everyElement(_strokeInsideResult(result, 0)),
         );
-        expect(result.height, greaterThan(node.height));
+        // ELK's zero-padding bounds extend to the outermost bend coordinate.
+        final vertical = direction == ElkDirection.down || direction == ElkDirection.up;
+        expect((result.width, result.height), vertical ? (90, 50) : (80, 60));
+        for (final bend in edge.sections.single.bendPoints) {
+          expect(vertical ? bend.x : bend.y, 0);
+        }
       });
 
       test('contain nonzero ports on every side for $direction', () {

@@ -23,7 +23,12 @@ void main() {
       : lines.join('\n');
 
   // GitHub-flavored: tables + fenced code blocks.
-  final html = md.markdownToHtml(body, extensionSet: md.ExtensionSet.gitHubWeb);
+  final html = md.markdownToHtml(body, extensionSet: md.ExtensionSet.gitHubWeb)
+      .replaceAll('src="doc/benchmarks/', 'src="images/elk-benchmarks/')
+      .replaceAll(
+        'href="../../tool/',
+        'href="https://github.com/orestesgaolin/mermaid/blob/main/tool/',
+      );
 
   if (html.contains("'''")) {
     stderr.writeln("README HTML contains ''' — adjust the generator quoting.");

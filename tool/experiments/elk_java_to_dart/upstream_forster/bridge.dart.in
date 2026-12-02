@@ -1,0 +1,54 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/barycenter_calculation.dart';
+import 'lib/src/layered/generated/forster_constraint_resolver.dart';
+import 'lib/src/layered/lgraph.dart';
+
+void main() {
+  String? line;
+  late List<LNode> nodes;
+  late List<BarycenterState> states;
+  late ForsterConstraintResolver resolver;
+  while ((line = stdin.readLineSync()) != null) {
+    final request = jsonDecode(line!) as Map;
+    final rows = request['nodes'] as List;
+    // Keep the resolver alive across consecutive calls to the same free layer.
+    if (request['reuse'] != true) {
+      final graph = LGraph();
+      final layer = Layer(graph)..id = 0;
+      graph.layers.add(layer);
+      nodes = [
+        for (var i = 0; i < rows.length; i++)
+          LNode(graph)
+            ..layer = layer
+            ..id = i
+            ..type = rows[i][0] ? NodeType.normal : NodeType.northSouthPort,
+      ];
+      final initial = [for (final int i in request['initial']) nodes[i]];
+      layer.nodes.addAll(initial);
+      for (var i = 0; i < rows.length; i++) {
+        final unit = rows[i][1] as int;
+        if (unit >= 0) nodes[i].setProperty(inLayerLayoutUnit, nodes[unit]);
+        nodes[i].setProperty(inLayerSuccessors, [
+          for (final int j in rows[i][2]) nodes[j],
+        ]);
+      }
+      states = nodes.map(BarycenterState.new).toList();
+      resolver = ForsterConstraintResolver(
+        [initial], [states], constraintsBetweenNonDummies: request['twoPass'],
+      );
+    }
+    for (var i = 0; i < rows.length; i++) {
+      states[i]
+        ..barycenter = (rows[i][3] as num?)?.toDouble()
+        ..summedWeight = (rows[i][4] as num).toDouble()
+        ..degree = rows[i][5];
+    }
+    final free = [for (final int i in request['order']) nodes[i]];
+    resolver.processConstraints(free);
+    stdout.writeln(jsonEncode([
+      [for (final node in free) node.id],
+      [for (final state in states) state.barycenter],
+    ]));
+  }
+}

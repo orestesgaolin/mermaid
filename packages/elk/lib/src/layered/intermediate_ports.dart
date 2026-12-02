@@ -201,7 +201,7 @@ class PortListSorter implements ILayoutProcessor {
         if (pc.isOrderFixed) {
           // FIXED_ORDER / FIXED_RATIO / FIXED_POS: sort by side first, then
           // by explicit index / position within each side.
-          node.ports.sort(_cmpCombined);
+          sortFixedPorts(node);
         } else if (pc.isSideFixed) {
           // FIXED_SIDE: sort by side, then reverse SOUTH and WEST sub-lists so
           // the overall order is clockwise.
@@ -220,6 +220,17 @@ class PortListSorter implements ILayoutProcessor {
   // -------------------------------------------------------------------------
   // Sort helpers
   // -------------------------------------------------------------------------
+
+  /// Use the stable combined comparator, including on equal index and position.
+  static void sortFixedPorts(LNode node) {
+    final prior = <LPort, int>{
+      for (var i = 0; i < node.ports.length; i++) node.ports[i]: i,
+    };
+    node.ports.sort((a, b) {
+      final result = _cmpCombined(a, b);
+      return result == 0 ? prior[a]!.compareTo(prior[b]!) : result;
+    });
+  }
 
   /// Sort only by PortSide ordinal (NORTH < EAST < SOUTH < WEST < UNDEFINED).
   static int _cmpPortSide(LPort a, LPort b) => a.side.index - b.side.index;

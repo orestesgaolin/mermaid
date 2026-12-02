@@ -1,3 +1,23 @@
+## Unreleased
+
+- Generate the ordering-constraint resolver and first-layer randomization from
+  ELK 0.12.2. The layer sweep now also applies constraints to its first layer.
+
+- Use network-simplex layer assignment generated from ELK 0.12.2 by default.
+  This corrects the layer of one node in the official Trilateration model.
+
+- Use pure-Dart cycle breaking generated from ELK 0.12.2 by default for all
+  five supported strategies.
+
+- Generate the two edge-crossing counts used during layer ordering from ELK
+  0.12.2. Edges joining distinct ports on one node now participate in the count.
+
+- Add an experimental ELK 0.12.2 port distributor for upstream comparison.
+  The default build continues to use the existing port distributor.
+- Generate core barycenter and crossing-count routines from Eclipse ELK 0.12.2.
+  Layout remains synchronous and pure Dart. Barycenter perturbations and port
+  ranks now follow upstream Java float rounding, which can affect close ties.
+
 ## 0.3.0
 
 - `layered`: keep the model-order transitive closure out of the plain barycenter

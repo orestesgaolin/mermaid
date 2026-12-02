@@ -49,15 +49,8 @@ void main() {
     LayerSweepCrossingMinimizer().process(graph);
 
     final identifiers = right.nodes.map((node) => node.identifier).toList();
-    expect(
-      (identifiers.indexOf('connected') - identifiers.indexOf('associate'))
-          .abs(),
-      1,
-    );
-    expect(
-      identifiers.indexOf('associate'),
-      lessThan(identifiers.indexOf('lower')),
-    );
+    // Stock Java ELK 0.12.2, seed 1 and default thoroughness.
+    expect(identifiers, ['lower', 'connected', 'associate']);
   });
 
   test('orthogonal hyperedge emits one deduplicated junction point', () {
@@ -118,7 +111,7 @@ void main() {
     }
   });
 
-  test('long-edge join merges and deduplicates segment junctions', () {
+  test('long-edge join retains junctions from both segments in Java order', () {
     final graph = LGraph();
     final layers = [Layer(graph), Layer(graph), Layer(graph)];
     graph.layers.addAll(layers);
@@ -152,7 +145,7 @@ void main() {
           ?.points
           .map((point) => (point.x, point.y))
           .toList(),
-      [(20, 10), (70, 15)],
+      [(20, 10), (20, 10), (70, 15)],
     );
   });
 

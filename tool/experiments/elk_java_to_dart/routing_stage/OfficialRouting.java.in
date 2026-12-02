@@ -1,0 +1,56 @@
+package comparison;
+
+import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import com.google.common.base.Strings;
+import org.eclipse.elk.alg.layered.options.*;
+import org.eclipse.elk.core.*;
+import org.eclipse.elk.core.data.LayoutMetaDataService;
+import org.eclipse.elk.core.math.*;
+import org.eclipse.elk.core.options.*;
+import org.eclipse.elk.core.util.*;
+import org.eclipse.elk.core.util.persistence.ElkGraphResourceFactory;
+import org.eclipse.elk.graph.*;
+import org.eclipse.elk.graph.util.ElkGraphUtil;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import static org.junit.Assert.fail;
+
+public class OfficialRouting {
+    private final boolean useDefaultEdgeConfig=true, useDefaultPortConfig=true, useDefaultNodeConfig=true, addRandomEdgeLabels=false;
+    private static final int DEFAULT_LABEL_FONT_SIZE=10;
+    private static long assertions;
+    static void assertEquals(String msg,double a,double b,double tolerance) {
+        assertions++;
+        org.junit.Assert.assertEquals(msg,a,b,tolerance);
+    }
+    // UPSTREAM_METHODS
+
+    public static void main(String[] args) throws Exception {
+        ElkGraphPackage.eINSTANCE.eClass();
+        LayoutMetaDataService.getInstance().registerLayoutMetaDataProviders(new LayeredMetaDataProvider());
+        var runner = new OfficialRouting();
+        int models=0;
+        try (var files=Files.walk(Path.of(args[0]))) {
+            for (Path path:files.filter(p -> p.toString().endsWith(".elkg")).sorted().toList()) {
+                var set = new ResourceSetImpl();
+                set.getResourceFactoryRegistry().getExtensionToFactoryMap().put("elkg",new ElkGraphResourceFactory());
+                ElkNode graph=(ElkNode)set.getResource(URI.createFileURI(path.toString()),true).getContents().get(0);
+                var config=runner.orthogonalConfigurator();
+                config.configure(ElkNode.class).setProperty(CoreOptions.ALGORITHM,LayeredOptions.ALGORITHM_ID);
+                ElkUtil.applyVisitors(graph,config);
+                runner.applyDefaultConfiguration(graph);
+                runner.ensureSensibleLabelSize(graph);
+                new RecursiveGraphLayoutEngine().layout(graph,new BasicProgressMonitor());
+                runner.testOrthogonalEdges(graph);
+                models++;
+            }
+        } finally {NativeRouting.close();}
+        if (models!=550 || assertions==0 || System.getProperty("native.routing")!=null && NativeRouting.calls==0)
+            throw new AssertionError("Incomplete official routing verification");
+        System.out.printf("%d official models, %d original orthogonal segment assertions, %d native router calls%n",models,assertions,NativeRouting.calls);
+    }
+}

@@ -141,6 +141,7 @@ Map<String, dynamic> _node(ElkNode n) => {
           (n.children.isEmpty
               ? ElkNodeLabelPlacement.topLeft
               : ElkNodeLabelPlacement.topCenter)) {
+        ElkNodeLabelPlacement.outsideTopLeft => 'OUTSIDE V_TOP H_LEFT',
         ElkNodeLabelPlacement.topLeft => 'INSIDE V_TOP H_LEFT',
         ElkNodeLabelPlacement.topCenter => 'INSIDE V_TOP H_CENTER',
         ElkNodeLabelPlacement.center => 'INSIDE V_CENTER H_CENTER',

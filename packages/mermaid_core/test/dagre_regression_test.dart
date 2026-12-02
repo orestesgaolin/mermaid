@@ -36,7 +36,7 @@ const measurer = ApproximateTextMeasurer();
 const theme = MermaidTheme.defaultTheme;
 
 RenderScene layout(FlowGraph graph) =>
-    layoutFlowchart(graph, measurer: measurer, theme: theme);
+    layoutFlowchart(graph, measurer: measurer, theme: theme, engine: 'dagre');
 
 FlowNode node(String id) => FlowNode(id: id, label: LabelText('Node $id'));
 

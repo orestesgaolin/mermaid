@@ -1,0 +1,106 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/api/graph.dart';
+import 'lib/src/api/options.dart';
+import 'lib/src/layered/cycle_stage.dart';
+import 'lib/src/layered/cycle_edge_reversal.dart';
+import 'lib/src/layered/generated/greedy_cycle_breaker.dart';
+import 'lib/src/layered/generated/ordered_cycle_breakers.dart';
+import 'lib/src/layered/intermediate_constraints.dart' show LayerConstraint, layerConstraint;
+import 'lib/src/layered/intermediate_labels.dart' show labelPlacement;
+import 'lib/src/layered/java_random.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/p3_layer_sweep_crossing_minimizer.dart' show modelOrder;
+import 'lib/src/layered/phase.dart';
+
+double readCoordinate(Object value) =>
+    value is num ? value.toDouble() : double.parse(value as String);
+
+Object writeCoordinate(double value) => value.isFinite ? value : value.toString();
+
+Map<String, Object> measure(Map input) {
+  final graph = LGraph();
+  final random = JavaRandom(input['seed']);
+  graph.setProperty(cycleBreakingRandom, random);
+  graph.setProperty(LProps.cyclic, input['cyclic']);
+  graph.setProperty(cycleMaxModelOrder, input['maxOrder']);
+  graph.setProperty(cycleModelOrderGroups, input['groups']);
+  graph.setProperty(cycleEnforceGroupOrder, input['enforceGroups']);
+  graph.setProperty(cycleInteractiveTopLeft, input['topLeft'] ?? false);
+  final nodes = <LNode>[];
+  final ports = <LPort>[];
+  final edges = <LEdge>[];
+  for (final n in input['nodes']) {
+    final node = LNode(graph)..id = n[0];
+    node.position.x = readCoordinate(n[1]);
+    node.position.y = readCoordinate(n[2]);
+    node.size.x = readCoordinate(n[3]);
+    node.size.y = readCoordinate(n[4]);
+    if (n[5] != null) node.setProperty(modelOrder, n[5] as int);
+    node.setProperty(layerConstraint, LayerConstraint.values.byName(n[6]));
+    node.setProperty(cycleGroupId, n[7] as int);
+    graph.layerlessNodes.add(node);
+    nodes.add(node);
+  }
+  for (final p in input['ports']) {
+    final node = nodes[p[0]];
+    final port = LPort(node)..side = PortSide.values.byName(p[1]);
+    port.setProperty(cycleInputCollect, p[2] as bool);
+    port.setProperty(cycleOutputCollect, p[3] as bool);
+    port.position.x = readCoordinate(p[4]);
+    port.position.y = readCoordinate(p[5]);
+    node.ports.add(port);
+    ports.add(port);
+  }
+  for (final e in input['edges']) {
+    final edge = LEdge()..source = ports[e[0]]..target = ports[e[1]]..reversed = e[3];
+    edge.setProperty(LProps.priorityDirection, e[2] as int);
+    for (final placement in e[4]) {
+      final label = LLabel()..setProperty(labelPlacement, ElkEdgeLabelPlacement.values.byName(placement));
+      edge.labels.add(label);
+    }
+    for (final b in e[5]) {
+      edge.bendPoints.add(KVector(readCoordinate(b[0]), readCoordinate(b[1])));
+    }
+    edges.add(edge);
+  }
+  // Creating edges in source order can produce a different incoming-edge order.
+  for (var i = 0; i < ports.length; i++) {
+    final adjacency = input['adj'][i];
+    ports[i].incomingEdges..clear()..addAll([for (final j in adjacency[0]) edges[j]]);
+    ports[i].outgoingEdges..clear()..addAll([for (final j in adjacency[1]) edges[j]]);
+  }
+  final strategy = ElkCycleBreaking.values.byName(input['strategy']);
+  generatedCycleStage(strategy).process(graph);
+  final nodeIds = {for (var i = 0; i < nodes.length; i++) nodes[i]: i};
+  final portIds = {for (var i = 0; i < ports.length; i++) ports[i]: i};
+  final edgeIds = {for (var i = 0; i < edges.length; i++) edges[i]: i};
+  for (final n in graph.layerlessNodes) {
+    for (final p in n.ports) {
+      if (!portIds.containsKey(p)) {
+        portIds[p] = ports.length;
+        ports.add(p);
+      }
+    }
+  }
+  return {
+    'cyclic': graph.getProperty(LProps.cyclic),
+    'nextRandom': random.nextInt(1000000000),
+    'nodes': [for (final n in graph.layerlessNodes)
+      [nodeIds[n], n.id, [for (final p in n.ports) portIds[p]]]],
+    'ports': [for (final p in ports)
+      [nodeIds[p.node], p.side.name, p.getProperty(cycleInputCollect), p.getProperty(cycleOutputCollect),
+       writeCoordinate(p.position.x), writeCoordinate(p.position.y), [for (final e in p.incomingEdges) edgeIds[e]],
+       [for (final e in p.outgoingEdges) edgeIds[e]]]],
+    'edges': [for (final e in edges)
+      [portIds[e.source], portIds[e.target], e.reversed,
+       [for (final l in e.labels) l.getProperty(labelPlacement).name],
+       [for (final b in e.bendPoints.points) [writeCoordinate(b.x), writeCoordinate(b.y)]]]],
+  };
+}
+
+void main() {
+  for (String? line = stdin.readLineSync(); line != null; line = stdin.readLineSync()) {
+    print(jsonEncode(measure(jsonDecode(line) as Map)));
+  }
+}

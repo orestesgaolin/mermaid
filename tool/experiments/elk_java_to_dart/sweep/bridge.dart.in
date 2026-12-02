@@ -1,0 +1,113 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'lib/src/layered/generated/sweep_hierarchy.dart';
+import 'lib/src/layered/generated/sort_by_input.dart';
+import 'lib/src/layered/intermediate_edges.dart' as edgeProps;
+import 'lib/src/layered/intermediate_constraints.dart' show layerConstraint, LayerConstraint;
+import 'lib/src/layered/generated/greedy_cycle_breaker.dart' show cycleBreakingRandom;
+import 'lib/src/layered/generated/network_simplex_layerer.dart' show layerThoroughness;
+import 'lib/src/layered/generated/forster_constraint_resolver.dart';
+import 'lib/src/layered/intermediate_ports.dart';
+import 'lib/src/layered/java_random.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/p3_layer_sweep_crossing_minimizer.dart';
+import 'lib/src/layered/port_distribution.dart';
+
+T enumValue<T extends Enum>(List<T> values, String name) => values.firstWhere(
+  (e) => e.name.toUpperCase() == name.replaceAll('_','')
+);
+String enumName(Enum e) => e.name.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]}').toUpperCase();
+
+class FixtureRandom extends JavaRandom {
+  FixtureRandom(int seed,this.current,this.delta,this.bit): super(seed);
+  double current;
+  final double delta;
+  final bool bit;
+  final f32=Float32List(1);
+  @override bool nextBoolean()=>bit;
+  @override double nextFloat()=>current=(f32..[0]=current+delta)[0];
+  @override double nextDouble()=>nextFloat();
+}
+List run(List input) {
+  final graphs=<LGraph>[];
+  final r=input[4];
+  JavaRandom restore(List r)=>r.length==1?JavaRandom(r[0]):FixtureRandom(r[0],(r[1] as num).toDouble(),(r[2] as num).toDouble(),r[3]);
+  final random=restore(r);
+  for(final g in input[0]){
+    final graph=LGraph(); graphs.add(graph);
+    for (int i=0;i<g[0];i++) graph.layers.add(Layer(graph)..id=i);
+    graph.setProperty(cycleBreakingRandom,g.length>8 && g[8]!=null?restore(g[8]):random);
+    if(g.length>7)graph.setProperty(firstTryWithInitialOrder,g[7]);
+    graph.setProperty(layerThoroughness,g[1]);
+    graph.setProperty(considerModelOrder, enumValue(ModelOrderStrategy.values,g[2]));
+    graph.setProperty(forceNodeModelOrder,g[3]);
+    graph.setProperty(betweenNonDummyNodes,g[4]);
+    graph.setProperty(sweepiness,(g[5] as num).toDouble());
+    graph.setProperty(sweepHierarchy,g[6]);
+  }
+  final nodes=<LNode>[], ports=<LPort>[], edges=<LEdge>[];
+  for (final n in input[1]) {
+    final graph=graphs[n[8]];
+    final layer=graph.layers[n[0]];
+    final node=LNode(graph)..layer=layer..type=enumValue(NodeType.values,n[1]);
+    node.setProperty(portConstraints,enumValue(PortConstraints.values,n[2]));
+    if(n[3]!=null) node.setProperty(modelOrder,n[3]);
+    if(n[7]>=0){node.nestedGraph=graphs[n[7]];node.nestedGraph!.parentNode=node;}
+    node.setProperty(layerConstraint,enumValue(LayerConstraint.values,n[10]));
+    layer.nodes.add(node);
+    nodes.add(node);
+  }
+  for(int i=0;i<nodes.length;i++){
+    final n=input[1][i];
+    if(n[4]>=0)nodes[i].setProperty(inLayerLayoutUnit,nodes[n[4]]);
+    nodes[i].setProperty(inLayerSuccessors,[for(final j in n[5]) nodes[j]]);
+    nodes[i].setProperty(barycenterAssociates,[for(final j in n[6]) nodes[j]]);
+  }
+  for(final p in input[2]){
+    final port=LPort(nodes[p[0]])..side=enumValue(PortSide.values,p[1]);
+    ports.add(port);
+    port.node.ports.add(port);
+  }
+  for(int i=0;i<ports.length;i++){
+    final p=input[2][i];
+    ports[i].setProperty(insideConnections,p[5]);
+    ports[i].position..x=double.parse(p[6])..y=double.parse(p[7]);
+    if(p[8]!=null) ports[i].setProperty(portIndex,p[8]);
+    ports[i].size.y=double.parse(p[9]);
+    ports[i].anchor.y=double.parse(p[10]);
+    ports[i].explicitlySuppliedPortAnchor=p[11];
+    if(p.length>12 && p[12]!=null) ports[i].setProperty(modelOrder,p[12]);
+    if(p[2]>=0)ports[i].setProperty(northSouthOriginPort,ports[p[2]]);
+    if(p[3]>=0)ports[i].setProperty(portDummy,nodes[p[3]]);
+  }
+  for(final e in input[3]) {final edge=LEdge()..source=ports[e[0]]..target=ports[e[1]];
+    if(e.length>2){if(e[2]!=null)edge.setProperty(edgeModelOrder,e[2]);edge.reversed=e[3];}edges.add(edge); }
+  for(int i=0;i<ports.length;i++){
+    ports[i].incomingEdges..clear()..addAll([for(final k in input[2][i][4])edges[k]]);
+  }
+  for(int i=0;i<nodes.length;i++){
+    final n=input[1][i]; if(n.length>11 && n[11]>=0)nodes[i].setProperty(edgeProps.longEdgeTarget,ports[n[11]]);
+    final origin=n[9];
+    if(origin>=0) nodes[i].setProperty(sweepOrigin,ports[origin]);
+  }
+  final decisions=<bool>[];
+  final minimizer=LayerSweepCrossingMinimizer(onSweepDecision:decisions.add);
+  if(Platform.environment["SWEEP_MODEL_ORDER"]=="true"){SortByInputModelProcessor().process(graphs.first);}else if(Platform.environment["SWEEP_GREEDY"]=="true"){minimizer.processGreedy(graphs.first,oneSided:Platform.environment["SWEEP_ONE_SIDED"]=="true");}else{minimizer.process(graphs.first); }
+  return [[for(final graph in graphs)[for(final l in graph.layers) [for(final n in l.nodes)nodes.indexOf(n)]]],
+    [for(final n in nodes)[for(final p in n.ports)ports.indexOf(p)]],
+    [for(final p in ports)enumName(p.side)],[for(final n in nodes)enumName(n.getProperty(portConstraints))],[random.equivalentSeed,if(random is FixtureRandom)...[random.current,random.delta,random.bit]],decisions];
+}
+
+void main(){
+  String? line;
+  while((line=stdin.readLineSync())!=null){
+    try {
+      final result=run(jsonDecode(line!));
+      if(Platform.environment['SWEEP_PERM']=='true'){
+        stdout.writeln('order '+[for(final layer in result[0][0])...layer,for(final ports in result[1])...ports].join(' '));
+      }else{stdout.writeln(jsonEncode(result));}
+    }
+    catch(e,s){stdout.writeln(jsonEncode({'error':'$e','stack':'$s'}));}
+  }
+}

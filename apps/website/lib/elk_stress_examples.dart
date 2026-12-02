@@ -32,7 +32,7 @@ const elkStressExamples = <ElkStressExample>[
     comparisonNote:
         'elkjs 0.9.3 ignores child directions under INCLUDE_CHILDREN. '
         'Dart honors the DOWN service group and LEFT worker pool, so this '
-        'layout is taller. Broader hierarchy compatibility remains tracked.',
+        'layout uses three different flow directions.',
     trackingIssue: 78,
     description:
         'A left-to-right system contains a vertical service group '
@@ -289,8 +289,7 @@ const elkStressExamples = <ElkStressExample>[
     title: 'Shared deployment routes',
     comparisonNote:
         'Release → Production → Telemetry → Rollback → Release is '
-        'a cycle, so one edge must run backward. elkjs chooses Production → '
-        'Telemetry; Dart chooses Rollback → Release. Follow the arrowheads '
+        'a cycle, so one edge must run backward. Follow the arrowheads '
         'to read the same directed sequence in either layout.',
     trackingIssue: 77,
     description:

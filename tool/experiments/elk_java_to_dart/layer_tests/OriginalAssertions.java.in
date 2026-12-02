@@ -1,0 +1,46 @@
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import java.io.*;
+import java.util.*;
+import org.eclipse.elk.alg.layered.graph.*;
+
+public class OriginalAssertions {
+    // ORIGINAL_METHODS
+
+    /** Rebuild the node layers and edge endpoints returned by native Dart. */
+    public static void main(String[] args) throws Exception {
+        OriginalAssertions suite = new OriginalAssertions();
+        int count = 0;
+        var reader = new BufferedReader(new InputStreamReader(System.in));
+        for (String line; (line = reader.readLine()) != null;) {
+            var data = Arrays.stream(line.split(" ")).mapToInt(Integer::parseInt).iterator();
+            LGraph g = new LGraph();
+            List<LNode> nodes = new ArrayList<>();
+            int nodeCount = data.nextInt();
+            for (int i = 0; i < nodeCount; i++) {
+                LNode n = new LNode(g);
+                new LPort().setNode(n);
+                nodes.add(n);
+            }
+            int layers = data.nextInt();
+            for (int i = 0; i < layers; i++) {
+                Layer layer = new Layer(g);
+                g.getLayers().add(layer);
+                int size = data.nextInt();
+                for (int j = 0; j < size; j++) nodes.get(data.nextInt()).setLayer(layer);
+            }
+            int layerless = data.nextInt();
+            for (int j = 0; j < layerless; j++) g.getLayerlessNodes().add(nodes.get(data.nextInt()));
+            while (data.hasNext()) {
+                LEdge edge = new LEdge();
+                edge.setSource(nodes.get(data.nextInt()).getPorts().get(0));
+                edge.setTarget(nodes.get(data.nextInt()).getPorts().get(0));
+            }
+            suite.testNoLayerlessNodes(g);
+            suite.testNoEmptyLayers(g);
+            suite.testEdgesPointTowardsNextLayers(g);
+            count++;
+        }
+        System.out.printf("Three original BasicLayerAssignmentTest methods passed on %d native outputs.%n", count);
+    }
+}

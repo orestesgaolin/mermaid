@@ -1,0 +1,45 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/barycenter_calculation.dart';
+import 'lib/src/layered/generated/model_order_sort.dart';
+import 'lib/src/layered/intermediate_constraints.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/p3_layer_sweep_crossing_minimizer.dart' show modelOrder;
+
+// Feed the same supported intermediate states to the package's actual sorter.
+Future<void> main(List<String> args) async {
+  final input = args.isEmpty ? stdin : File(args.single).openRead();
+  await for (final line in input.transform(utf8.decoder).transform(const LineSplitter())) {
+    final fields = line.split('|');
+    final graph = LGraph();
+    final nodes = <LNode>[];
+    final states = <BarycenterState>[];
+    for (final nodeSpec in fields[2].split(';')) {
+      final values = nodeSpec.split(',');
+      final node = LNode(graph)..id = nodes.length;
+      nodes.add(node);
+      states.add(BarycenterState(node)..barycenter = double.tryParse(values[1]));
+      if (values[0] != 'x') {
+        node.setProperty(modelOrder, int.parse(values[0]));
+      }
+      switch (values[3]) {
+        case 'NONE':
+          node.setProperty(layerConstraint, LayerConstraint.none);
+        case 'FIRST':
+          node.setProperty(layerConstraint, LayerConstraint.first);
+        case 'LAST':
+          node.setProperty(layerConstraint, LayerConstraint.last);
+        case 'FIRST_SEPARATE':
+          node.setProperty(layerConstraint, LayerConstraint.firstSeparate);
+        case 'LAST_SEPARATE':
+          node.setProperty(layerConstraint, LayerConstraint.lastSeparate);
+        case 'x':
+          break;
+        default:
+          throw FormatException('Unknown layer constraint', nodeSpec);
+      }
+    }
+    ModelOrderSort(modelOrder, preferNodeOrder: true).sort(nodes, states);
+    print(jsonEncode([for (final node in nodes) node.id]));
+  }
+}

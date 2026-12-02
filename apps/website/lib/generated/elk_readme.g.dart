@@ -7,9 +7,11 @@ const elkReadmeHtml = r'''
 <p><code>elk</code> is a pure Dart implementation of layered graph layout. It provides an
 elkjs-style graph model and supports compound graphs, ports, configurable
 spacing, model-order constraints, and orthogonal edge routing.</p>
-<p>The implementation follows the same algorithm family as Eclipse Layout Kernel
-and elkjs, but it is not a translation of either project and does not promise
-identical coordinates.</p>
+<p>The five layout stages use Dart code generated from Eclipse Layout Kernel
+0.12.2, with Dart adapters for the public graph model. Applications run the
+layout synchronously in Dart. Java, Maven and Python are development tools.
+The public JSON tests compare complete layouts with the Java release.
+The typed Dart API also exposes Mermaid-specific defaults and extensions.</p>
 <h2 id="use">Use</h2>
 <pre><code class="language-dart">import 'package:elk/elk.dart';
 
@@ -49,6 +51,16 @@ example:</p>
 <p>Edges can refer to a node ID or to an <code>ElkPort</code> ID. A node with children is
 laid out as a compound node. Existing elkjs graph JSON can be loaded with
 <code>ElkGraph.fromJson</code>.</p>
+<p>Both greedy-switch options accept <code>OFF</code>, <code>ONE_SIDED</code>, and <code>TWO_SIDED</code>.
+For separate graphs, use <code>elk.layered.crossingMinimization.greedySwitch.type</code>.
+It defaults to <code>TWO_SIDED</code> and runs on graphs with fewer than 40 nodes.
+<code>greedySwitch.activationThreshold</code> under the same prefix changes this limit.
+A threshold of zero enables the pass at every graph size.</p>
+<p>For <code>INCLUDE_CHILDREN</code>, set
+<code>elk.layered.crossingMinimization.greedySwitchHierarchical.type</code> on the root.
+Its default is <code>OFF</code>. Enabling it includes eligible child graphs in the root
+sweep. One-sided switching counts crossings toward the fixed neighboring
+layer. Two-sided switching counts crossings toward both neighbors.</p>
 <h2 id="hierarchy-modes">Hierarchy modes</h2>
 <p>Set <code>hierarchyHandling</code> on root or compound <code>ElkLayoutOptions</code>. JSON accepts
 <code>org.eclipse.elk.hierarchyHandling</code>, <code>elk.hierarchyHandling</code>, and
@@ -75,22 +87,50 @@ laid out as a compound node. Existing elkjs graph JSON can be loaded with
 </tr>
 </tbody>
 </table>
-<p>Omitting the root mode preserves Dart's existing <code>INCLUDE_CHILDREN</code> default.
-Omitting a compound override inherits its enclosing mode. An explicit included
-child does not reconnect a boundary separated by an ancestor. A direction-only
-compound override changes direction without changing the inherited mode; a
-hierarchy-only override preserves the inherited direction.</p>
-<p>Unlike elkjs 0.9.3, Dart retains cross-boundary edge IDs with empty <code>sections</code>
-when an included parent contains a separated child, rather than throwing.
-Unrouted edges have no positioned labels. Their original label metadata remains
-on the input graph. Consumers should draw only the sections that are present.</p>
-<p>Dart also retains its existing mixed-direction support under <code>INCLUDE_CHILDREN</code>.
-elkjs 0.9.3 ignores nested directions in that mode. The broader coordinated
-hierarchy optimization remains tracked in
-<a href="https://github.com/orestesgaolin/mermaid/issues/78">issue #78</a>; these modes do
-not promise identical coordinates or crossing order.</p>
+<p>The typed <code>ElkGraph</code> constructor defaults to <code>includeChildren</code> and allows
+included child graphs to override the flow direction. JSON uses ELK’s
+<code>SEPARATE_CHILDREN</code> default. With <code>INCLUDE_CHILDREN</code>, JSON uses one flow
+direction across the included hierarchy. Independently laid-out child graphs
+can override their direction. A separated boundary retains cross-boundary
+edge IDs with empty sections.</p>
+<h2 id="performance">Performance</h2>
+<h3 id="dart-and-upstream-java-on-the-same-550-models">Dart and upstream Java on the same 550 models</h3>
+<p>The Dart port took <strong>912 ms</strong> of layout time for all 550 official Ptolemy
+models. Java ELK 0.12.2 took <strong>721 ms</strong> on the same Apple M5 Pro. These are
+medians for a complete pass over the corpus.</p>
+<p><img src="images/elk-benchmarks/elk-corpus.png" alt="Median milliseconds to lay out the official Ptolemy models on Apple M5 Pro. Flat models took 462 ms in Dart and 367 ms in Java. Nested models took 450 ms in Dart and 365 ms in Java." /></p>
+<p><strong>Method.</strong> Both backends received the same 294 flat and 256 nested graphs from
+the upstream orthogonal-router test configuration. Each layout started with a
+freshly imported graph. The timer covered the public layout call and stopped
+before checking its output. Every measured layout reproduced the reference
+width and height within 0.000001. The separate correctness suite checks the
+full geometry. On macOS arm64, native Dart 3.13.3 AOT and OpenJDK 25.0.4
+ran in four sequential processes in Dart, Java, Java, Dart order. Each process
+warmed up on two complete corpus passes, then timed five. Each chart row is
+the median of ten pass totals per backend. JSON import, file access, and
+process startup are outside the timer.</p>
+<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-corpus-m5-pro.ndjson">Corpus samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#upstream-elk-corpus">Reproduce the corpus benchmark</a></p>
+<h3 id="mermaid-source-to-svg-on-apple-m5-pro">Mermaid source to SVG on Apple M5 Pro</h3>
+<p>With the default ELK engine, the small decision, grouped flowchart, and state
+diagram each rendered in about 0.1 ms. Shape and edge count matter at larger
+sizes. A 500-node tree took 10.3 ms with ELK and 3.8 ms with Dagre. The
+500-node mesh with 200 additional labelled edges took 148.6 ms and 36.1 ms.</p>
+<p><img src="images/elk-benchmarks/mermaid-render.png" alt="Median time in milliseconds to render eight Mermaid diagrams to SVG with Dagre and ELK on an Apple M5 Pro." /></p>
+<p><strong>Method.</strong> One native AOT executable on macOS 26.6.2 (arm64, Dart 3.13.3)
+rendered identical Mermaid source with an explicit engine selection. Timing
+started before parsing and ended when the SVG string was ready. Both engines
+used the same approximate text measurer. Each of four fresh processes ran six
+warm-up pairs and 24 timed pairs per diagram. The first engine alternated, and
+two processes visited the diagrams in reverse order. The chart shows the median
+of 96 observations per engine and diagram. Each engine produced repeatable SVG.
+Browser painting, Flutter rasterization, and application startup are outside
+this measurement.</p>
+<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-mermaid-m5-pro.ndjson">Desktop samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#native-mermaid-layout-comparison">Reproduce the desktop benchmark</a></p>
+<p>When the package switched to generated Dart, layout became faster on six of
+seven Galaxy S23 workloads with the ordering preset used in that benchmark.
+<a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/performance/README.md">Migration benchmark and phone results</a></p>
 <h2 id="validation">Validation</h2>
-<p>The comparison tool under <code>tool/validation</code> runs the same graph set through
+<p>In a source checkout, the comparison tool under <code>packages/elk/tool/validation</code> runs the same graph set through
 this package and elkjs and writes side-by-side SVG output:</p>
 <pre><code class="language-console">$ cd tool/validation
 $ npm install

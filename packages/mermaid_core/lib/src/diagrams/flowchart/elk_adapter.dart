@@ -21,7 +21,12 @@ import 'flow_model.dart';
 /// Result of an ELK layout, in flowchart coordinate space (absolute).
 class ElkLayoutResult {
   ElkLayoutResult(
-      this._nodes, this._edges, this._labels, this.width, this.height);
+    this._nodes,
+    this._edges,
+    this._labels,
+    this.width,
+    this.height,
+  );
 
   final Map<String, Rect> _nodes; // node/cluster id → absolute rect
   final Map<String, List<Point>> _edges; // edge id (e$i) → orthogonal polyline
@@ -44,21 +49,127 @@ class ElkLayoutResult {
   Point? labelCenter(String id) => _labels[id];
 }
 
+/// Container options used by Mermaid's ELK adapter. An independent container
+/// can choose its own direction. An edge crossing its border joins it to the
+/// enclosing layout.
+elk.ElkLayoutOptions mermaidElkClusterOptions(
+  elk.ElkLayoutOptions root, {
+  FlowDirection? direction,
+  required elk.ElkHierarchyHandling hierarchy,
+}) {
+  final defaults = elk.ElkLayoutOptions.fromElkJson(const {
+    'spacing.baseValue': 24,
+    'elk.layered.spacing.edgeNodeBetweenLayers': 30,
+    'elk.spacing.edgeEdge': 20,
+    'spacing.nodeNode': 50,
+    'elk.padding': '[top=24,left=24,bottom=24,right=24]',
+  }, root: false);
+  return defaults.copyWith(
+    direction: direction == null ? null : _direction(direction),
+    hierarchyHandling: hierarchy,
+    nodePlacement: root.nodePlacement,
+    fixedAlignment: root.fixedAlignment,
+    mergeEdges: root.mergeEdges,
+    cycleBreaking: root.cycleBreaking,
+    spacingPortsSurroundingTop: root.spacingPortsSurroundingTop,
+    spacingPortsSurroundingBottom: root.spacingPortsSurroundingBottom,
+  );
+}
+
+typedef _GroupEdge = ({String id, String from, String to, bool crossesGroup});
+
+/// Matches Mermaid's subgraphFeedbackEdges.ts. Collapsing sibling groups to
+/// single nodes can introduce a cycle even when the input graph is acyclic.
+Set<String> _subgraphFeedbackEdges(dagre.DagreGraph graph) {
+  final parent = {for (final node in graph.nodes) node.id: node.parent};
+  final ancestry = <String, List<String>>{};
+  List<String> path(String id) => ancestry.putIfAbsent(id, () {
+    final nodes = <String>[];
+    for (String? node = id; node != null; node = parent[node]) {
+      nodes.add(node);
+    }
+    return nodes;
+  });
+
+  final levels = <String?, List<_GroupEdge>>{};
+  for (final edge in graph.edges) {
+    final source = path(edge.source);
+    final target = path(edge.target);
+    var i = source.length - 1;
+    var j = target.length - 1;
+    String? ancestor;
+    while (i >= 0 && j >= 0 && source[i] == target[j]) {
+      ancestor = source[i--];
+      j--;
+    }
+    // A self-loop or an edge to its own ancestor has no sibling pair.
+    if (i < 0 || j < 0) continue;
+    (levels[ancestor] ??= []).add((
+      id: edge.id,
+      from: source[i],
+      to: target[j],
+      crossesGroup: i > 0 || j > 0,
+    ));
+  }
+
+  final reversed = <String>{};
+  for (final edges in levels.values) {
+    if (!edges.any((e) => e.crossesGroup)) continue;
+    final outgoing = <String, List<_GroupEdge>>{};
+    final hasIncoming = <String>{};
+    for (final edge in edges) {
+      (outgoing[edge.from] ??= []).add(edge);
+      outgoing.putIfAbsent(edge.to, () => []);
+      hasIncoming.add(edge.to);
+    }
+    final visited = <String>{};
+    final active = <String>{};
+    final roots = outgoing.keys.where((id) => !hasIncoming.contains(id));
+    for (final root in [...roots, ...outgoing.keys]) {
+      if (!visited.add(root)) continue;
+      active.add(root);
+      final stack = [(root, outgoing[root]!.iterator)];
+      while (stack.isNotEmpty) {
+        final (id, successors) = stack.last;
+        if (!successors.moveNext()) {
+          active.remove(id);
+          stack.removeLast();
+          continue;
+        }
+        final edge = successors.current;
+        if (visited.add(edge.to)) {
+          active.add(edge.to);
+          stack.add((edge.to, outgoing[edge.to]!.iterator));
+        } else if (active.contains(edge.to) && edge.crossesGroup) {
+          reversed.add(edge.id);
+        }
+      }
+    }
+  }
+  return reversed;
+}
+
 /// Runs the ELK layered layout over an already-built compound [g].
 /// [straightenEdges] applies [straightenEdgeTerminals] afterwards.
 ElkLayoutResult layoutWithElk(
   dagre.DagreGraph g, {
   required FlowDirection direction,
   required elk.ElkLayoutOptions options,
-  Map<String, Size> clusterLabels = const {},
+  Map<String, (String, Size)> clusterLabels = const {},
+  double clusterTitleMargins = 0,
+  Map<String, elk.ElkLayoutOptions> clusterOptions = const {},
+  Map<String, String> edgeLabelText = const {},
   bool straightenEdges = true,
+  bool orientFeedbackEdges = true,
 }) {
   // Build the parent → children map from each node's `parent` link.
   final childrenOf = <String?, List<dagre.DagreNode>>{};
   for (final n in g.nodes) {
     (childrenOf[n.parent] ??= []).add(n);
   }
-  final isCompound = {for (final n in g.nodes) n.id: childrenOf.containsKey(n.id)};
+  final isCompound = {
+    for (final n in g.nodes) n.id: childrenOf.containsKey(n.id),
+  };
 
   elk.ElkNode toElkNode(dagre.DagreNode n) {
     final kids = childrenOf[n.id];
@@ -70,8 +181,17 @@ ElkLayoutResult layoutWithElk(
       return elk.ElkNode(
         id: n.id,
         children: kids.map(toElkNode).toList(),
-        labels: label != null && label.height > 0
-            ? [elk.ElkLabel(width: label.width, height: label.height)]
+        layoutOptions: clusterOptions[n.id],
+        sizeForLabels: clusterOptions.containsKey(n.id),
+        fixedSize: !clusterOptions.containsKey(n.id),
+        labels: label != null && label.$2.height > 0
+            ? [
+                elk.ElkLabel(
+                  text: label.$1,
+                  width: label.$2.width,
+                  height: label.$2.height + clusterTitleMargins,
+                ),
+              ]
             : const [],
       );
     }
@@ -83,19 +203,30 @@ ElkLayoutResult layoutWithElk(
   // size as width/height) so ELK reserves space for the label — inserting a
   // label dummy spreads the edges apart instead of letting their midpoint
   // labels pile up — and returns a placed position we use below.
+  final reversed = orientFeedbackEdges && childrenOf.length > 1
+      ? _subgraphFeedbackEdges(g)
+      : const <String>{};
   final edges = [
     for (final e in g.edges)
       elk.ElkEdge(
         id: e.id,
-        sources: [e.source],
-        targets: [e.target],
+        sources: [reversed.contains(e.id) ? e.target : e.source],
+        targets: [reversed.contains(e.id) ? e.source : e.target],
         labels: e.width > 0 && e.height > 0
-            ? [elk.ElkLabel(width: e.width, height: e.height)]
+            ? [
+                elk.ElkLabel(
+                  text: edgeLabelText[e.id] ?? '',
+                  inline: true,
+                  width: e.width,
+                  height: e.height,
+                ),
+              ]
             : const [],
       ),
   ];
 
   final elkGraph = elk.ElkGraph(
+    allowMixedHierarchyDirections: clusterOptions.isEmpty,
     layoutOptions: options.copyWith(direction: _direction(direction)),
     children: roots.map(toElkNode).toList(),
     edges: edges,
@@ -115,7 +246,10 @@ ElkLayoutResult layoutWithElk(
   for (final e in result.edges) {
     if (e.sections.isNotEmpty) {
       edgePoints[e.id] = [
-        for (final p in e.sections.first.points) Point(p.x, p.y),
+        for (final p in reversed.contains(e.id)
+            ? e.sections.first.points.reversed
+            : e.sections.first.points)
+          Point(p.x, p.y),
       ];
     }
     if (e.labels.isNotEmpty) {
@@ -129,7 +263,7 @@ ElkLayoutResult layoutWithElk(
   // of cross. ELK routes each segment independently, so two edges into one node
   // can swap lanes and cross right before entering. Re-assign their attach lanes
   // here (idempotent: an already-nested fan keeps its lanes).
-  final targetOf = {for (final e in edges) e.id: e.targets.first};
+  final targetOf = {for (final e in g.edges) e.id: e.target};
   _orderFanIn(edgePoints, targetOf, nodes);
 
   if (straightenEdges) {
@@ -142,7 +276,12 @@ ElkLayoutResult layoutWithElk(
   }
 
   return ElkLayoutResult(
-      nodes, edgePoints, labelCenters, result.width, result.height);
+    nodes,
+    edgePoints,
+    labelCenters,
+    result.width,
+    result.height,
+  );
 }
 
 /// Reorders the border-attach lanes of edges that enter the *same node* on the
@@ -202,21 +341,33 @@ void _orderFanIn(
           ((vertical ? pts[t - 1].x : pts[t - 1].y) - attach).abs() <= eps) {
         t--;
       }
-      if (t - 1 < 0) { ok = false; break; } // no feed segment
+      if (t - 1 < 0) {
+        ok = false;
+        break;
+      } // no feed segment
       final turn = pts[t], feed = pts[t - 1];
       double approach;
       int lateral;
       if (vertical) {
-        if ((feed.y - turn.y).abs() > eps) { ok = false; break; } // feed not ∥
+        if ((feed.y - turn.y).abs() > eps) {
+          ok = false;
+          break;
+        } // feed not ∥
         approach = turn.y;
         lateral = feed.x < turn.x ? -1 : 1; // -1: feed comes from the left
       } else {
-        if ((feed.x - turn.x).abs() > eps) { ok = false; break; }
+        if ((feed.x - turn.x).abs() > eps) {
+          ok = false;
+          break;
+        }
         approach = turn.x;
         lateral = feed.y < turn.y ? -1 : 1; // -1: feed comes from the top
       }
       commonLateral ??= lateral;
-      if (lateral != commonLateral) { ok = false; break; }
+      if (lateral != commonLateral) {
+        ok = false;
+        break;
+      }
       infos.add((id, t, attach, approach, lateral));
     }
     if (!ok || infos.length < 2) continue;
@@ -224,9 +375,10 @@ void _orderFanIn(
     final lanes = [for (final i in infos) i.$3]..sort();
     // Deepest = feed line closest to the border. top/left: larger coord;
     // bottom/right: smaller coord.
-    int cmpDeep((String, int, double, double, int) a,
-            (String, int, double, double, int) b) =>
-        (side == 0 || side == 2) ? b.$4.compareTo(a.$4) : a.$4.compareTo(b.$4);
+    int cmpDeep(
+      (String, int, double, double, int) a,
+      (String, int, double, double, int) b,
+    ) => (side == 0 || side == 2) ? b.$4.compareTo(a.$4) : a.$4.compareTo(b.$4);
     final order = [...infos]..sort(cmpDeep); // deepest first
     // The deepest feed attaches to the lane nearest its lateral source side:
     // from-left (-1) → smallest coord first; from-right (1) → largest first.
@@ -280,6 +432,10 @@ void straightenEdgeTerminals(
     return false;
   }
 
+  bool overlaps(Rect? a, Rect? b) =>
+      a != null && b != null && a.left < b.right && b.left < a.right &&
+      a.top < b.bottom && b.top < a.bottom;
+
   for (final id in ids) {
     final original = edgePoints[id]!;
     final simplified = _dropStraightThroughPoints(original);
@@ -305,18 +461,23 @@ void straightenEdgeTerminals(
         : _projectOntoRuns(oldCenter, runs);
     final candidateLabel = moved == null ? label : labelBox(id, moved);
     var before = 0, after = 0, coveredBefore = 0, coveredAfter = 0;
+    var labelsCollide = false;
     for (final other in ids) {
       final route = edgePoints[other]!;
       if (other == id || route.length < 2) continue;
       before += _crossingCount(original, route);
       after += _crossingCount(candidate, route);
       final otherLabel = labelBox(other);
+      if (overlaps(candidateLabel, otherLabel) && !overlaps(label, otherLabel)) {
+        labelsCollide = true;
+        break;
+      }
       if (covers(route, label)) coveredBefore++;
       if (covers(original, otherLabel)) coveredBefore++;
       if (covers(route, candidateLabel)) coveredAfter++;
       if (covers(candidate, otherLabel)) coveredAfter++;
     }
-    if (after > before || coveredAfter > coveredBefore) continue;
+    if (labelsCollide || after > before || coveredAfter > coveredBefore) continue;
     edgePoints[id] = candidate;
     if (moved != null) labelCenters[id] = moved;
   }
@@ -453,8 +614,8 @@ int _crossingCount(List<Point> a, List<Point> b) {
 }
 
 elk.ElkDirection _direction(FlowDirection d) => switch (d) {
-      FlowDirection.tb => elk.ElkDirection.down,
-      FlowDirection.bt => elk.ElkDirection.up,
-      FlowDirection.lr => elk.ElkDirection.right,
-      FlowDirection.rl => elk.ElkDirection.left,
-    };
+  FlowDirection.tb => elk.ElkDirection.down,
+  FlowDirection.bt => elk.ElkDirection.up,
+  FlowDirection.lr => elk.ElkDirection.right,
+  FlowDirection.rl => elk.ElkDirection.left,
+};

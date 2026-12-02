@@ -1,0 +1,26 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'lib/src/layered/generated/component_packing.dart';
+import 'lib/src/layered/lgraph.dart';
+
+void main(List<String> args) {
+  final packing = ComponentPacking(1);
+  final boxes = [
+    for (var sides = 0; sides < 16; sides++)
+      ComponentBox(LGraph(), KVector(), sides, 0, sides),
+  ];
+  final output = ByteData(2 * (1 << 16));
+  for (var present = 0; present < 1 << 16; present++) {
+    final group = {
+      for (final box in boxes)
+        if (present & (1 << box.sides) != 0) box.sides: [box],
+    };
+    var allowed = 0;
+    for (final box in boxes) {
+      if (packing.canAdd(group, box)) allowed |= 1 << box.sides;
+    }
+    output.setUint16(2 * present, allowed);
+  }
+  File(args.single).writeAsBytesSync(output.buffer.asUint8List());
+}

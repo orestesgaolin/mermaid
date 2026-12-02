@@ -1,0 +1,27 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/elk.dart';
+
+List<double> rect(dynamic e) => [e.x, e.y, e.width, e.height];
+List<double> point(ElkPoint p) => [p.x, p.y];
+void main(List<String> args) {
+  final output = Directory(args[1])..createSync(recursive: true);
+  final files = File(args[0]).existsSync() ? [File(args[0])] : Directory(args[0]).listSync().whereType<File>().toList()
+    ..sort((a,b) => a.path.compareTo(b.path));
+  for (final file in files) {
+    final name = file.uri.pathSegments.last;
+    if (!name.endsWith('.json')) continue;
+    final result = const ElkLayered().layout(ElkGraph.fromJson(jsonDecode(file.readAsStringSync())));
+    final nodes = result.nodesById;
+    File('${output.path}/$name').writeAsStringSync(jsonEncode({
+      'bounds':[result.width,result.height],
+      'nodes': {for(final n in nodes.values) n.id:rect(n)},
+      'ports': {for(final n in nodes.values) for(final p in n.ports) p.id:rect(p)},
+      'edges': {for(final e in result.edges) e.id:[for(final s in e.sections) s.points.map(point).toList()]},
+      'junctions': {for(final e in result.edges) if(e.junctionPoints.isNotEmpty) e.id:e.junctionPoints.map(point).toList()},
+      'nodeLabels': {for(final n in nodes.values) if(n.labels.isNotEmpty) n.id:n.labels.map(rect).toList()},
+      'portLabels': {for(final n in nodes.values) for(final p in n.ports) if(p.labels.isNotEmpty) p.id:p.labels.map(rect).toList()},
+      'edgeLabels': {for(final e in result.edges) if(e.labels.isNotEmpty) e.id:e.labels.map(rect).toList()},
+    }));
+  }
+}

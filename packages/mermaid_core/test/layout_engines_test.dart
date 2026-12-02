@@ -3,11 +3,14 @@ library;
 
 import 'support/scene.dart';
 
+import 'package:mermaid_core/mermaid_core.dart' show Mermaid, renderSceneToSvg;
+
 import 'package:mermaid_core/src/diagrams/flowchart/flow_layout.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/layout_engines.dart';
 import 'package:mermaid_core/src/directives.dart';
 import 'package:mermaid_core/src/geometry.dart';
+import 'package:mermaid_core/src/ir/scene_utils.dart' show sceneNodeBounds;
 import 'package:mermaid_core/src/ir/scene.dart';
 import 'package:mermaid_core/src/text/approximate_text_measurer.dart';
 import 'package:mermaid_core/src/theme/theme.dart';
@@ -28,8 +31,8 @@ Map<String, List<Point>> elkEdgeRoutes(RenderScene scene) => {
 
 void main() {
   group('resolveLayout', () {
-    test('defaults to dagre', () {
-      expect(resolveLayout('flowchart TD\nA-->B'), 'dagre');
+    test('defaults to elk', () {
+      expect(resolveLayout('flowchart TD\nA-->B'), 'elk');
     });
     test('reads layout from frontmatter config', () {
       expect(
@@ -67,7 +70,7 @@ void main() {
     test('another diagram defaultRenderer does not select flowchart elk', () {
       expect(
         resolveLayout(
-          '---\nconfig:\n  state:\n'
+          '---\nconfig:\n  layout: dagre\n  state:\n'
           '    defaultRenderer: elk\n---\nstateDiagram-v2\n[*] --> A',
         ),
         'dagre',
@@ -107,6 +110,29 @@ void main() {
 
   group('engine end-to-end', () {
     final g = parseFlowchart('flowchart TD\nRoot-->A\nRoot-->B\nA-->A1');
+
+    test('flowcharts and states use ELK by default and honor explicit Dagre', () {
+      const renderer = Mermaid(measurer: measurer);
+      for (final source in [
+        'flowchart TD\nA-->B\nA-->C\nB-->D\nC-->D',
+        'stateDiagram-v2\nA-->B\nA-->C\nB-->D\nC-->D',
+      ]) {
+        String svg(String diagram) =>
+            renderSceneToSvg(renderer.render(diagram));
+        final defaultSvg = svg(source);
+        final dagre = svg('---\nconfig:\n  layout: dagre\n---\n$source');
+        expect(defaultSvg, svg("%%{init: {'layout':'elk'}}%%\n$source"));
+        expect(defaultSvg, isNot(dagre));
+        if (source.startsWith('flowchart')) {
+          expect(
+            svg(
+              "%%{init: {'flowchart':{'defaultRenderer':'dagre-wrapper'}}}%%\n$source",
+            ),
+            dagre,
+          );
+        }
+      }
+    });
 
     test('every engine produces a valid scene', () {
       for (final engine in ['dagre', 'tidy-tree', 'elk']) {
@@ -203,6 +229,42 @@ void main() {
       // (the bug routed both on the same line → near-identical centroids).
       final dx = bd.x - db.x, dy = bd.y - db.y;
       expect(dx * dx + dy * dy, greaterThan(15 * 15));
+    });
+
+    test('feedback across groups keeps its arrow on the original target', () {
+      // Mermaid 12.4.1 lays Frontend above Backend when orientFeedbackEdges
+      // is on and below it when off. Renderer → Preview keeps its direction.
+      const source = '''
+flowchart TD
+  subgraph Frontend
+    Editor --> Preview
+  end
+  subgraph Backend
+    Parser --> Layout --> Renderer
+  end
+  Editor --> Parser
+  Renderer --> Preview''';
+      for (final orient in [true, false]) {
+        final scene = const Mermaid(measurer: measurer).render(
+          '%%{init: {"elk": {"orientFeedbackEdges": $orient}}}%%\n$source',
+        );
+        final route = elkEdgeRoutes(scene)['edge_Renderer_Preview_4']!;
+        final nodes = {
+          for (final g in groupsOf(scene.nodes))
+            if (g.id == 'Renderer' || g.id == 'Preview')
+              g.id!: sceneNodeBounds(g)!.center,
+        };
+        expect(route.first.y > route.last.y, orient);
+        for (final (point, near, far) in [
+          (route.first, 'Renderer', 'Preview'),
+          (route.last, 'Preview', 'Renderer'),
+        ]) {
+          expect(
+            point.distanceTo(nodes[near]!),
+            lessThan(point.distanceTo(nodes[far]!)),
+          );
+        }
+      }
     });
 
     test(

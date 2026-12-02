@@ -1,0 +1,53 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/generated/hierarchy_ports.dart';
+import 'lib/src/layered/intermediate_ports.dart';
+import 'lib/src/layered/intermediate_sizing.dart' show portRatioOrPosition;
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/property.dart';
+
+List replay(List input) {
+  final graph = LGraph();
+  graph.setProperty(portConstraints, PortConstraints.values[input[1]]);
+  graph.size.y = input[2].toDouble();
+  graph.padding.top = input[3].toDouble();
+  graph.padding.bottom = input[4].toDouble();
+  graph.offset.y = input[5].toDouble();
+  graph.setProperty(const Property<double>('p5.spacing.edgeEdge'), input[6].toDouble());
+  const align = Property<int>('p5.alignment', 0);
+  for (List rows in input[7]) {
+    final layer = Layer(graph); graph.layers.add(layer);
+    for (List row in rows) {
+      final n = LNode(graph)..layer = layer;
+      layer.nodes.add(n);
+      if (row[0]) n.type = NodeType.externalPort;
+      if (row[1] >= 0) n.setProperty(extPortSide,PortSide.values[row[1]]);
+      n.setProperty(align,row[2]);
+      n.position.y = row[3].toDouble();
+      n.size.x = row[4].toDouble();
+      n.setProperty(portRatioOrPosition,row[5].toDouble());
+      n.setProperty(hierarchyPortAnchor,KVector(0,row[6].toDouble()));
+      for (List info in row[7]) {
+        final p = LPort(n)..side = PortSide.values[info[0]];
+        n.ports.add(p); p.position.x = info[1].toDouble();
+      }
+    }
+  }
+  if (input[0] == 0) {
+    HierarchicalPortDummySizeProcessor().process(graph);
+  } else {
+    HierarchicalPortPositionProcessor().process(graph);
+  }
+  for (var i = 0; i < graph.layers.length; i++) {
+    final nodes = graph.layers[i].nodes;
+    for (var j = 0; j < nodes.length; j++) {
+      final n = nodes[j], row = input[7][i][j];
+      row[2]=n.getProperty(align); row[3]=n.position.y; row[4]=n.size.x;
+      for(var k=0;k<n.ports.length;k++) row[7][k][1]=n.ports[k].position.x;
+    }
+  }
+  return input;
+}
+void main() {
+  for(String? line;(line=stdin.readLineSync())!=null;) stdout.writeln(jsonEncode(replay(jsonDecode(line!))));
+}

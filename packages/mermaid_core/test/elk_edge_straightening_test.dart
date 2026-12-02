@@ -9,33 +9,19 @@ import 'support/scene.dart';
 
 const _mermaid = Mermaid(measurer: ApproximateTextMeasurer());
 
+// Mermaid 12.4.1 straightens C → E on this graph.
 const _diagram = '''
 flowchart TD
-    subgraph boot["Bootstrap"]
-        launcher
-        launcher_kiosk
-        pick_venue
-    end
-    subgraph west["West zone"]
-        west_core
-    end
-    subgraph east["East zone"]
-        east_core
-    end
-    gw
-    stream
-    ident
-    launcher --> east_core
-    launcher --> west_core
-    launcher_kiosk --> east_core
-    launcher_kiosk --> west_core
-    east_core --> ident
-    east_core --> pick_venue
-    east_core --> stream
-    west_core --> gw
-    west_core --> ident
-    west_core --> pick_venue
-    west_core --> stream
+    A --> B
+    A --> C
+    C --> D
+    A --> E
+    B --> F
+    F --> G
+    E --> G
+    D --> E
+    E --> F
+    C --> E
 ''';
 
 String _source({bool? straighten}) {
@@ -97,12 +83,12 @@ void main() {
   group('elk.straightenEdges', () {
     test('ELK leaves short terminal jogs when it is off', () {
       final routes = _routes(_mermaid.render(_source(straighten: false)));
-      expect(routes.values.where(_hasTerminalJog), isNotEmpty);
+      expect(_hasTerminalJog(routes['edge_C_E_9']!), isTrue);
     });
 
     test('removes short terminal jogs by default', () {
       final routes = _routes(_mermaid.render(_source()));
-      expect(routes, hasLength(11));
+      expect(routes, hasLength(10));
       for (final MapEntry(:key, :value) in routes.entries) {
         expect(_hasTerminalJog(value), isFalse, reason: '$key: $value');
       }

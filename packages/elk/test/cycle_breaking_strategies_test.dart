@@ -28,14 +28,11 @@ void main() {
       _depthFirstFixture(ElkCycleBreaking.depthFirst),
     );
 
-    // The antiparallel n0 <-> n3 pair is reached from n0. DFS reverses the
-    // n3 -> n0 back edge and moves n0 to the final layer; greedy peels n0 near
-    // the first layer on this graph.
-    expect(
-      depthFirst.nodesById['n0']!.x,
-      greaterThan(greedy.nodesById['n0']!.x),
-    );
-    expect(depthFirst.nodesById['n3']!.x, lessThan(greedy.nodesById['n3']!.x));
+    // Stock Java ELK 0.12.2, with the same spacing, seed and input order.
+    List<double> x(ElkResult result) =>
+        [for (var i = 0; i < 5; i++) result.nodesById['n$i']!.x];
+    expect(x(greedy), [226, 308, 0, 88, 2]);
+    expect(x(depthFirst), [0, 102, 221, 309, 113]);
     expect(_overlapCount(depthFirst), 0);
   });
 
@@ -151,6 +148,10 @@ ElkGraph _modelOrderFixture(Map<String, dynamic> cycleOptions) =>
 ElkGraph _depthFirstFixture(ElkCycleBreaking strategy) => ElkGraph(
   layoutOptions: ElkLayoutOptions(
     direction: ElkDirection.right,
+    spacingEdgeEdge: 20,
+    separateConnectedComponents: true,
+    hierarchyHandling: ElkHierarchyHandling.separateChildren,
+    improveStraightness: true,
     cycleBreaking: strategy,
   ),
   children: const [
@@ -162,10 +163,13 @@ ElkGraph _depthFirstFixture(ElkCycleBreaking strategy) => ElkGraph(
   ],
   edges: const [
     ElkEdge(id: 'e0-1', sources: ['n0'], targets: ['n1']),
-    ElkEdge(id: 'e0-3', sources: ['n0'], targets: ['n3']),
-    ElkEdge(id: 'e2-3', sources: ['n2'], targets: ['n3']),
     ElkEdge(id: 'e3-0', sources: ['n3'], targets: ['n0']),
-    ElkEdge(id: 'e3-4', sources: ['n3'], targets: ['n4']),
+    ElkEdge(id: 'e1-2', sources: ['n1'], targets: ['n2']),
+    ElkEdge(id: 'e4-3', sources: ['n4'], targets: ['n3']),
+    ElkEdge(id: 'e2-1', sources: ['n2'], targets: ['n1']),
+    ElkEdge(id: 'e0-4', sources: ['n0'], targets: ['n4']),
+    ElkEdge(id: 'e4-0', sources: ['n4'], targets: ['n0']),
+    ElkEdge(id: 'e2-3', sources: ['n2'], targets: ['n3']),
   ],
 );
 

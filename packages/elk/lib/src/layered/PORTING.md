@@ -1,19 +1,16 @@
 # ELK layered implementation status
 
-Current support, 2026-09-08. `ElkLayered.layout()` runs the native layered
-pipeline. It does not fall back to Dagre. Acceptance of an input does not imply
-that every ELK option is implemented: `unsupportedElkFeature()` currently does
-not reject the accepted partial features below.
+The package targets Mermaid’s layered layout with orthogonal routing. Test expectations for generated code come from the pinned Java ELK 0.12.2 release and its upstream assertions.
 
 ## Pipeline
 
 | Stage | Implementation | Current behavior |
 | --- | --- | --- |
 | Graph/model and builder | `lgraph.dart`, `property.dart`, `elk_layered_engine.dart` | Public JSON graph, nested scopes, direction transforms, recursive layout and extraction |
-| Cycle breaking | `p1_greedy_cycle_breaker.dart`, `p1_cycle_breakers.dart` | Greedy, depth-first, interactive, model-order and greedy model-order strategies; reversed-edge restoration |
+| Cycle breaking | `cycle_stage.dart`, `generated/*cycle_breaker*.dart` | Greedy, depth-first, interactive, model-order and greedy model-order strategies; reversed-edge restoration |
 | Layering | `p2_network_simplex_layerer.dart` | Network simplex with intermediate long-edge and label nodes |
 | Crossing minimization | `p3_layer_sweep_crossing_minimizer.dart` | Layer sweeps, seeded Java-compatible random generator, model order, explicit port ordering |
-| Node placement | `p4_bk_node_placer.dart` | Brandes–Köpf alignment/compaction; port anchors participate through generic endpoint coordinates |
+| Node placement | `p4_bk_node_placer.dart` | Generated Brandes–Köpf, network simplex, linear segments and simple placers |
 | Routing | `p5_orthogonal_routing.dart` | Orthogonal routing with route restoration and intermediate processors |
 | Orchestration | `elk_layered_engine.dart` | All stages execute end-to-end for flat and nested graphs |
 
@@ -26,7 +23,7 @@ Paths below are relative to `packages/elk/` unless they name a phase file above.
 | Hierarchy | Recursive child graphs; edges split through every ancestor and reassembled at their original endpoints; positioned labels retained | `test/elk_hierarchy_test.dart`, #50 |
 | Hierarchy modes | Root and per-compound INCLUDE_CHILDREN, SEPARATE_CHILDREN and INHERIT resolution; independent groups retain unrouted cross-boundary edge IDs with empty sections | `test/hierarchy_handling_test.dart`, #69 |
 | Nested directions | Each child graph can override its parent's direction; descendant geometry, ports, labels, junctions and cross-boundary segments are converted bottom-up into the parent frame | `test/nested_direction_test.dart`, #62 |
-| Output bounds | Root and compound extents include ports, routed stroke extents, junctions and labels | `test/bounds_geometry_test.dart`, #68 |
+| Output bounds | Root and compound extents come from the final ELK graph size and offset | `test/bounds_geometry_test.dart`, #68 |
 | Ports | Four explicit sides, spaced N/S anchors, fixed-side preservation, fixed cross-boundary ports; configurable surrounding top/bottom spacing | `test/elk_ports_test.dart`, #51 |
 | Labels | Edge center/head/tail roles, explicit sides and thickness clearance; node labels, outside port labels, direction-aware coordinates | [Label contract](../../../LABELS.md), `test/elk_labels_test.dart`, #52 |
 | Self-loops and sizing | Explicit side pairs, per-side loop spacing, content sizing constraints and BK edge straightening | `test/issue54_selfloop_routing_test.dart`, #54 |
@@ -56,29 +53,11 @@ Measured large nodes use their full extents in compaction. This is distinct
 from the specialized upstream optimization that splits a big node across
 several layers, which is not exposed by this API.
 
-N/S ports do not require a separate BK branch in this direct-port model: the
-aligner uses each port's position and anchor regardless of side. The upstream
-PORT_DUMMY/EXT_PORT_SIDE side-selection rule is also already represented.
-Do not infer missing behavior solely from an obsolete TODO comment.
-
 ## Validation and limits
 
-`test/elk_vs_elkjs_test.dart` resolves fixtures from both the repository root and
-package directory. It compares against retained elkjs 0.9.3 output in
-`tool/validation/elkjs_golden.json`; the matching inputs are in `graphs.json`.
-The suite checks structural properties such as layer order, crossing order
-and leaf overlap. Compound containment is expected and is not a leaf overlap.
-`tool/validation/output/` retains side-by-side SVGs. Regenerating an oracle is a
-separate action from running tests against the recorded output.
+Run `python3 tool/experiments/elk_java_to_dart/reproduce.py` from the repository root to regenerate the sources and compare the native layout with Java. The complete comparison covers 550 official models under the model-order and orthogonal-router configurations. It checks bounds, port and node rectangles, node/port/edge labels, routed sections and junctions. Separate stage comparisons use upstream inputs and assertions and compare the state of the seeded random generator where relevant.
 
-The recursive hierarchy arrangement is not the complete upstream coordinated
-INCLUDE_CHILDREN optimization (#78). Dense graphs can differ in boundary port order,
-edge clearance and total edge length. The seeded random implementation does
-not promise the same random call sequence or bit-identical tie-breaking as
-elkjs. Accepted alternative node-placement strategy names may still use BK;
-consult `api/options.dart` rather than inferring an implemented strategy from
-an enum member. Label automatic side selection and optimal-layer switching
-remain outside the explicit placement contract.
+The package supports the options exposed in its Dart API. Other ELK algorithms, spline routing, and options specific to those algorithms are outside its scope. The tests in `test/elk_vs_elkjs_test.dart` also retain structural checks against earlier elkjs 0.9.3 output.
 
 Flowchart consumers intentionally apply their own edge clipping, markers,
 labels and restyling after layout; raw ELK coordinates do not replace that

@@ -1,0 +1,188 @@
+{
+  "mermaid": "12.4.1",
+  "elkjs": "0.12.2",
+  "cases": [
+    {
+      "name": "flowchart",
+      "source": "---\nconfig:\n  layout: elk\n---\ngraph TD\n    A[Start] --> B{Is it working?}\n    B -->|Yes| C[Ship it]\n    B -->|No| D[Debug]\n    D --> B\n    C --> E[Celebrate]\n",
+      "leftToRight": [
+        [
+          "C",
+          "D"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "A",
+          "B",
+          "C",
+          "E"
+        ]
+      ]
+    },
+    {
+      "name": "subgraphs",
+      "source": "---\nconfig:\n  layout: elk\n---\ngraph LR\n    subgraph Stage One\n        a1[Fetch] --> a2[Validate]\n    end\n    subgraph Stage Two\n        b1[Transform] --> b2[Store]\n    end\n    a2 --> b1\n    Start([Start]) --> a1\n    b2 --> Done([Done])\n",
+      "leftToRight": [
+        [
+          "Start",
+          "a1",
+          "a2",
+          "b1",
+          "b2",
+          "Done"
+        ]
+      ],
+      "topToBottom": []
+    },
+    {
+      "name": "state",
+      "source": "---\nconfig:\n  layout: elk\n---\nstateDiagram-v2\n    [*] --> Idle\n    Idle --> Connecting : connect\n    state check <<choice>>\n    Connecting --> check\n    check --> Connected : ok\n    check --> Backoff : failed\n    Backoff --> Connecting : retry\n    Connected --> [*]\n",
+      "leftToRight": [
+        [
+          "Connected",
+          "Backoff"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "Idle",
+          "Connecting",
+          "check",
+          "Connected"
+        ]
+      ]
+    },
+    {
+      "name": "nested",
+      "source": "---\nconfig:\n  layout: elk\n---\nstateDiagram-v2\n      [*] --> Idle\n      Idle --> Active : open\n      state Active {\n        [*] --> Reading\n        Reading --> Writing : update\n        Writing --> Reading : saved\n      }\n      Active --> Idle : close",
+      "leftToRight": [],
+      "topToBottom": [
+        [
+          "Idle",
+          "Reading",
+          "Writing"
+        ],
+        [
+          "Idle",
+          "Active"
+        ]
+      ]
+    },
+    {
+      "name": "handoff",
+      "source": "---\nconfig:\n  layout: elk\n---\nflowchart LR\n      Submit --> Review{Approved?}\n      Review -->|yes| Publish\n      Review -->|no| Edit --> Submit\n      Publish --> Archive",
+      "leftToRight": [
+        [
+          "Submit",
+          "Review",
+          "Publish",
+          "Archive"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "Publish",
+          "Edit"
+        ]
+      ]
+    },
+    {
+      "name": "dependencies",
+      "source": "---\nconfig:\n  layout: elk\n---\nflowchart TD\n      Application --> API\n      Application --> Worker\n      API --> Core\n      Worker --> Core\n      Core --> Store\n      Worker --> Queue\n      API --> Auth",
+      "leftToRight": [
+        [
+          "API",
+          "Worker"
+        ],
+        [
+          "Auth",
+          "Core",
+          "Queue"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "Application",
+          "API",
+          "Core",
+          "Store"
+        ]
+      ]
+    },
+    {
+      "name": "fanout",
+      "source": "---\nconfig:\n  layout: elk\n---\nflowchart LR\n      Receive --> A[Validate]\n      Receive --> B[Normalize]\n      Receive --> C[Enrich]\n      A --> Save\n      B --> Save\n      C --> Save\n      Save --> Notify",
+      "leftToRight": [
+        [
+          "Receive",
+          "B",
+          "Save",
+          "Notify"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "A",
+          "B",
+          "C"
+        ]
+      ]
+    },
+    {
+      "name": "pipeline",
+      "source": "---\nconfig:\n  layout: elk\n---\nflowchart TD\n      subgraph Frontend\n        Editor --> Preview\n      end\n      subgraph Backend\n        Parser --> Layout\n        Layout --> Renderer\n      end\n      Editor --> Parser\n      Renderer --> Preview",
+      "leftToRight": [],
+      "topToBottom": [
+        [
+          "Frontend",
+          "Backend"
+        ],
+        [
+          "Editor",
+          "Preview"
+        ],
+        [
+          "Parser",
+          "Layout",
+          "Renderer"
+        ]
+      ]
+    },
+    {
+      "name": "forest",
+      "source": "---\nconfig:\n  layout: elk\n---\n%%{init: {'theme': 'forest'}}%%\ngraph LR\n    seed([Seed]) --> sprout[Sprout]\n    sprout --> tree{Healthy?}\n    tree -->|yes| forest[[Forest]]\n    tree -->|no| compost[(Compost)]\n    subgraph Garden\n        sprout\n        tree\n    end\n",
+      "leftToRight": [
+        [
+          "seed",
+          "sprout",
+          "tree",
+          "forest"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "forest",
+          "compost"
+        ]
+      ]
+    },
+    {
+      "name": "styled",
+      "source": "---\nconfig:\n  layout: elk\n---\ngraph TD\n    classDef hot fill:#ffcccc,stroke:#cc0000,stroke-width:2px,color:#660000\n    classDef cool fill:#cce5ff,stroke:#0055aa,color:#003366\n    A[Normal node] --> B[Hot node]:::hot\n    A --> C[Cool node]:::cool\n    B --> D{Decision}\n    C --> D\n    style A fill:#ffffcc,stroke:#aaaa00,stroke-width:3px\n    linkStyle 1 stroke:#cc0000,stroke-width:3px\n",
+      "leftToRight": [
+        [
+          "B",
+          "C"
+        ]
+      ],
+      "topToBottom": [
+        [
+          "A",
+          "B",
+          "D"
+        ]
+      ]
+    }
+  ]
+}

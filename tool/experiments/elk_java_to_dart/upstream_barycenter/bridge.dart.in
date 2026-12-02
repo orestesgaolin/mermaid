@@ -1,0 +1,80 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/src/layered/barycenter_calculation.dart';
+import 'lib/src/layered/java_random.dart';
+import 'lib/src/layered/lgraph.dart';
+import 'lib/src/layered/p3_layer_sweep_crossing_minimizer.dart'
+    show barycenterAssociates;
+
+class UpstreamRandom extends JavaRandom {
+  UpstreamRandom() : super(0);
+  @override
+  double nextDouble() {
+    stdout.writeln('nextDouble');
+    return double.parse(stdin.readLineSync()!);
+  }
+
+  @override
+  double nextFloat() {
+    stdout.writeln('nextFloat');
+    return double.parse(stdin.readLineSync()!);
+  }
+}
+
+void main() {
+  final request = jsonDecode(stdin.readLineSync()!) as List;
+  final topology = request[0] as List;
+  final graph = LGraph();
+  final layers = <int, Layer>{};
+  final nodes = <LNode>[];
+  final ports = <int, LPort>{};
+  for (final row in topology) {
+    final layer = layers.putIfAbsent(row[0], () {
+      final result = Layer(graph)..id = row[0];
+      graph.layers.add(result);
+      return result;
+    });
+    final node = LNode(graph)
+      ..id = row[1]
+      ..layer = layer;
+    nodes.add(node);
+    layer.nodes.add(node);
+    for (final int id in row[2]) {
+      final port = LPort(node)..id = id;
+      node.ports.add(port);
+      ports[id] = port;
+    }
+  }
+  for (var i = 0; i < nodes.length; i++) {
+    nodes[i].setProperty(barycenterAssociates, [
+      for (final int index in topology[i][3]) nodes[index],
+    ]);
+  }
+  for (final edge in request[1]) {
+    LEdge()
+      ..source = ports[edge[0]]!
+      ..target = ports[edge[1]]!;
+  }
+  final free = [for (final int id in request[2]) nodes[id]];
+  final states = (free.toList()..sort((a, b) => a.id.compareTo(b.id)))
+      .map(BarycenterState.new)
+      .toList();
+  final calculation = BarycenterCalculation(
+    states,
+    (request[3] as List).map((r) => (r as num).toDouble()).toList(),
+    UpstreamRandom(),
+    barycenterAssociates,
+  );
+  if (request[6]) {
+    calculation.randomizeBarycenters(free);
+  } else {
+    calculation.calculateBarycenters(free, request[5]);
+    calculation.fillInUnknownBarycenters(free, request[4]);
+  }
+  for (final node in free) {
+    final s = states[node.id];
+    stdout.writeln(
+      '${s.barycenter} ${s.summedWeight} ${s.degree} ${s.visited}',
+    );
+  }
+}

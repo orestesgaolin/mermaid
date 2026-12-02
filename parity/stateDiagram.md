@@ -1,6 +1,6 @@
-# stateDiagram — parity analysis
-**Status:** full-parity (default render matches mermaid.js and adapts across themes; only bespoke self-loop routing + port-only history extension remain — neither a default-theme visual gap)
-**Last implemented:** 2026-06-14
+# State diagram rendering
+
+The flat and nested state examples in the ELK reference test use Mermaid.js 12.4.1 with elkjs 0.12.2. The test compares node order. The three-way gallery shows differences in typography, fills, outlines and edge styling. [Reference test](../packages/mermaid_core/test/mermaid_elk_reference_test.dart)
 
 ## How mermaid.js implements it
 - Active renderer is the v3 unified pipeline: `stateRenderer-v3-unified.ts:draw` → `db.extract` → `db.getData` → generic `render(data4Layout, svg)` (dagre/elk). Node/edge data is built in `dataFetcher.ts:dataFetcher` / `setupDoc`. The legacy `stateRenderer.js` + `shapes.js` is no longer wired (kept for v1).

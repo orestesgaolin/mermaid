@@ -1,0 +1,21 @@
+import 'dart:convert';
+import 'dart:io';
+import 'lib/elk.dart';
+
+List<num> rect(dynamic a) => [a.x, a.y, a.width, a.height];
+List<num> point(ElkPoint p) => [p.x, p.y];
+void main(List<String> args) {
+  for (final entry in jsonDecode(File(args.single).readAsStringSync())) {
+    final result = const ElkLayered().layout(ElkGraph.fromJson(entry['graph']));
+    print(jsonEncode({
+      'name': entry['name'],
+      'bounds': [result.width, result.height],
+      'nodes': result.nodesById.map((id, node) => MapEntry(id, rect(node))),
+      'ports': {for (final node in result.nodesById.values)
+          for (final port in node.ports) port.id: rect(port)},
+      'edges': {for (final edge in result.edges)
+          edge.id: [for (final section in edge.sections) section.points.map(point).toList()]},
+      'labels': {for (final edge in result.edges) edge.id: edge.labels.map(rect).toList()},
+    }));
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "org/eclipse/elk/alg/layered/intermediate/LabelDummyInserter.java": "4d4a3e0885d3b04a418365f857d6cd4f73133ecc9f35ce56101477a4774c91f2",
+  "org/eclipse/elk/alg/layered/intermediate/LabelDummyRemover.java": "ef5e6dbf73937276fb4640689df39ee7c3141b416a80848b0169fb42a1de7c62",
+  "org/eclipse/elk/alg/layered/intermediate/LabelDummySwitcher.java": "4f04a3c45b74ac2bd0e282606e3aa0402e9ea86aac3f27f4cdd86305b4823f0b",
+  "org/eclipse/elk/alg/layered/intermediate/LabelSideSelector.java": "9ca5809544570dffad0a4aa43161fd4cf3447b61f76e75496a60ee1f617638f0"
+}

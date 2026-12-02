@@ -90,10 +90,11 @@ void main() {
         );
         final edge = result.edges.single,
             label = result.edges.single.labels.single;
-        return edge.sections.single.startPoint.y - label.y - label.height;
+        return label.y - edge.sections.single.startPoint.y;
       }
 
-      expect(clearance(10) - clearance(0), closeTo(5, 0.001));
+      expect(clearance(0), closeTo(2, 0.001));
+      expect(clearance(10), closeTo(7, 0.001));
     },
   );
   test(
@@ -148,8 +149,15 @@ void main() {
       );
       for (final port in result.children.single.ports) {
         final label = port.labels.single;
-        expect(label.x, closeTo(port.id == 'west' ? -25 : 11, 0.001));
-        expect(label.y, closeTo(port.id == 'north' ? -11 : 9, 0.001));
+        final horizontalBorder = port.id == 'north' || port.id == 'south';
+        final left =
+            port.id == 'west' ||
+            (horizontalBorder && direction == ElkDirection.left);
+        final above =
+            port.id == 'north' ||
+            (!horizontalBorder && direction == ElkDirection.up);
+        expect(label.x, closeTo(left ? -25 : 11, 0.001));
+        expect(label.y, closeTo(above ? -11 : 9, 0.001));
       }
     });
     test('deep head/tail labels follow original endpoints for $direction', () {

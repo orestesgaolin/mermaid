@@ -1,0 +1,65 @@
+import 'dart:convert';
+import 'dart:io';
+part 'generated.dart';
+
+class State {
+  final double? barycenter;
+  State(this.barycenter);
+}
+
+class Props {
+  final Map<String, dynamic> props;
+  Props(this.props);
+  dynamic getProperty(String key) => props[key];
+  int getInt(String key) => props[key] as int;
+  bool hasProperty(String key) => props.containsKey(key);
+}
+
+class LGraph extends Props {
+  LGraph(super.props);
+}
+
+class LNode extends Props {
+  final int id;
+  final State state;
+  // The Java fixture uses Integer.valueOf for each explicit group on each node.
+  late final Object groupBox = group >= -128 && group <= 127 ? group : Object();
+  int get group =>
+      getInt('CONSIDER_MODEL_ORDER_GROUP_MODEL_ORDER_CROSSING_MINIMIZATION_ID');
+  final LGraph graph;
+  LNode(this.id, this.state, this.graph, super.props);
+  LGraph getGraph() => graph;
+}
+
+int intCompare(int a, int b) => a.compareTo(b);
+void main(List<String> args) {
+  for (final line in File(args[0]).readAsLinesSync()) {
+    final fields = line.split('|'), nodes = fields.last.split(';');
+    final g = LGraph({
+      'MAX_MODEL_ORDER_NODES': nodes.length,
+      'CONSIDER_MODEL_ORDER_GROUP_MODEL_ORDER_CM_GROUP_ORDER_STRATEGY':
+          fields[1],
+      'CONSIDER_MODEL_ORDER_GROUP_MODEL_ORDER_CM_ENFORCED_GROUP_ORDERS': <int>[
+        0,
+        1,
+        2,
+        3,
+      ],
+    });
+    final layer = <LNode>[];
+    for (final n in nodes) {
+      final v = n.split(',');
+      layer.add(
+        LNode(layer.length, State(double.tryParse(v[1])), g, {
+          if (v[0] != 'x') 'MODEL_ORDER': int.parse(v[0]),
+          'CONSIDER_MODEL_ORDER_GROUP_MODEL_ORDER_CROSSING_MINIMIZATION_ID':
+              int.parse(v[2]),
+          if (v[3] != 'x') 'LAYERING_LAYER_CONSTRAINT': v[3],
+        }),
+      );
+    }
+    final h = Heuristic();
+    h.insertionSort(layer, h.compare, h);
+    print(jsonEncode(layer.map((v) => v.id).toList()));
+  }
+}

@@ -20,7 +20,7 @@ final result = const ElkLayered().layout(ElkGraph(
   ],
 ));
 
-// Place each node as a real Flutter widget at ELK's coordinates…
+// Position the node cards at their ELK coordinates.
 Stack(children: [
   for (final spec in nodes)
     if (result.nodesById[spec.id] case final n?)
@@ -29,7 +29,7 @@ Stack(children: [
         width: n.width, height: n.height,
         child: NodeCard(spec),      // a Material card
       ),
-  // …and stroke ELK's orthogonal edge routes.
+  // Draw the edge routes.
   CustomPaint(painter: EdgePainter(result.edges)),
 ]);''';
 
@@ -57,30 +57,21 @@ class ElkDemoPage extends StatelessComponent {
         ]),
         p(classes: 'subtitle', [
           .text(
-            'A pure-Dart layered graph layout beside a precomputed elkjs '
-            'reference.',
+            'Mermaid flowcharts and state diagrams use this pure Dart port of '
+            'ELK 0.12.2 by default.',
           ),
         ]),
       ]),
       section(classes: 'intro', [
         p([
-          .text('Each example runs through the standalone '),
-          strong([.text('elk')]),
-          .text(' package and is shown beside a precomputed '),
-          strong([.text('elkjs')]),
-          .text(' result for the same graph, options, and SVG renderer — '),
-          strong([.text('no mermaid, no diagram DSL')]),
-          .text(
-            '. Both panels use the same coordinate scale, so spacing and '
-            'routing differences stay visible. Arrowheads mark confirmed '
-            'target endpoints in both panels. This is a behavioral comparison, '
-            'not a claim of pixel or layout parity.',
-          ),
+          .text('Examples below are generated using the Dart engine. Select '),
+          strong([.text('Compare with elkjs')]),
+          .text(' to see the stored reference layout at the same scale.'),
         ]),
         p(classes: 'elk-bounds-note', [
           .text(
-            'The dashed amber rectangle marks the bounds returned by '
-            'each layout engine. Select Actual size to inspect routes closely; large diagrams then scroll inside their panel.',
+            'The dashed amber rectangle shows the layout bounds. '
+            'Select Actual size to view a diagram without scaling.',
           ),
         ]),
       ]),
@@ -103,13 +94,17 @@ class ElkDemoPage extends StatelessComponent {
                   ],
                 ]),
               label(classes: 'elk-size-control', [
+                input(type: InputType.checkbox, classes: 'elk-show-reference'),
+                .text(' Compare with elkjs'),
+              ]),
+              label(classes: 'elk-size-control', [
                 input(type: InputType.checkbox, classes: 'elk-actual-size'),
-                .text(' Actual size (both panels)'),
+                .text(' Actual size'),
               ]),
             ]),
             div(classes: 'elk-compare', [
               _enginePanel(
-                label: 'Dart ELK',
+                label: 'Dart ELK 0.12.2',
                 dimensions: d.dimensions,
                 svg: d.svg,
               ),
@@ -131,21 +126,11 @@ class ElkDemoPage extends StatelessComponent {
           ]),
       ]),
       section(classes: 'intro', [
-        h2([.text('Laid out as live Flutter widgets')]),
+        h2([.text('Flutter example')]),
         p([
-          .text('Because '),
-          strong([.text('elk')]),
-          .text(
-            ' is pure Dart, it runs inside Flutter too. Below, ELK '
-            'positions ',
-          ),
-          em([.text('real, interactive Flutter widgets')]),
-          .text(
-            ' — each card is a Material widget placed at the coordinates '
-            'ELK computes, with the orthogonal edges drawn by a ',
-          ),
+          .text('ELK positions the node cards. A '),
           code([.text('CustomPainter')]),
-          .text('. Drag to pan, scroll to zoom, tap a node to select it.'),
+          .text(' draws the edges. Drag to pan, scroll to zoom, or tap a node to select it.'),
         ]),
       ]),
       div(classes: 'elk-flutter-row', [
@@ -238,7 +223,7 @@ class ElkDemoPage extends StatelessComponent {
     css('.elk-compare').styles(
       display: .grid,
       gridTemplate: GridTemplate(
-        columns: GridTracks([GridTrack(.fr(1)), GridTrack(.fr(1))]),
+        columns: GridTracks([GridTrack(.fr(1))]),
       ),
       gap: .all(1.px),
       backgroundColor: const Color('#e3ddf5'),
@@ -248,6 +233,14 @@ class ElkDemoPage extends StatelessComponent {
       ),
       raw: {'min-width': '0'},
     ),
+    css('.elk-card:has(.elk-show-reference:checked) .elk-compare').styles(
+      raw: {'grid-template-columns': 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))'},
+    ),
+    css('.elk-card:not(:has(.elk-show-reference:checked)) .elk-engine-panel + .elk-engine-panel').styles(
+      display: .none,
+    ),
+    css('.elk-size-control + .elk-size-control').styles(margin: .only(left: 14.px)),
+    css('.elk-readme img').styles(raw: {'max-width': '100%', 'height': 'auto'}),
     css('.elk-engine-panel').styles(
       backgroundColor: Colors.white,
       overflow: .hidden,
