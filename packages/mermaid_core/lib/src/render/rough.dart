@@ -74,7 +74,7 @@ SceneNode _roughenNode(SceneNode node, int seed) {
 // ---------------------------------------------------------------------------
 
 class _Opts {
-  _Opts(int seed) : randomizer = _Random(seed), _seed = seed;
+  _Opts(int seed) : randomizer = _Random(seed);
 
   final double maxRandomnessOffset = 2;
   final double roughness = 0.7; // mermaid override (rough default 1)
@@ -87,11 +87,7 @@ class _Opts {
   final double hachureGap = 5.2; // mermaid override
   final bool disableMultiStroke = false;
 
-  final int _seed;
   _Random randomizer;
-
-  /// rough's `cloneOptionsAlterSeed`: a fresh randomizer seeded seed+1.
-  _Opts alterSeed() => _Opts(_seed == 0 ? 0 : _seed + 1);
 }
 
 double _random(_Opts o) => o.randomizer.next();

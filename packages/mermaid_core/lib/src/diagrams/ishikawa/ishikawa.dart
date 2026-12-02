@@ -143,7 +143,6 @@ RenderScene layoutIshikawa(
   final ctx = _LayoutContext(
     measurer: measurer,
     theme: theme,
-    fontSize: fontSize,
     labelStyle: labelStyle,
     headStyle: headStyle,
     diagramPadding: config.diagramPadding,
@@ -346,7 +345,6 @@ class _LayoutContext {
   _LayoutContext({
     required this.measurer,
     required this.theme,
-    required this.fontSize,
     required this.labelStyle,
     required this.headStyle,
     required this.diagramPadding,
@@ -354,7 +352,6 @@ class _LayoutContext {
 
   final TextMeasurer measurer;
   final MermaidTheme theme;
-  final double fontSize;
   final TextStyleSpec labelStyle;
   final TextStyleSpec headStyle;
   final double diagramPadding;

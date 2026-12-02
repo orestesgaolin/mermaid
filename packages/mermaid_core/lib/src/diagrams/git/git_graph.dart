@@ -395,7 +395,6 @@ RenderScene layoutGitGraph(
   // Lane spine coordinate (perpendicular to the time axis) for a branch.
   double laneCoord(String b) => (laneOf[b] ?? 0) * laneGap;
 
-  final commitById = {for (final c in graph.commits) c.id: c};
   final branchOf = {for (final c in graph.commits) c.id: c.branch};
 
   // Parent-relative time positions. In the default mode, the running cursor
@@ -481,7 +480,6 @@ RenderScene layoutGitGraph(
       final pid = c.parents[pi];
       final from = centers[pid];
       if (from == null) continue;
-      final parent = commitById[pid];
       final isMergeSecond = c.isMerge && pi > 0;
       // color = destination branch, except for merge-of-second-parent and
       // "upward" arrows where the source branch's color is used.
@@ -503,7 +501,6 @@ RenderScene layoutGitGraph(
           rl: rl,
           bt: bt,
           isMergeSecond: isMergeSecond,
-          sourceMatchesFirstParent: parent != null && pi == 0,
         ),
       );
     }
@@ -882,7 +879,6 @@ SceneShape _arrow({
   required bool rl,
   required bool bt,
   required bool isMergeSecond,
-  required bool sourceMatchesFirstParent,
 }) {
   const radius = 20.0;
   final p1 = from;

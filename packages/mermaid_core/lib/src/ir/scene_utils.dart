@@ -135,14 +135,6 @@ Rect _pathBounds(List<PathCommand> commands) {
   return Rect.fromLTRB(minX, minY, maxX, maxY);
 }
 
-List<Point> pathCommandPoints(PathCommand c) => switch (c) {
-  MoveTo(:final p) => [p],
-  LineTo(:final p) => [p],
-  QuadTo(:final c, :final p) => [c, p],
-  CubicTo(:final c1, :final c2, :final p) => [c1, c2, p],
-  ClosePath() => const [],
-};
-
 Rect pointsBounds(List<Point> pts) {
   if (pts.isEmpty) return const Rect.fromLTWH(0, 0, 0, 0);
   var minX = pts.first.x, maxX = pts.first.x;

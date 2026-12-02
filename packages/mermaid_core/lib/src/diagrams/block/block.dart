@@ -92,8 +92,7 @@ class BlockNode extends BlockItem {
 }
 
 class BlockGroup extends BlockItem {
-  BlockGroup(this.id, this.label, this.span, this.columns, this.children);
-  final String id;
+  BlockGroup(this.label, this.span, this.columns, this.children);
   final String label;
   @override
   final int span;
@@ -217,20 +216,14 @@ BlockDiagram parseBlock(String source) {
     // block:id[:span] [columns N] — opens a group.
     final grpM = _blockGroupStart.firstMatch(line);
     if (grpM != null) {
-      final group = BlockGroup(
-        grpM.group(1)!,
-        '',
-        int.parse(grpM.group(2) ?? '1'),
-        -1,
-        [],
-      );
+      final group = BlockGroup('', int.parse(grpM.group(2) ?? '1'), -1, []);
       scopes.last.items.add(group);
       scopes.add((items: group.children, group: group));
       continue;
     }
     // Anonymous nested block: `block` then children until end.
     if (line == 'block') {
-      final group = BlockGroup('', '', 1, -1, []);
+      final group = BlockGroup('', 1, -1, []);
       scopes.last.items.add(group);
       scopes.add((items: group.children, group: group));
       continue;

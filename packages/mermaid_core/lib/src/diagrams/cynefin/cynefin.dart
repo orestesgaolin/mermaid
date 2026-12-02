@@ -37,18 +37,10 @@ class CynefinTransition {
 }
 
 class CynefinDiagram {
-  const CynefinDiagram(
-    this.domains,
-    this.title, {
-    this.transitions = const [],
-    this.accTitle,
-    this.accDescription,
-  });
+  const CynefinDiagram(this.domains, this.title, {this.transitions = const []});
   final Map<String, List<String>> domains;
   final String? title;
   final List<CynefinTransition> transitions;
-  final String? accTitle;
-  final String? accDescription;
 }
 
 String _canonicalDomain(String name) => name == 'disorder' ? 'confusion' : name;
@@ -59,8 +51,6 @@ CynefinDiagram parseCynefin(String source) {
   final domains = <String, List<String>>{};
   final transitions = <CynefinTransition>[];
   String? title;
-  String? accTitle;
-  String? accDescription;
   var seenHeader = false;
   String? current;
   final transitionRe = _cynefinTransition;
@@ -82,14 +72,8 @@ CynefinDiagram parseCynefin(String source) {
       title = tm.group(1)!.trim();
       continue;
     }
-    final atm = _cynefinAccTitle.firstMatch(t);
-    if (atm != null) {
-      accTitle = atm.group(1)!.trim();
-      continue;
-    }
-    final adm = _cynefinAccDescr.firstMatch(t);
-    if (adm != null) {
-      accDescription = adm.group(1)!.trim();
+    // Accessibility lines are accepted and not drawn.
+    if (_cynefinAccTitle.hasMatch(t) || _cynefinAccDescr.hasMatch(t)) {
       continue;
     }
     final trm = transitionRe.firstMatch(t);
@@ -123,13 +107,7 @@ CynefinDiagram parseCynefin(String source) {
     if (current != null) domains[current]!.add(item);
   }
   if (!seenHeader) throw const MermaidParseException('empty cynefin source');
-  return CynefinDiagram(
-    domains,
-    title,
-    transitions: transitions,
-    accTitle: accTitle,
-    accDescription: accDescription,
-  );
+  return CynefinDiagram(domains, title, transitions: transitions);
 }
 
 class CynefinConfig {

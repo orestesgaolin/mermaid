@@ -85,15 +85,6 @@ class VennDiagram {
   final List<VennTextNode> textNodes;
   final List<VennStyle> styles;
   final String? title;
-
-  /// Backwards-compatible view: union member-csv → label (non-empty labels).
-  Map<String, String> get unions {
-    final m = <String, String>{};
-    for (final s in subsets) {
-      if (s.sets.length >= 2) m[s.sets.join(',')] = s.label ?? '';
-    }
-    return m;
-  }
 }
 
 /// Typed layout values from `config.venn`.

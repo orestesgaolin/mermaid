@@ -20,19 +20,11 @@ import 'flow_model.dart';
 
 /// Result of an ELK layout, in flowchart coordinate space (absolute).
 class ElkLayoutResult {
-  ElkLayoutResult(
-    this._nodes,
-    this._edges,
-    this._labels,
-    this.width,
-    this.height,
-  );
+  ElkLayoutResult(this._nodes, this._edges, this._labels);
 
   final Map<String, Rect> _nodes; // node/cluster id → absolute rect
   final Map<String, List<Point>> _edges; // edge id (e$i) → orthogonal polyline
   final Map<String, Point> _labels; // edge id → ELK-placed label center
-  final double width;
-  final double height;
 
   /// Absolute center of a node or cluster, or null if it was not laid out.
   Point? center(String id) => _nodes[id]?.center;
@@ -276,13 +268,7 @@ ElkLayoutResult layoutWithElk(
   }
   _separateOppositeEdgeLabels(g.edges, labelCenters);
 
-  return ElkLayoutResult(
-    nodes,
-    edgePoints,
-    labelCenters,
-    result.width,
-    result.height,
-  );
+  return ElkLayoutResult(nodes, edgePoints, labelCenters);
 }
 
 /// Port of mermaid 12 `separateOppositeEdgeLabels` (elk/render.ts). When

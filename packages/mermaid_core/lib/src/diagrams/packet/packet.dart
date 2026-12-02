@@ -35,14 +35,9 @@ class PacketField {
 }
 
 class Packet {
-  const Packet({required this.fields, this.title, this.showBits = true});
+  const Packet({required this.fields, this.title});
   final List<PacketField> fields;
   final String? title;
-
-  /// When false, bit-index numbers above each block are hidden and the extra
-  /// vertical padding upstream reserves for them is dropped. Mirrors the
-  /// upstream `packet.showBits` config (default true).
-  final bool showBits;
 }
 
 class PacketConfig {
