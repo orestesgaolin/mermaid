@@ -467,11 +467,15 @@ class InvertedPortProcessor implements ILayoutProcessor {
   /// Inserts a LONG_EDGE dummy for an incoming edge that arrives at an input
   /// port on the EAST side of its target node.
   ///
-  ///   [source] ──edge──▶ [eastwardPort (EAST, INPUT)]
+  /// ```text
+  /// [source] ──edge──▶ [eastwardPort (EAST, INPUT)]
+  /// ```
   ///
   /// becomes:
   ///
-  ///   [source] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [eastwardPort]
+  /// ```text
+  /// [source] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [eastwardPort]
+  /// ```
   ///
   /// Mirrors `createEastPortSideDummies`.
   void _createEastPortSideDummies(
@@ -501,9 +505,10 @@ class InvertedPortProcessor implements ILayoutProcessor {
 
     _setLongEdgeSourceAndTarget(dummy, dummyInput, dummyOutput, eastwardPort);
 
-    // Move HEAD labels from the original edge to the new dummy edge.
-    // TODO(elk-faithful): EdgeLabelPlacement.head label migration omitted —
-    //   label-placement properties are not yet in the data model.
+    // TODO(elk-faithful): Java moves HEAD labels from the original edge to
+    //   the new dummy edge (InvertedPortProcessor.createEastPortSideDummies).
+    //   This port does not do that yet, so head labels of edges into
+    //   inverted ports stay on the original edge.
   }
 
   // -------------------------------------------------------------------------
@@ -513,11 +518,15 @@ class InvertedPortProcessor implements ILayoutProcessor {
   /// Inserts a LONG_EDGE dummy for an outgoing edge that leaves from an output
   /// port on the WEST side of its source node.
   ///
-  ///   [westwardPort (WEST, OUTPUT)] ──edge──▶ [target]
+  /// ```text
+  /// [westwardPort (WEST, OUTPUT)] ──edge──▶ [target]
+  /// ```
   ///
   /// becomes:
   ///
-  ///   [westwardPort] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [target]
+  /// ```text
+  /// [westwardPort] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [target]
+  /// ```
   ///
   /// Mirrors `createWestPortSideDummies`.
   void _createWestPortSideDummies(
@@ -548,7 +557,8 @@ class InvertedPortProcessor implements ILayoutProcessor {
 
     _setLongEdgeSourceAndTarget(dummy, dummyInput, dummyOutput, westwardPort);
 
-    // TODO(elk-faithful): HEAD label migration omitted (see east variant).
+    // TODO(elk-faithful): HEAD labels are not moved to the dummy edge (see
+    //   the east variant).
   }
 
   // -------------------------------------------------------------------------

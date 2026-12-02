@@ -41,8 +41,9 @@ class PortDistributor {
       if (port.identifier == null ||
           (port.side != PortSide.north && port.side != PortSide.south) ||
           port.degree == 0 ||
-          port.getProperty(_dummyKey) != null)
+          port.getProperty(_dummyKey) != null) {
         continue;
+      }
       var sum = 0;
       for (final other in _connectedPorts(port)) {
         sum += _nodePositions[_layerIndices[other.node.layer]!][other.node.id];

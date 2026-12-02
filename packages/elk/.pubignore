@@ -10,3 +10,6 @@ tool/validation/output/
 # eclipse-elk reference image (EPL-licensed — must not ship in this MIT package).
 output.svg
 example_layout_complexRouter.svg
+
+# Porting notes for contributors (dev only).
+doc/porting/

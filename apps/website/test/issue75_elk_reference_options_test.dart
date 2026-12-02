@@ -43,7 +43,7 @@ void main() {
     );
 
     final decoded = ElkGraph.fromJson(json);
-    expect(decoded.layoutOptions.padding.top, 1);
+    expect(decoded.layoutOptions.resolvedPadding.top, 1);
     expect(decoded.layoutOptions.spacingNodeLabel, 7);
     expect(decoded.layoutOptions.spacingPortLabel, 3);
     expect(decoded.layoutOptions.spacingPortsSurroundingTop, 11);
@@ -69,7 +69,7 @@ void main() {
       expect(options['elk.spacing.portsSurrounding'], '[top=10.0,bottom=10.0]');
 
       final decoded = ElkGraph.fromJson(json).layoutOptions;
-      expect(decoded.padding.top, 12);
+      expect(decoded.resolvedPadding.top, 12);
       expect(decoded.resolvedEdgeNode, 20);
       expect(decoded.resolvedNodeSelfLoop, 20);
       expect(decoded.spacingPortsSurroundingTop, 10);

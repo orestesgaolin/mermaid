@@ -54,6 +54,10 @@ const options = ElkLayoutOptions(
 );
 ```
 
+A spacing that is not set derives from `spacingBaseValue`, as in ELK: the ELK
+default of that spacing times `spacingBaseValue / 20`. The `resolved*` getters,
+such as `resolvedEdgeEdge`, return the values that the layout uses.
+
 Edges can refer to a node ID or to an `ElkPort` ID. A node with children is
 laid out as a compound node. Existing elkjs graph JSON can be loaded with
 `ElkGraph.fromJson`.
@@ -110,7 +114,7 @@ warmed up on two complete corpus passes, then timed five. Each chart row is
 the median of ten pass totals per backend. JSON import, file access, and
 process startup are outside the timer.
 
-[Corpus samples](../../tool/bench/results/elk-corpus-m5-pro.ndjson) · [Reproduce the corpus benchmark](../../tool/bench/README.md#upstream-elk-corpus)
+[Corpus samples](https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-corpus-m5-pro.ndjson) · [Reproduce the corpus benchmark](https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#upstream-elk-corpus)
 
 ### Mermaid source to SVG on Apple M5 Pro
 
@@ -131,11 +135,11 @@ of 96 observations per engine and diagram. Each engine produced repeatable SVG.
 Browser painting, Flutter rasterization, and application startup are outside
 this measurement.
 
-[Desktop samples](../../tool/bench/results/elk-mermaid-m5-pro.ndjson) · [Reproduce the desktop benchmark](../../tool/bench/README.md#native-mermaid-layout-comparison)
+[Desktop samples](https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-mermaid-m5-pro.ndjson) · [Reproduce the desktop benchmark](https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#native-mermaid-layout-comparison)
 
 When the package switched to generated Dart, layout became faster on six of
 seven Galaxy S23 workloads with the ordering preset used in that benchmark.
-[Migration benchmark and phone results](../../tool/experiments/elk_java_to_dart/performance/README.md)
+[Migration benchmark and phone results](https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/performance/README.md)
 
 ## Validation
 
@@ -162,4 +166,5 @@ regenerate reference data.
 
 ## License
 
-MIT.
+MIT. Files translated from the Eclipse Layout Kernel keep their upstream
+license (EPL-2.0 OR GPL-3.0-or-later), stated in each file's header. See `LICENSE`.

@@ -1,0 +1,9 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    # Generated from ELK 0.12.2 by tool/experiments/elk_java_to_dart; the
+    # generators and reproduce.py own their content byte for byte.
+    - lib/src/layered/generated/**
+    - lib/src/layered/*.g.dart
+    - test/upstream_binary_indexed_tree_test.dart

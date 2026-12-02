@@ -29,8 +29,8 @@ void main() {
         example.graph.layoutOptions.fixedAlignment,
       );
       expect(
-        decodedInput.layoutOptions.direction,
-        example.graph.layoutOptions.direction,
+        decodedInput.layoutOptions.resolvedDirection,
+        example.graph.layoutOptions.resolvedDirection,
       );
       expect(
         decodedInput.layoutOptions.cycleBreaking,
@@ -67,7 +67,8 @@ void main() {
       expect(options['elk.spacing.edgeNode'], 20);
       expect(options['elk.layered.spacing.nodeNodeBetweenLayers'], 40);
       expect(options['elk.layered.spacing.edgeNodeBetweenLayers'], 20);
-      expect(options['elk.layered.spacing.edgeEdgeBetweenLayers'], 10);
+      expect(options['elk.spacing.edgeEdge'], 20);
+      expect(options['elk.layered.spacing.edgeEdgeBetweenLayers'], 20);
     },
   );
 
