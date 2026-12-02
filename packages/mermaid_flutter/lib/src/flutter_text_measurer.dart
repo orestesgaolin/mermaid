@@ -98,7 +98,7 @@ TextStyle textStyleFromSpec(core.TextStyleSpec spec, {Color? color}) {
     fontSize: spec.fontSize,
     fontWeight: fontWeightFromCss(spec.fontWeight),
     fontStyle: spec.italic ? FontStyle.italic : FontStyle.normal,
-    height: kMermaidTextHeightFactor,
+    height: spec.lineHeight ?? kMermaidTextHeightFactor,
   );
 }
 

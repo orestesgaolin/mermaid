@@ -49,4 +49,5 @@ export 'src/text/approximate_text_measurer.dart';
 export 'src/text/label_text.dart';
 export 'src/text/text_measurer.dart';
 export 'src/text/text_style.dart';
+export 'src/theme/neo.dart';
 export 'src/theme/theme.dart';

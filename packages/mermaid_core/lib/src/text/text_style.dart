@@ -7,6 +7,7 @@ class TextStyleSpec {
     required this.fontSize,
     this.fontWeight = 400,
     this.italic = false,
+    this.lineHeight,
   });
 
   /// CSS-style family list, e.g. `"trebuchet ms", verdana, arial, sans-serif`.
@@ -18,18 +19,24 @@ class TextStyleSpec {
   final int fontWeight;
   final bool italic;
 
+  /// Line height as a multiple of [fontSize] (CSS `line-height`). Null keeps
+  /// the measurer's default (1.2); the mermaid.js 12 `redux-color` labels
+  /// use 1.5.
+  final double? lineHeight;
+
   TextStyleSpec copyWith({
     String? fontFamily,
     double? fontSize,
     int? fontWeight,
     bool? italic,
-  }) =>
-      TextStyleSpec(
-        fontFamily: fontFamily ?? this.fontFamily,
-        fontSize: fontSize ?? this.fontSize,
-        fontWeight: fontWeight ?? this.fontWeight,
-        italic: italic ?? this.italic,
-      );
+    double? lineHeight,
+  }) => TextStyleSpec(
+    fontFamily: fontFamily ?? this.fontFamily,
+    fontSize: fontSize ?? this.fontSize,
+    fontWeight: fontWeight ?? this.fontWeight,
+    italic: italic ?? this.italic,
+    lineHeight: lineHeight ?? this.lineHeight,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -37,8 +44,10 @@ class TextStyleSpec {
       other.fontFamily == fontFamily &&
       other.fontSize == fontSize &&
       other.fontWeight == fontWeight &&
-      other.italic == italic;
+      other.italic == italic &&
+      other.lineHeight == lineHeight;
 
   @override
-  int get hashCode => Object.hash(fontFamily, fontSize, fontWeight, italic);
+  int get hashCode =>
+      Object.hash(fontFamily, fontSize, fontWeight, italic, lineHeight);
 }

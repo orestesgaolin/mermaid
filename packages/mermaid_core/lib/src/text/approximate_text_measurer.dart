@@ -31,7 +31,7 @@ class ApproximateTextMeasurer implements TextMeasurer {
     // splitting.
     if (maxWidth == null && !_hasNewline(text)) {
       final width = math.max(0.0, _lineWidth(text, style) * boldFactor);
-      final height = style.fontSize * lineHeightFactor;
+      final height = style.fontSize * (style.lineHeight ?? lineHeightFactor);
       return Size(width.ceilToDouble(), height.ceilToDouble());
     }
     final lines = <String>[];
@@ -46,7 +46,7 @@ class ApproximateTextMeasurer implements TextMeasurer {
     for (final line in lines) {
       width = math.max(width, _lineWidth(line, style) * boldFactor);
     }
-    final height = lines.length * style.fontSize * lineHeightFactor;
+    final height = lines.length * style.fontSize * (style.lineHeight ?? lineHeightFactor);
     return Size(width.ceilToDouble(), height.ceilToDouble());
   }
 

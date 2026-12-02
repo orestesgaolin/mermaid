@@ -233,6 +233,13 @@ class MermaidTheme {
     this.nodeShadow = false,
     this.borderColorArray = const [],
     this.bkgColorArray = const [],
+    this.compositeBackground,
+    this.compositeTitleBackground,
+    this.compositeBorder,
+    this.stateEdgeLabelBackground,
+    this.erEdgeLabelBackground,
+    this.requirementEdgeLabelBackground,
+    this.textLineHeight,
   });
 
   final Color background;
@@ -447,6 +454,24 @@ class MermaidTheme {
   /// classic themes.
   final List<Color> borderColorArray;
   final List<Color> bkgColorArray;
+
+  /// State diagram composite body, title band and outline (upstream
+  /// `compositeBackground`, `compositeTitleBackground`, `compositeBorder`).
+  /// Null keeps each diagram's classic colour.
+  final Color? compositeBackground;
+  final Color? compositeTitleBackground;
+  final Color? compositeBorder;
+
+  /// Edge label backgrounds of state, ER and requirement diagrams in
+  /// `redux-color` (`#FFFFFF`; flowchart labels use [edgeLabelBackground]).
+  /// Null keeps each diagram's classic colour.
+  final Color? stateEdgeLabelBackground;
+  final Color? erEdgeLabelBackground;
+  final Color? requirementEdgeLabelBackground;
+
+  /// Line height of label text as a multiple of the font size (`redux-color`
+  /// labels use CSS `line-height: 1.5`). Null keeps the measurer's default.
+  final double? textLineHeight;
 
   /// Whether this theme colours items from [borderColorArray].
   bool get hasItemPalette => borderColorArray.isNotEmpty;
@@ -665,6 +690,13 @@ class MermaidTheme {
         nodeShadow: nodeShadow,
         borderColorArray: borderColorArray,
         bkgColorArray: bkgColorArray,
+        compositeBackground: compositeBackground,
+        compositeTitleBackground: compositeTitleBackground,
+        compositeBorder: compositeBorder,
+        stateEdgeLabelBackground: stateEdgeLabelBackground,
+        erEdgeLabelBackground: erEdgeLabelBackground,
+        requirementEdgeLabelBackground: requirementEdgeLabelBackground,
+        textLineHeight: textLineHeight,
       );
 
   List<Object> get _equalityValues => [
@@ -754,6 +786,13 @@ class MermaidTheme {
         borderColorArray.length,
         ...borderColorArray,
         ...bkgColorArray,
+        ?compositeBackground,
+        ?compositeTitleBackground,
+        ?compositeBorder,
+        ?stateEdgeLabelBackground,
+        ?erEdgeLabelBackground,
+        ?requirementEdgeLabelBackground,
+        ?textLineHeight,
       ];
 
   /// Two themes are equal when every palette value matches, not just the base
@@ -1155,11 +1194,47 @@ class MermaidTheme {
     mainBkg: Color(0xffffffff),
     clusterBkg: Color(0xfff9f9fb),
     clusterBorder: Color(0xffbdbccc),
-    titleColor: Color(0xff28253d),
-    // Provisional until checked against rendered output.
-    edgeLabelBackground: Color(0xffffffff),
+    // Resolved values (spec part 1, read from mermaid.js 12.4.1).
+    titleColor: Color(0xff000000),
+    edgeLabelBackground: Color(0xffcccccc),
     fontFamily: '"Recursive Variable", arial, sans-serif',
     fontSize: 14,
+    textLineHeight: 1.5,
+    compositeBackground: Color(0xffffffff),
+    compositeTitleBackground: Color(0xfff9f9fb),
+    compositeBorder: Color(0xff28253d),
+    stateEdgeLabelBackground: Color(0xffffffff),
+    erEdgeLabelBackground: Color(0xffffffff),
+    requirementEdgeLabelBackground: Color(0xffffffff),
+    actorBkg: Color(0xffffffff),
+    actorBorder: Color(0xff28253d),
+    actorLineColor: Color(0xff28253d),
+    actorTextColor: Color(0xff28253d),
+    signalColor: Color(0xff28253d),
+    signalTextColor: Color(0xff28253d),
+    labelBoxBkgColor: Color(0xffffffff),
+    labelBoxBorderColor: Color(0xff28253d),
+    labelTextColor: Color(0xff28253d),
+    loopTextColor: Color(0xff28253d),
+    activationBkgColor: Color(0xffcccccc),
+    activationBorderColor: Color(0xffb3b3b3),
+    relationColor: Color(0xff000000),
+    relationLabelBackground: Color(0xffffffff),
+    relationLabelColor: Color(0xff28253d),
+    requirementBackground: Color(0xffffffff),
+    requirementBorderColor: Color(0xff28253d),
+    requirementTextColor: Color(0xff28253d),
+    vennTitleTextColor: Color(0xff000000),
+    vennSetTextColor: Color(0xff28253d),
+    // venn1..8 = borderColorArray[0..7].
+    venn1: Color(0xffe879f9),
+    venn2: Color(0xff2dd4bf),
+    venn3: Color(0xfffb923c),
+    venn4: Color(0xff22d3ee),
+    venn5: Color(0xff4ade80),
+    venn6: Color(0xffa78bfa),
+    venn7: Color(0xfff87171),
+    venn8: Color(0xfffacc15),
     noteBkgColor: Color(0xfffff5ad),
     noteTextColor: Color(0xff28253d),
     noteBorderColor: Color(0xfffacc15),
