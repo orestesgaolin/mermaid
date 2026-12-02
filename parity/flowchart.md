@@ -115,3 +115,13 @@ The Dart renderer defaults to native ELK. Eight flowcharts in the [Mermaid.js 12
   - Self-loops and invisible edges take no part.
   - Edges inside a subgraph with its own `direction` are not hopped against outer edges.
   - State diagrams with ELK get no hops. Their port placement and edge ends do change (see `parity/stateDiagram.md`).
+
+## mermaid.js 12 default look (`redux-color` + `neo`)
+- Upstream: mermaid.js 12.4.1 draws flowcharts with theme `redux-color` and look `neo` (spec `build/mermaid12_look_spec.md`, parts 3, 4 and 11). Nodes are white with a 2px `#28253D` border and a hard (+4, +4) 6% black shadow; per-shape neo paddings (`shapes/*.ts`, `node.look === 'neo'`) and `flowchart.minNodeWidth` 120 size them; `flowchart.wrappingWidth` is 120. Subgraphs take `borderColorArray`/`bkgColorArray` slot N (`flowDb.ts`, declaration order, parent first, mod 12) with a 1px border and the shadow. Edges are `#000000` 2px, dotted edges 2/2 dashes; the `-margin` markers sit 4px (point) before the node, and an inline dash array leaves 4px (point) or 12.5px (circle, cross) of the line out under the marker. Edge labels sit on an opaque `#CCCCCC` box the size of the text.
+- Ours: `flow_layout.dart`, only when `theme.look == MermaidLook.neo`, for dagre and ELK: `_resolveNodeStyle` (stroke width, shadow), `_Shape.forNeoNode` (paddings, min width, rounded rx `theme.nodeRadius`, sine-wave `doc`), `_resolveClusterStyle` (palette slot from `clusterSlots`, `classDef`/`style` applied on top, no-palette border `nodeBorder`), `_neoMarker`/`_neoMarkerOffset`/`_neoMarkerGap` (the gap is cut from the drawn path, `_trimPolyline`, instead of a dash array), `_edgeLabelGroup` (no padding, no radius), `FlowchartConfig.nodeWrappingWidth`/`effectiveMinNodeWidth` (an explicit `wrappingWidth`/`minNodeWidth` wins). Labels wrap at browser break opportunities only (`_wrapLabelAtSpaces`, simplified UAX #14); a word wider than the limit stays whole. ELK clusters use ELK's bounds (24px padding) without the classic 8px extra. Classic output is unchanged.
+- Deviations:
+  - A word wider than the wrap width still breaks after its underscores (as the classic wrap does); the browser keeps `snake_case` whole.
+  - Font Awesome icons (`fa:fa-…`) are not drawn, so such labels are one line shorter than upstream.
+  - Shapes without a neo constant in the table (bolt, hourglass, ellipse, …) keep their classic paddings but get the 120 minimum width. `div-rect` keeps its classic geometry.
+  - ELK cluster title band is about 2px taller than upstream (50 vs 48 from the cluster top to the first member).
+  - Dagre clusters keep the classic 8px padding round their members.

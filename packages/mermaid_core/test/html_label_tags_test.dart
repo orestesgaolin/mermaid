@@ -328,6 +328,9 @@ kanban
     test('each line of a multi-line styled label is one <text>', () {
       final svg = renderSceneToSvg(
         _renderer.render(
+          // Wide enough that only the <br/> breaks the label (the mermaid.js
+          // 12 default of 120 also wraps the second line).
+          '%%{init: {"flowchart": {"wrappingWidth": 200}}}%%\n'
           'flowchart TD\n'
           '  E["<b>Endpoint</b><br/>Receives <i>external</i> requests"]\n',
         ),
