@@ -1,0 +1,115 @@
+name: Publish elk
+
+# pub.dev automated publishing for `elk` expects tags `elk-v{{version}}`
+# from this repository, in the `pub.dev` environment.
+on:
+  push:
+    tags:
+      - 'elk-v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Validate release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.9
+          channel: stable
+          cache: true
+
+      - name: Check tag and package version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#elk-v}"
+          elk_version="$(sed -n 's/^version: //p' packages/elk/pubspec.yaml)"
+          if [[ "$elk_version" != "$version" ]]; then
+            echo "Tag version: $version"
+            echo "elk version: $elk_version"
+            exit 1
+          fi
+
+      - name: Check tag commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Check changelog entry
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#elk-v}"
+          grep --quiet --line-regexp "## $version" packages/elk/CHANGELOG.md || {
+            echo "packages/elk/CHANGELOG.md has no '## $version' section"
+            exit 1
+          }
+
+      # The workspace includes Flutter packages, so resolve it with Flutter.
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze, test, and dry-run publish
+        run: |
+          dart analyze --fatal-infos packages/elk
+          dart test packages/elk
+          (cd packages/elk && dart pub publish --dry-run)
+
+  publish:
+    name: Approve and publish
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.9
+          channel: stable
+          cache: true
+
+      # setup-dart exchanges GitHub's OIDC identity for the short-lived
+      # pub.dev token used by `dart pub publish`.
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.12.2
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Publish elk
+        working-directory: packages/elk
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#elk-v}"
+          if curl --fail --silent https://pub.dev/api/packages/elk \
+            | jq --exit-status --arg version "$version" 'any(.versions[]; .version == $version)' >/dev/null; then
+            echo "elk $version is already published"
+          else
+            dart pub publish --force
+          fi
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#elk-v}"
+          # The release notes are this version's section of the changelog.
+          awk -v heading="## $version" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' packages/elk/CHANGELOG.md > release-notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "GitHub release $GITHUB_REF_NAME already exists"
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --latest=false
+          fi
