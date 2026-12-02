@@ -109,3 +109,8 @@ Notes / known minor gaps:
 - **Opacity** — no change needed: fill-opacity 0.1 and stroke alpha 0.95 were already applied via `withOpacity` on ARGB colors (the deferred "no opacity field" concern was already worked around by folding alpha into the color, which the backends honor).
 
 Discrepancies 7 and 16 are now fully theme-driven (not approximated). The remaining open items (area-proportional venn.js packing exactness for ≥3 sets, foreignObject HTML auto-wrap, true lens-path styled fill, hand-drawn look) are layout-engine / IR-primitive limitations, not default-render color gaps — default render now matches mermaid.js and adapts across themes.
+
+## mermaid.js 12 default look (`redux-color` + `neo`)
+- Upstream 12.4.1: the `neo` look has no effect on venn (`vennRenderer.ts` only branches on `handDrawn`); no shadows. Circles read `venn1..venn8` = `borderColorArray[0..7]`, so the cycle is 8, not 12. Set labels `darken(c, 30)` at 24 px, intersection and text-node labels `vennSetTextColor` (#28253D), title 32 px `vennTitleTextColor` (#000000), font Recursive.
+- Ours: no code change needed. `layoutVenn` already reads `theme.venn`, `vennSetTextColor`, `vennTitleTextColor` and `theme.fontFamily`, and `MermaidTheme.reduxColorTheme` carries the resolved values. Checked on a 9-set diagram under the default resolved theme: circles `#E879F9 #2DD4BF #FB923C ...`, the 9th set back to `#E879F9`; labels rgb(181,9,208), rgb(18,86,78), rgb(155,71,3) as in `o12/venn-many.svg`; title #000000 32 px; no shadow.
+- Remaining differences (not part of the look): for three equal sets our solver rotates the layout (A on top) where venn.js puts C on top; the title band is the measured line box instead of `48 * scale`, so circles sit about 20 px lower.

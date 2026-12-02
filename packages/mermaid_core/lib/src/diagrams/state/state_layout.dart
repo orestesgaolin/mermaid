@@ -14,9 +14,11 @@ import '../../edge_geometry.dart';
 import '../../geometry.dart';
 import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
+import '../../line_jumps.dart';
 import '../../text/markdown_label.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
+import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
 import '../flowchart/elk_adapter.dart';
@@ -82,6 +84,7 @@ RenderScene layoutStateDiagram(
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
   StateConfig config = const StateConfig(),
+  ElkLineHops lineHops = ElkLineHops.arc,
 }) {
   final options = elkOptions ?? resolveElkConfig('');
   return _scopeLayout(
@@ -94,7 +97,49 @@ RenderScene layoutStateDiagram(
     elkOptions: options,
     straightenElkEdges: straightenElkEdges,
     orientFeedbackEdges: orientFeedbackEdges,
+    lineHops: lineHops,
+    slots: _compositeSlots(diagram, theme),
   ).run();
+}
+
+/// Whether the author styled [s] with `class`/`classDef` or `style`
+/// (upstream `dataFetcher` `userStyled`).
+bool _userStyled(StateNode s) => s.cssClasses.isNotEmpty || s.styles.isNotEmpty;
+
+/// Palette slot of each composite under the `neo` look with a per-item
+/// palette (upstream `dataFetcher` `colorSlotFor`). Slots are handed out once
+/// for the whole diagram, in a pre-order walk of the containment tree, so a
+/// composite that is laid out on its own keeps its colour. A styled composite
+/// spends its slot but maps to null (no palette colour). Concurrency regions
+/// use the slot of their composite and spend none.
+Map<String, int?> _compositeSlots(StateDiagram d, MermaidTheme theme) {
+  if (theme.look != MermaidLook.neo || !theme.hasItemPalette) return const {};
+  final order = <String>[...d.compositeOrder];
+  if (order.isEmpty) {
+    void walk(String id) {
+      final s = d.states[id];
+      if (s == null) return;
+      if (s.kind == StateKind.composite) order.add(id);
+      for (final child in s.children) {
+        walk(child);
+      }
+    }
+
+    for (final s in d.states.values) {
+      if (s.parent == null) walk(s.id);
+    }
+  }
+  final slots = <String, int?>{};
+  var next = 0;
+  for (final id in order) {
+    final s = d.states[id];
+    if (s == null || s.kind != StateKind.composite || slots.containsKey(id)) {
+      continue;
+    }
+    final slot = next++;
+    slots[id] = _userStyled(s) ? null : slot;
+  }
+  return slots;
 }
 
 /// A composite laid out on its own: its scene nodes and their bounds, before
@@ -174,6 +219,8 @@ _StateLayout _scopeLayout(
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
   required bool orientFeedbackEdges,
+  required ElkLineHops lineHops,
+  required Map<String, int?> slots,
   String? frameId,
   int depthOffset = 0,
   double rankSpacingDelta = 0,
@@ -262,6 +309,8 @@ _StateLayout _scopeLayout(
       elkOptions: elkOptions,
       straightenElkEdges: straightenElkEdges,
       orientFeedbackEdges: orientFeedbackEdges,
+      lineHops: lineHops,
+      slots: slots,
       frameId: root,
       depthOffset: depthOffset + depthOf(root),
       rankSpacingDelta: rankSpacingDelta + 25,
@@ -308,6 +357,8 @@ _StateLayout _scopeLayout(
     elkOptions,
     straightenElkEdges,
     orientFeedbackEdges,
+    lineHops: lineHops,
+    slots: slots,
     extracted: extracted,
     depthOffset: depthOffset,
     rankSpacingDelta: rankSpacingDelta,
@@ -338,15 +389,14 @@ class _StateLayout {
     this.elkOptions,
     this.straightenElkEdges,
     this.orientFeedbackEdges, {
+    this.lineHops = ElkLineHops.arc,
+    this.slots = const {},
     this.extracted = const {},
     this.depthOffset = 0,
     this.rankSpacingDelta = 0,
     this.transitionIndices,
     this.noteIndices,
-  }) : baseStyle = TextStyleSpec(
-         fontFamily: theme.fontFamily,
-         fontSize: theme.fontSize,
-       );
+  }) : baseStyle = themeTextStyle(theme);
 
   final StateDiagram diagram;
   final TextMeasurer measurer;
@@ -357,6 +407,32 @@ class _StateLayout {
   final bool straightenElkEdges;
   final bool orientFeedbackEdges;
   final TextStyleSpec baseStyle;
+
+  /// How ELK transitions hop over each other under the `neo` look.
+  final ElkLineHops lineHops;
+
+  /// Palette slot of each composite (see [_compositeSlots]); null for a
+  /// styled composite. Empty without a per-item palette.
+  final Map<String, int?> slots;
+
+  /// The mermaid.js 12 `neo` look: 2 px borders, rounded states, drop
+  /// shadows and palette-coloured composites.
+  bool get _neo => theme.look == MermaidLook.neo;
+
+  /// Composite corner radius: the theme `radius` (12) in neo. Plain states
+  /// keep `state.radius` (5): upstream's `rect.basic{rx:5px}` rule wins over
+  /// the neo attribute.
+  double get _compositeRadius =>
+      _neo && theme.nodeRadius > 0 ? theme.nodeRadius : config.radius;
+
+  /// Fork and join bar thickness (upstream `forkJoin` shape draws 10 in neo).
+  double get _forkThickness => _neo ? 10 : config.forkHeight;
+
+  /// State outline width: the theme's `strokeWidth` (2) in neo.
+  double get _nodeStrokeWidth => _neo ? theme.strokeWidth : 1;
+
+  /// Note padding (upstream `note` shape: 15 in neo).
+  double get _notePadding => _neo ? 15 : config.noteMargin;
 
   /// Composites laid out on their own (see [_scopeLayout]); each is one box
   /// here.
@@ -431,8 +507,9 @@ class _StateLayout {
       final size = labels.measure(n.text, baseStyle, maxWidth: 200);
       noteBoxes[i] = _Placed(
         StateNode(id: '__note$i', label: LabelText(n.text.text)),
-        size.width + 2 * config.noteMargin,
-        size.height + 2 * config.noteMargin,
+        (_neo ? math.max(config.minNodeWidth, size.width) : size.width) +
+            2 * _notePadding,
+        size.height + 2 * _notePadding,
         size,
       );
     }
@@ -626,49 +703,111 @@ class _StateLayout {
       clusterRects[s.id] = rect;
       final titleY = rect.top + 4;
       final dividerY = titleY + titleSize.height + 4;
-      clusterNodes.add(
-        SceneGroup(
-          id: s.id,
-          role: SceneGroupRole.cluster,
-          semanticLabel: s.label.text,
-          children: [
-            // Outer rect uses compositeTitleBackground (= mainBkg) so the title
-            // band is tinted; inner region below the divider uses the background.
-            SceneShape(
-              geometry: RectGeometry(rect, rx: 5, ry: 5),
-              fill: Fill(theme.mainBkg),
-              stroke: Stroke(color: theme.nodeBorder),
-            ),
-            SceneShape(
-              geometry: RectGeometry(
-                Rect.fromLTRB(rect.left, dividerY, rect.right, rect.bottom),
+      final neoColors = _neo ? _neoCompositeColors(s) : null;
+      if (neoColors != null) {
+        // upstream `roundedWithTitle`: the outer rect shows as the tinted
+        // title band, the inner (body) rect starts 2 px below the title and
+        // ends 4 px above the outer bottom edge.
+        final bodyTop = rect.top + titleSize.height + 2;
+        final bodyBottom = math.max(bodyTop, rect.bottom - 4);
+        clusterNodes.add(
+          SceneGroup(
+            id: s.id,
+            role: SceneGroupRole.cluster,
+            semanticLabel: s.label.text,
+            children: [
+              SceneShape(
+                geometry: RectGeometry(
+                  rect,
+                  rx: _compositeRadius,
+                  ry: _compositeRadius,
+                ),
+                fill: Fill(neoColors.title),
+                stroke: Stroke(
+                  color: neoColors.border,
+                  width: theme.strokeWidth,
+                ),
+                shadow: neoNodeShadow(theme),
               ),
-              fill: Fill(_compositeBodyColor(s)),
-            ),
-            // Title band.
-            ...labels.paint(
-              s.label,
-              bounds: Rect.fromLTWH(
-                rect.center.x - titleSize.width / 2,
-                titleY,
-                titleSize.width,
-                titleSize.height,
+              SceneShape(
+                geometry: RectGeometry(
+                  Rect.fromLTRB(rect.left, bodyTop, rect.right, bodyBottom),
+                ),
+                fill: Fill(neoColors.body),
+                stroke: Stroke(
+                  color: neoColors.border,
+                  width: theme.strokeWidth,
+                ),
               ),
-              style: baseStyle,
-              color: theme.textColor,
-            ),
-            SceneShape(
-              geometry: PathGeometry([
-                MoveTo(Point(rect.left, dividerY)),
-                LineTo(Point(rect.right, dividerY)),
-              ]),
-              stroke: Stroke(color: theme.nodeBorder),
-            ),
-          ],
-        ),
-      );
+              ...labels.paint(
+                s.label,
+                bounds: Rect.fromLTWH(
+                  rect.center.x - titleSize.width / 2,
+                  rect.top + 1,
+                  titleSize.width,
+                  titleSize.height,
+                ),
+                style: baseStyle,
+                color: neoColors.text,
+              ),
+            ],
+          ),
+        );
+      }
+      if (neoColors == null) {
+        clusterNodes.add(
+          SceneGroup(
+            id: s.id,
+            role: SceneGroupRole.cluster,
+            semanticLabel: s.label.text,
+            children: [
+              // Outer rect uses compositeTitleBackground (= mainBkg) so the title
+              // band is tinted; inner region below the divider uses the background.
+              SceneShape(
+                geometry: RectGeometry(rect, rx: 5, ry: 5),
+                fill: Fill(theme.mainBkg),
+                stroke: Stroke(color: theme.nodeBorder),
+              ),
+              SceneShape(
+                geometry: RectGeometry(
+                  Rect.fromLTRB(rect.left, dividerY, rect.right, rect.bottom),
+                ),
+                fill: Fill(_compositeBodyColor(s)),
+              ),
+              // Title band.
+              ...labels.paint(
+                s.label,
+                bounds: Rect.fromLTWH(
+                  rect.center.x - titleSize.width / 2,
+                  titleY,
+                  titleSize.width,
+                  titleSize.height,
+                ),
+                style: baseStyle,
+                color: theme.textColor,
+              ),
+              SceneShape(
+                geometry: PathGeometry([
+                  MoveTo(Point(rect.left, dividerY)),
+                  LineTo(Point(rect.right, dividerY)),
+                ]),
+                stroke: Stroke(color: theme.nodeBorder),
+              ),
+            ],
+          ),
+        );
+      }
 
-      // Concurrency regions: dashed dividers in the gaps between region groups.
+      // Concurrency regions: dashed dividers in the gaps between region
+      // groups. Under neo they take the composite's colour and upstream's
+      // `rect.divider` stroke (2 px, dashed 10,10).
+      final dividerStroke = neoColors != null
+          ? Stroke(
+              color: neoColors.border,
+              width: theme.strokeWidth,
+              dash: const [10, 10],
+            )
+          : Stroke(color: theme.nodeBorder, width: 1, dash: const [4, 3]);
       if (s.regions.length > 1) {
         Rect? regionBounds(List<String> ids) {
           Rect? b;
@@ -698,11 +837,7 @@ class _StateLayout {
                   MoveTo(Point(x, titleY + titleSize.height + 4)),
                   LineTo(Point(x, rect.bottom)),
                 ]),
-                stroke: Stroke(
-                  color: theme.nodeBorder,
-                  width: 1,
-                  dash: const [4, 3],
-                ),
+                stroke: dividerStroke,
               ),
             );
           } else {
@@ -713,11 +848,7 @@ class _StateLayout {
                   MoveTo(Point(rect.left, y)),
                   LineTo(Point(rect.right, y)),
                 ]),
-                stroke: Stroke(
-                  color: theme.nodeBorder,
-                  width: 1,
-                  dash: const [4, 3],
-                ),
+                stroke: dividerStroke,
               ),
             );
           }
@@ -726,6 +857,8 @@ class _StateLayout {
     }
 
     final selfLoopCount = <String, int>{};
+    // Index in [edgeNodes] → ELK route, for the neo rounded paths.
+    final roundedRoutes = <int, LineJumpEdge>{};
     for (var i = 0; i < diagram.transitions.length; i++) {
       final t = diagram.transitions[i];
       final (fromId, clusterFrom) = endpoint(t.from);
@@ -744,22 +877,16 @@ class _StateLayout {
         final c1 = Point(start.x + ext, start.y - ext * 0.3);
         final c2 = Point(end.x + ext, end.y + ext * 0.3);
         final endDir = direction(c2, end);
+        final tip = _neo ? end - endDir * _barbGap : end;
         final children = <SceneNode>[
           SceneShape(
             geometry: PathGeometry([
               MoveTo(start),
-              CubicTo(c1, c2, end - endDir * 8),
+              CubicTo(c1, c2, tip - endDir * (_neo ? _barbOverhang : 8)),
             ]),
-            stroke: Stroke(color: theme.lineColor, width: 1),
+            stroke: _transitionStroke,
           ),
-          SceneShape(
-            geometry: PolygonGeometry([
-              end,
-              end - endDir * 10 + Point(-endDir.y, endDir.x) * 5,
-              end - endDir * 10 - Point(-endDir.y, endDir.x) * 5,
-            ]),
-            fill: Fill(theme.arrowheadColor),
-          ),
+          _arrowHead(tip, endDir),
           if (labelSize != null)
             ...labels.paint(
               t.label!,
@@ -866,9 +993,24 @@ class _StateLayout {
         );
       }
 
-      final endTip = points.last;
+      // The route before marker shortening; line hops are found on it.
+      final route = List<Point>.of(points);
+      var endTip = points.last;
       final endDir = direction(points[points.length - 2], endTip);
-      points[points.length - 1] = endTip - endDir * 8;
+      if (_neo) {
+        // upstream `barbEnd-margin`: the barb tip stops 3.5 px before the
+        // target and the line ends 2 px behind the tip.
+        endTip = endTip - endDir * _barbGap;
+        points[points.length - 1] = endTip - endDir * _barbOverhang;
+      } else {
+        points[points.length - 1] = endTip - endDir * 8;
+      }
+      if (_neo && useElk) {
+        roundedRoutes[edgeNodes.length] = LineJumpEdge(
+          points: route,
+          drawPoints: points,
+        );
+      }
 
       edgeNodes.add(
         SceneGroup(
@@ -880,16 +1022,9 @@ class _StateLayout {
               geometry: PathGeometry(
                 useElk ? _linearPath(points) : curveBasis(points),
               ),
-              stroke: Stroke(color: theme.lineColor, width: 1),
+              stroke: _transitionStroke,
             ),
-            SceneShape(
-              geometry: PolygonGeometry([
-                endTip,
-                endTip - endDir * 10 + Point(-endDir.y, endDir.x) * 5,
-                endTip - endDir * 10 - Point(-endDir.y, endDir.x) * 5,
-              ]),
-              fill: Fill(theme.arrowheadColor),
-            ),
+            _arrowHead(endTip, endDir),
           ],
         ),
       );
@@ -907,11 +1042,21 @@ class _StateLayout {
             role: SceneGroupRole.edgeLabel,
             children: [
               SceneShape(
-                geometry: RectGeometry(
-                  Rect.fromCenter(c, labelSize.width + 4, labelSize.height + 4),
-                  rx: 2,
-                  ry: 2,
-                ),
+                // neo: the label background is the text box itself, with no
+                // padding and square corners (upstream `.edgeLabel p`).
+                geometry: _neo
+                    ? RectGeometry(
+                        Rect.fromCenter(c, labelSize.width, labelSize.height),
+                      )
+                    : RectGeometry(
+                        Rect.fromCenter(
+                          c,
+                          labelSize.width + 4,
+                          labelSize.height + 4,
+                        ),
+                        rx: 2,
+                        ry: 2,
+                      ),
                 // Opaque background (the theme colour already carries its alpha) so
                 // the edge line doesn't show through the label.
                 fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
@@ -929,6 +1074,27 @@ class _StateLayout {
       }
     }
 
+    // neo: ELK routes get rounded bends and hops where they cross.
+    if (roundedRoutes.isNotEmpty) {
+      final at = roundedRoutes.keys.toList();
+      final paths = roundedEdgePathsWithJumps([
+        for (final k in at) roundedRoutes[k]!,
+      ], hops: lineHops);
+      for (var j = 0; j < at.length; j++) {
+        final group = edgeNodes[at[j]] as SceneGroup;
+        final line = group.children.first as SceneShape;
+        edgeNodes[at[j]] = SceneGroup(
+          id: group.id,
+          role: group.role,
+          semanticLabel: group.semanticLabel,
+          children: [
+            SceneShape(geometry: PathGeometry(paths[j]), stroke: line.stroke),
+            ...group.children.skip(1),
+          ],
+        );
+      }
+    }
+
     // Notes + dashed connectors.
     for (var i = 0; i < diagram.notes.length; i++) {
       final b = noteBoxes[i]!;
@@ -942,7 +1108,7 @@ class _StateLayout {
             ]),
             stroke: Stroke(
               color: theme.lineColor,
-              width: 1,
+              width: _neo ? theme.strokeWidth : 1,
               dash: const [2, 2],
             ),
           ),
@@ -953,14 +1119,20 @@ class _StateLayout {
           id: '__note${_noteId(i)}',
           role: SceneGroupRole.annotation,
           children: [
+            // neo: the note outline is the node border colour, not
+            // `noteBorderColor` (upstream `[data-look="neo"].node path`
+            // wins over the attribute).
             SceneShape(
               geometry: RectGeometry(b.rect),
               fill: Fill(theme.noteBkgColor),
-              stroke: Stroke(color: theme.noteBorderColor),
+              stroke: _neo
+                  ? Stroke(color: theme.nodeBorder, width: theme.strokeWidth)
+                  : Stroke(color: theme.noteBorderColor),
+              shadow: neoNodeShadow(theme),
             ),
             ...labels.paint(
               diagram.notes[i].text,
-              bounds: b.rect.inflate(-_padding),
+              bounds: b.rect.inflate(-(_neo ? _notePadding : _padding)),
               style: baseStyle,
               color: theme.noteTextColor,
               maxWidth: 200,
@@ -1023,13 +1195,80 @@ class _StateLayout {
     );
   }
 
-  Color _compositeBodyColor(StateNode state) {
+  /// Gap between the neo barb tip and the target border, and how far the
+  /// line runs behind the tip (upstream `barbEnd-margin`, refX 17 on a barb
+  /// that reaches x 19, with the path shortened 5.5 px).
+  static const double _barbGap = 3.5;
+  static const double _barbOverhang = 2;
+
+  Stroke get _transitionStroke =>
+      Stroke(color: theme.lineColor, width: _neo ? theme.strokeWidth : 1);
+
+  /// The transition arrow head with its tip at [tip], pointing along [dir].
+  /// Neo draws upstream's barb (`M 19,7 L11,14 L13,7 L11,0 Z`: 8 long,
+  /// 14 wide, notched 6 behind the tip); classic a 10 × 10 triangle.
+  SceneShape _arrowHead(Point tip, Point dir) {
+    final normal = Point(-dir.y, dir.x);
+    return SceneShape(
+      geometry: PolygonGeometry(
+        _neo
+            ? [
+                tip,
+                tip - dir * 8 + normal * 7,
+                tip - dir * 6,
+                tip - dir * 8 - normal * 7,
+              ]
+            : [tip, tip - dir * 10 + normal * 5, tip - dir * 10 - normal * 5],
+      ),
+      fill: Fill(theme.arrowheadColor),
+    );
+  }
+
+  /// Outline, title band, body and title colours of composite [s] under the
+  /// neo look (upstream `state/styles.js`): its palette slot when it has
+  /// one, else the uncoloured composite (white band, dark outline). A
+  /// `classDef`/`style` on the composite paints the body and outline.
+  ({Color border, Color title, Color body, Color text}) _neoCompositeColors(
+    StateNode s,
+  ) {
+    final slot = slots[s.id];
+    var border =
+        (slot == null ? null : paletteBorder(theme, slot)) ??
+        theme.compositeBorder ??
+        theme.nodeBorder;
+    final title =
+        (slot == null ? null : paletteBackground(theme, slot)) ??
+        theme.compositeBackground ??
+        theme.mainBkg;
+    var body = _depth(s).isEven
+        ? theme.compositeBackground ?? theme.background
+        : theme.compositeTitleBackground ?? _compositeBodyColor(s);
+    var text = theme.textColor;
+    for (final styles in [
+      for (final c in s.cssClasses) diagram.classDefs[c],
+      s.styles,
+    ]) {
+      if (styles == null) continue;
+      body = Color.tryParse(styles['fill'] ?? '') ?? body;
+      border = Color.tryParse(styles['stroke'] ?? '') ?? border;
+      text = Color.tryParse(styles['color'] ?? '') ?? text;
+    }
+    return (border: border, title: title, body: body, text: text);
+  }
+
+  /// Nesting depth of [state] in the whole diagram.
+  int _depth(StateNode state) {
     var depth = depthOffset;
     var parentId = state.parent;
     while (parentId != null) {
       depth++;
       parentId = diagram.states[parentId]?.parent;
     }
+    return depth;
+  }
+
+  Color _compositeBodyColor(StateNode state) {
+    final depth = _depth(state);
     if (depth.isEven) return theme.background;
 
     // Mermaid alternates nested composite bodies with altBackground. The core
@@ -1109,8 +1348,8 @@ class _StateLayout {
         return _Placed(s, 28, 28, Size.zero);
       case StateKind.fork || StateKind.join:
         return horizontal
-            ? _Placed(s, config.forkHeight, config.forkWidth, Size.zero)
-            : _Placed(s, config.forkWidth, config.forkHeight, Size.zero);
+            ? _Placed(s, _forkThickness, config.forkWidth, Size.zero)
+            : _Placed(s, config.forkWidth, _forkThickness, Size.zero);
       case StateKind.history || StateKind.historyDeep:
         return _Placed(s, 26, 26, Size.zero);
       case StateKind.normal || StateKind.composite:
@@ -1142,10 +1381,14 @@ class _StateLayout {
     }
     var fill = theme.mainBkg;
     var stroke = theme.nodeBorder;
+    var textColor = theme.textColor;
     void apply(Map<String, String>? styles) {
       if (styles == null) return;
       fill = Color.tryParse(styles['fill'] ?? '') ?? fill;
       stroke = Color.tryParse(styles['stroke'] ?? '') ?? stroke;
+      // neo: a classDef/style `color` paints the label (upstream compiles
+      // it to the label's CSS `color`).
+      if (_neo) textColor = Color.tryParse(styles['color'] ?? '') ?? textColor;
     }
 
     apply(diagram.classDefs['default']);
@@ -1161,6 +1404,8 @@ class _StateLayout {
           SceneShape(
             geometry: CircleGeometry(p.center, 7),
             fill: Fill(theme.lineColor),
+            stroke: _neo ? Stroke(color: theme.nodeBorder) : null,
+            shadow: neoSmallShadow(theme),
           ),
         );
       case StateKind.end:
@@ -1168,7 +1413,11 @@ class _StateLayout {
           SceneShape(
             geometry: CircleGeometry(p.center, 7),
             fill: Fill(theme.background),
-            stroke: Stroke(color: theme.lineColor, width: 2),
+            stroke: Stroke(
+              color: _neo ? theme.nodeBorder : theme.lineColor,
+              width: 2,
+            ),
+            shadow: neoSmallShadow(theme),
           ),
           SceneShape(
             geometry: CircleGeometry(p.center, 2.5),
@@ -1185,7 +1434,7 @@ class _StateLayout {
               p.center + const Point(-14, 0),
             ]),
             fill: Fill(fill),
-            stroke: Stroke(color: stroke),
+            stroke: Stroke(color: stroke, width: _nodeStrokeWidth),
           ),
         );
       case StateKind.fork || StateKind.join:
@@ -1193,7 +1442,9 @@ class _StateLayout {
           SceneShape(
             geometry: RectGeometry(p.rect),
             fill: Fill(theme.lineColor),
-            stroke: Stroke(color: theme.lineColor),
+            stroke: _neo
+                ? Stroke(color: theme.nodeBorder, width: theme.strokeWidth)
+                : Stroke(color: theme.lineColor),
           ),
         );
       case StateKind.history || StateKind.historyDeep:
@@ -1202,7 +1453,8 @@ class _StateLayout {
           SceneShape(
             geometry: CircleGeometry(p.center, 13),
             fill: Fill(fill),
-            stroke: Stroke(color: stroke),
+            stroke: Stroke(color: stroke, width: _nodeStrokeWidth),
+            shadow: neoNodeShadow(theme),
           ),
         );
         children.add(
@@ -1210,7 +1462,7 @@ class _StateLayout {
             text: s.kind == StateKind.historyDeep ? 'H*' : 'H',
             bounds: Rect.fromCenter(p.center, 26, 18),
             style: baseStyle,
-            color: theme.textColor,
+            color: textColor,
           ),
         );
       case StateKind.normal || StateKind.composite:
@@ -1222,7 +1474,8 @@ class _StateLayout {
               ry: config.radius,
             ),
             fill: Fill(fill),
-            stroke: Stroke(color: stroke),
+            stroke: Stroke(color: stroke, width: _nodeStrokeWidth),
+            shadow: neoNodeShadow(theme),
           ),
           ...labels.paint(
             s.label,
@@ -1232,7 +1485,7 @@ class _StateLayout {
               p.labelSize.height,
             ),
             style: baseStyle,
-            color: theme.textColor,
+            color: textColor,
             maxWidth: useElk ? config.wrappingWidth : 200,
           ),
         ]);

@@ -13,6 +13,7 @@ class StateDiagram {
     this.classDefs = const {},
     this.direction = FlowDirection.tb,
     this.compositeDirections = const {},
+    this.compositeOrder = const [],
     this.title,
   });
 
@@ -28,6 +29,11 @@ class StateDiagram {
   /// composite without one lays out top to bottom (upstream
   /// DEFAULT_NESTED_DOC_DIR).
   final Map<String, FlowDirection> compositeDirections;
+
+  /// Composite ids in the order their `state X {` blocks open in the source,
+  /// which is a pre-order walk of the containment tree (upstream
+  /// `dataFetcher` hands out palette slots in this order).
+  final List<String> compositeOrder;
   final String? title;
 }
 
