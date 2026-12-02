@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Give every graph in the hierarchy its own random generator, seeded like
+  ELK's `GraphConfigurator`. A nested `INCLUDE_CHILDREN` graph no longer draws
+  barycenter perturbations from its parent's generator when the cycle breaker
+  did not create one (for example `DEPTH_FIRST`), which could mirror a layer
+  compared with elkjs.
+
 - Lay out a `SEPARATE_CHILDREN` compound inside an `INCLUDE_CHILDREN`
   hierarchy on its own first, as ELK's recursive layout engine does. Its
   connected components are now split and packed in rows, as in elkjs.

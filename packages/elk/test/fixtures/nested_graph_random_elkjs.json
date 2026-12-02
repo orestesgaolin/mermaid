@@ -1,0 +1,283 @@
+{
+ "elkjsVersion": "0.12.2",
+ "source": "mermaid.js 12.4.1 classDiagram with a namespace (ELK input captured from elk.layout)",
+ "input": {
+  "id": "root",
+  "layoutOptions": {
+   "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+   "elk.algorithm": "elk.layered",
+   "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+   "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
+   "elk.layered.mergeEdges": false,
+   "elk.direction": "DOWN",
+   "spacing.baseValue": 40,
+   "elk.layered.crossingMinimization.forceNodeModelOrder": false,
+   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+   "elk.layered.unnecessaryBendpoints": true,
+   "elk.layered.cycleBreaking.strategy": "DEPTH_FIRST",
+   "elk.layered.layering.strategy": "NETWORK_SIMPLEX",
+   "elk.layered.layering.coffmanGraham.layerBound": 4,
+   "elk.layered.wrapping.multiEdge.improveCuts": true,
+   "elk.layered.wrapping.multiEdge.improveWrappedEdges": true,
+   "elk.layered.edgeRouting.selfLoopDistribution": "EQUALLY",
+   "elk.layered.mergeHierarchyEdges": true,
+   "elk.spacing.portsSurrounding": "[top=12,left=12,bottom=12,right=12]"
+  },
+  "children": [
+   {
+    "id": "Shapes",
+    "layoutOptions": {
+     "nodeSize.constraints": "[MINIMUM_SIZE, NODE_LABELS]",
+     "nodeSize.minimum": "(65.703125, 0)",
+     "spacing.baseValue": 24,
+     "elk.layered.spacing.edgeNodeBetweenLayers": 30,
+     "elk.spacing.edgeEdge": 20,
+     "spacing.nodeNode": 50,
+     "elk.padding": "[top=24,left=24,bottom=24,right=24]",
+     "nodeLabels.placement": "[H_CENTER V_TOP, INSIDE]",
+     "elk.layered.mergeEdges": false,
+     "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
+     "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+     "elk.layered.cycleBreaking.strategy": "DEPTH_FIRST",
+     "elk.layered.nodePlacement.networkSimplex.nodeFlexibility": "PORT_POSITION",
+     "elk.spacing.portsSurrounding": "[top=12,left=12,bottom=12,right=12]",
+     "elk.hierarchyHandling": "INCLUDE_CHILDREN"
+    },
+    "labels": [
+     {
+      "text": "Shapes",
+      "width": 49.703125,
+      "height": 19
+     }
+    ],
+    "children": [
+     {
+      "id": "Shape",
+      "layoutOptions": {
+       "elk.hierarchyHandling": "INCLUDE_CHILDREN"
+      },
+      "width": 141.890625,
+      "height": 135
+     },
+     {
+      "id": "Circle",
+      "width": 63.765625,
+      "height": 81
+     }
+    ]
+   },
+   {
+    "id": "Animal",
+    "width": 157.4296875,
+    "height": 156
+   },
+   {
+    "id": "Dog",
+    "layoutOptions": {
+     "elk.hierarchyHandling": "INCLUDE_CHILDREN"
+    },
+    "width": 49.90625,
+    "height": 81
+   },
+   {
+    "id": "Cat",
+    "layoutOptions": {
+     "elk.hierarchyHandling": "INCLUDE_CHILDREN"
+    },
+    "width": 47.390625,
+    "height": 81
+   },
+   {
+    "id": "note0",
+    "width": 56.671875,
+    "height": 33
+   }
+  ],
+  "edges": [
+   {
+    "id": "edgeNote0",
+    "sources": [
+     "note0"
+    ],
+    "targets": [
+     "Dog"
+    ],
+    "labels": [
+     {
+      "text": "",
+      "width": 0,
+      "height": 0,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   },
+   {
+    "id": "id_Animal_Dog_1",
+    "sources": [
+     "Animal"
+    ],
+    "targets": [
+     "Dog"
+    ],
+    "labels": [
+     {
+      "text": "",
+      "width": 0,
+      "height": 0,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   },
+   {
+    "id": "id_Animal_Cat_2",
+    "sources": [
+     "Animal"
+    ],
+    "targets": [
+     "Cat"
+    ],
+    "labels": [
+     {
+      "text": "",
+      "width": 0,
+      "height": 0,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   },
+   {
+    "id": "id_Shape_Circle_3",
+    "sources": [
+     "Shape"
+    ],
+    "targets": [
+     "Circle"
+    ],
+    "labels": [
+     {
+      "text": "",
+      "width": 0,
+      "height": 0,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   },
+   {
+    "id": "id_Dog_Cat_4",
+    "sources": [
+     "Dog"
+    ],
+    "targets": [
+     "Cat"
+    ],
+    "labels": [
+     {
+      "text": "owns",
+      "width": 35.5625,
+      "height": 21,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   },
+   {
+    "id": "id_Cat_Shape_5",
+    "sources": [
+     "Cat"
+    ],
+    "targets": [
+     "Shape"
+    ],
+    "labels": [
+     {
+      "text": "",
+      "width": 0,
+      "height": 0,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   },
+   {
+    "id": "id_Dog_Shape_6",
+    "sources": [
+     "Dog"
+    ],
+    "targets": [
+     "Shape"
+    ],
+    "labels": [
+     {
+      "text": "uses",
+      "width": 32.203125,
+      "height": 21,
+      "layoutOptions": {
+       "edgeLabels.inline": "true",
+       "edgeLabels.placement": "CENTER"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "positions": {
+  "Shapes": [
+   38.1171875,
+   521,
+   189.890625,
+   312
+  ],
+  "Shape": [
+   24,
+   48,
+   141.890625,
+   135
+  ],
+  "Circle": [
+   63.0625,
+   207,
+   63.765625,
+   81
+  ],
+  "Animal": [
+   118.703125,
+   12,
+   157.4296875,
+   156
+  ],
+  "Dog": [
+   30.3984375,
+   208,
+   49.90625,
+   81
+  ],
+  "Cat": [
+   138.50130208333331,
+   390,
+   47.390625,
+   81
+  ],
+  "note0": [
+   22.03125,
+   135,
+   56.671875,
+   33
+  ]
+ }
+}

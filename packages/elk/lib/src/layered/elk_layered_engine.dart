@@ -1933,6 +1933,10 @@ class _Engine {
                 scope.greedySwitchThreshold)) {
       _greedySwitchGraphs[lg] = scope.greedySwitchType;
     }
+    // ELK's GraphConfigurator gives every graph its own Random(randomSeed).
+    if (lg.getProperty(cycleBreakingRandom) == null) {
+      lg.setProperty(cycleBreakingRandom, JavaRandom(1));
+    }
     _runProcessors(_preCrossminProcessors(lg), lg);
   }
 
