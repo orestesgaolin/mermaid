@@ -1485,7 +1485,8 @@ _Fragment _layoutGraph(
   // Group edges by unordered endpoint pair so straight-line engines (tidy-tree)
   // can fan out parallel/antiparallel edges instead of overlapping them into a
   // single line with arrowheads at both ends.
-  String pairKey(String a, String b) => a.compareTo(b) <= 0 ? '$a $b' : '$b $a';
+  String pairKey(String a, String b) =>
+      a.compareTo(b) <= 0 ? '$a\u0000$b' : '$b\u0000$a';
   // Only tidy-tree reads the groups.
   final pairEdges = <String, List<int>>{};
   for (var i = 0; useTidyTree && i < graph.edges.length; i++) {
