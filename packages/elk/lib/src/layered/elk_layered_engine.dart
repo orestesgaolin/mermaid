@@ -558,7 +558,12 @@ class _Engine {
                   hierarchyMode == _HierarchyMode.includeChildren &&
                   childHierarchy == _HierarchyMode.includeChildren
               ? localDirection
-              : n.layoutOptions?.directionOverride ?? localDirection,
+              // ELK does not inherit elk.direction: a separate graph without
+              // one uses RIGHT (LGraphUtil.getDirection, default aspect ratio).
+              : n.layoutOptions?.directionOverride ??
+                    (childHierarchy == _HierarchyMode.separateChildren
+                        ? ElkDirection.right
+                        : localDirection),
           childHierarchy,
           n.layoutOptions ?? options,
         );

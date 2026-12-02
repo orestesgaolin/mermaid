@@ -6,6 +6,9 @@
   did not create one (for example `DEPTH_FIRST`), which could mirror a layer
   compared with elkjs.
 
+- A `SEPARATE_CHILDREN` compound without `elk.direction` now uses ELK's default
+  direction (`RIGHT`) instead of its parent's direction, as in elkjs.
+
 - Lay out a `SEPARATE_CHILDREN` compound inside an `INCLUDE_CHILDREN`
   hierarchy on its own first, as ELK's recursive layout engine does. Its
   connected components are now split and packed in rows, as in elkjs.
