@@ -57,6 +57,9 @@
 - **Breaking:** mindmap `::icon(fa fa-book)` now looks up `fa:book`, as
   flowchart `fa:fa-book` does (was `fa:fa-book`). `fas`, `far`, `fab` and
   `fa-solid`-style prefixes use the `fa` pack.
+- Requirement diagrams follow `direction TB|BT|LR|RL` (ELK and dagre), as
+  in mermaid.js; before, the line was ignored and the layout was always top
+  to bottom. `RequirementDiagram.direction` holds the parsed value.
 - **Breaking:** `MermaidParseException` no longer has the `column` and
   `source` parameters and fields. No parser set them; `line` stays.
 

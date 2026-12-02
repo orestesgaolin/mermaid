@@ -35,6 +35,11 @@ final _requirementTitle = RegExp(r'^title\s+(.+)$');
 final _requirementAccOrDirection = RegExp(
   r'^(acc(Title|Descr)\s*[:{]|direction\s)',
 );
+// The mermaid.js 12 lexer knows these four directions, in any case.
+final _requirementDirection = RegExp(
+  r'^direction\s+(TB|BT|LR|RL)\b',
+  caseSensitive: false,
+);
 final _requirementClassDef = RegExp(r'^classDef\s+([^\s]+)\s+(.+?);?$');
 final _requirementClassAssign = RegExp(r'^class\s+([^\s]+)\s+([^\s]+)\s*;?$');
 final _requirementStyle = RegExp(r'^style\s+([^\s]+)\s+(.+?);?$');
@@ -56,6 +61,7 @@ class RequirementDiagram {
     required this.relations,
     this.title,
     this.classDefs = const {},
+    this.direction = FlowDirection.tb,
   });
 
   /// Requirements and elements, keyed by id, first-mention order.
@@ -63,6 +69,9 @@ class RequirementDiagram {
   final List<ReqRelation> relations;
   final String? title;
   final Map<String, Map<String, String>> classDefs;
+
+  /// The rank direction from a `direction TB|BT|LR|RL` line (default TB).
+  final FlowDirection direction;
 }
 
 class ReqNode {
@@ -243,6 +252,7 @@ RequirementDiagram parseRequirementDiagram(String source) {
   final relations = <ReqRelation>[];
   final classDefs = <String, Map<String, String>>{};
   String? title = frontTitle;
+  var direction = FlowDirection.tb;
   var seenHeader = false;
   (String, String, List<(String, LabelText)>, List<String>)? open;
 
@@ -330,6 +340,16 @@ RequirementDiagram parseRequirementDiagram(String source) {
     m = _requirementTitle.firstMatch(line);
     if (m != null) {
       title = m.group(1)!.trim();
+      continue;
+    }
+    m = _requirementDirection.firstMatch(line);
+    if (m != null) {
+      direction = switch (m.group(1)!.toUpperCase()) {
+        'BT' => FlowDirection.bt,
+        'LR' => FlowDirection.lr,
+        'RL' => FlowDirection.rl,
+        _ => FlowDirection.tb,
+      };
       continue;
     }
     if (_requirementAccOrDirection.hasMatch(line)) {
@@ -422,6 +442,7 @@ RequirementDiagram parseRequirementDiagram(String source) {
     relations: relations,
     title: title,
     classDefs: classDefs,
+    direction: direction,
   );
 }
 
@@ -647,7 +668,7 @@ RenderScene layoutRequirementDiagram(
   if (useElk) {
     elkResult = layoutWithElk(
       g,
-      direction: FlowDirection.tb,
+      direction: diagram.direction,
       options: elkOptions ?? resolveElkConfig(''),
       edgeLabelText: {
         for (var i = 0; i < diagram.relations.length; i++)
@@ -663,7 +684,12 @@ RenderScene layoutRequirementDiagram(
     final dagreResult = dagre.layout(
       g,
       dagre.DagreConfig(
-        rankDir: dagre.RankDir.ttb,
+        rankDir: switch (diagram.direction) {
+          FlowDirection.tb => dagre.RankDir.ttb,
+          FlowDirection.bt => dagre.RankDir.btt,
+          FlowDirection.lr => dagre.RankDir.ltr,
+          FlowDirection.rl => dagre.RankDir.rtl,
+        },
         nodeSep: _nodeSpacing,
         rankSep: _nodeSpacing,
       ),
@@ -680,8 +706,10 @@ RenderScene layoutRequirementDiagram(
   // those same-rank siblings by the average x position of their downstream
   // targets, then reroute their incident edges from the corrected centers.
   final movedNodes = <String>{};
-  // ELK orders each rank itself; only dagre's order is corrected.
-  final byY = (useElk ? <String>[] : centers.keys.toList())
+  // ELK orders each rank itself; only dagre's order is corrected. The
+  // correction assumes ranks stacked top to bottom.
+  final correctOrder = !useElk && diagram.direction == FlowDirection.tb;
+  final byY = (correctOrder ? centers.keys.toList() : <String>[])
     ..sort((a, b) => centers[a]!.y.compareTo(centers[b]!.y));
   final rankGroups = <List<String>>[];
   for (final id in byY) {
