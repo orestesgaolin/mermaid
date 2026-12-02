@@ -39,6 +39,47 @@ coordinates. `renderSceneToSvg` serializes that scene to SVG.
 tests. Flutter applications should use the `TextPainter`-based measurer from
 `mermaid_flutter` when their layout must match Flutter font rendering.
 
+## Defaults and how to change them
+
+Diagrams follow the defaults of mermaid.js 12:
+
+| Diagram types | Theme | Look | Layout |
+|---|---|---|---|
+| flowchart, class, ER, requirement, state | `redux-color` | `neo` | ELK |
+| sequence, venn | `redux-color` | `neo` | own |
+| all other types | `default` | `classic` | own |
+
+`redux-color` draws white nodes with dark borders, drop shadows, the
+Recursive font, and a 12-colour palette for subgraphs, classes, entities,
+participants and composite states. `neo` is the matching shape style.
+
+To keep the mermaid.js 11 output, set the app-wide defaults:
+
+```dart
+const mermaid = Mermaid(
+  measurer: ApproximateTextMeasurer(),
+  appearance: MermaidAppearance.classic, // theme `default`, look `classic`
+  layout: MermaidLayout.dagre, // dagre instead of ELK
+);
+```
+
+A `theme`, `look` or `layout` set in the diagram source (frontmatter or
+`%%{init}%%`) still wins over these settings, as in mermaid.js:
+
+```
+---
+config:
+  theme: default
+  look: classic
+  layout: dagre
+---
+flowchart TD
+  A --> B
+```
+
+Passing a `theme` to `Mermaid` applies it to every diagram type, like
+`mermaid.initialize({theme})`. Leave it null to get the per-type defaults.
+
 ## Flowchart geometry determinism
 
 Repeated rendering of the same flowchart layout identity produces identical

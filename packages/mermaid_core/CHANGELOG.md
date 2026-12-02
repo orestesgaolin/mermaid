@@ -1,3 +1,23 @@
+## Unreleased
+
+- **Breaking:** follow the mermaid.js 12 defaults per diagram type.
+  Flowchart, class, ER, requirement, sequence, state and venn diagrams use
+  the `redux-color` theme and the `neo` look (white nodes, dark 2 px
+  borders, drop shadows, the Recursive font, a 12-colour palette for
+  subgraphs, classes, entities, participants and composite states).
+  Flowchart, class, ER, requirement and state diagrams use ELK unless
+  `layout` is set. All other types keep the `default` theme and `classic`
+  look.
+- **Breaking:** `Mermaid.theme` is nullable. Null follows the per-type
+  defaults; a theme applies to every diagram type, like
+  `mermaid.initialize({theme})`.
+- `Mermaid(appearance: MermaidAppearance.classic)` keeps the mermaid.js 11
+  look and `Mermaid(layout: MermaidLayout.dagre)` the mermaid.js 11 layouts.
+  A `theme`, `look` or `layout` in the diagram source still wins.
+- `theme: redux-color` and `look: neo` can be selected in a diagram source.
+- `SceneShape.shadow` paints drop shadows; `TextStyleSpec.lineHeight` sets
+  the line height of label text.
+
 ## 0.6.0
 
 Fixes found by comparing 57 real-world diagrams from public repositories with

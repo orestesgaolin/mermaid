@@ -1,3 +1,16 @@
+## Unreleased
+
+- **Breaking:** diagrams follow the mermaid.js 12 defaults (see the
+  `mermaid_core` changelog): the `redux-color` theme and `neo` look for
+  flowchart, class, ER, requirement, sequence, state and venn diagrams, and
+  ELK layouts. The `theme` parameter of `MermaidDiagram` and `MermaidView`
+  is nullable; null follows these defaults.
+- `MermaidDiagram`, `MermaidView` and `renderToPng` take `appearance` and
+  `layout`: `MermaidAppearance.classic` and `MermaidLayout.dagre` keep the
+  mermaid.js 11 output.
+- Bundle the Recursive font (SIL Open Font License 1.1) that the
+  `redux-color` theme uses, and paint drop shadows.
+
 ## 0.6.0
 
 - Require `mermaid_core` 0.6.0. **Breaking:** state diagram and mindmap

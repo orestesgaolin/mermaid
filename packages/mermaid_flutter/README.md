@@ -175,6 +175,25 @@ limits.
 
 ## Themes and errors
 
+Diagrams follow the mermaid.js 12 defaults per diagram type: flowchart,
+class, ER, requirement, sequence, state and venn diagrams use the
+`redux-color` theme and the `neo` look, and flowchart, class, ER,
+requirement and state diagrams are laid out with ELK. The package bundles
+the Recursive font this theme uses (SIL Open Font License 1.1).
+
+To keep the mermaid.js 11 output, set `appearance` and `layout`:
+
+```dart
+MermaidDiagram(
+  source: source,
+  appearance: MermaidAppearance.classic,
+  layout: MermaidLayout.dagre,
+)
+```
+
+`MermaidView` and `renderToPng` take the same parameters. A `theme`, `look`
+or `layout` in the diagram source still wins.
+
 ```dart
 final mermaidTheme = MaterialMermaidTheme.fromTheme(Theme.of(context));
 
