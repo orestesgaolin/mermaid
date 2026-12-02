@@ -20,6 +20,26 @@
 - `theme: redux-color` and `look: neo` can be selected in a diagram source.
 - `SceneShape.shadow` paints drop shadows; `TextStyleSpec.lineHeight` sets
   the line height of label text.
+- **Breaking:** state concurrency regions (`--`) are separate dashed
+  boxes with their own start states, as in mermaid.js 11 and 12.
+  `StateNode.regions` is removed; a divided composite's children are its
+  region states (`StateNode.isRegion`).
+- **Breaking:** `SeqParticipant.isActor` is now a getter of the new
+  `SeqParticipant.type` (`SeqParticipantType`). Sequence participants read
+  the `@{ "type": ... }` object and draw boundary, control, entity,
+  database, collections and queue glyphs.
+- Sequence fixes in both looks (mermaid.js 11 and 12 agree): autonumber
+  counts every earlier message when it starts later, self-message labels
+  sit above the loop, and single-side notes are at least the participant
+  width.
+- Class diagrams: lollipop relations (`A --() I`) draw `I` as an interface
+  node, and `class C3 hot` names the class `C3hot`, as mermaid.js does.
+- Venn diagrams use a port of the venn.js layout, so circles, labels and
+  the title band match mermaid.js. Sets without unions no longer overlap.
+- Flowchart: the neo look follows mermaid.js 12 for cluster insets and
+  for words wider than the wrap width (kept whole). `fa:fa-car` in node
+  labels draws the icon `fa:car` when an app registers an `fa` pack.
+- `IconPack`, `IconDef` and `registerIconPack` are public.
 
 ## 0.6.0
 
