@@ -9,18 +9,14 @@ library;
 import 'property.dart';
 
 /// Mutable 2D vector — ELK's `KVector` (positions/sizes are mutated in place by
-/// the phases, so this is intentionally mutable, unlike the package's immutable
-/// `Point`).
+/// the phases, so this is intentionally mutable, unlike the immutable public
+/// `ElkPoint`).
 class KVector {
   KVector([this.x = 0, this.y = 0]);
   double x;
   double y;
 
   KVector clone() => KVector(x, y);
-  void reset() {
-    x = 0;
-    y = 0;
-  }
 
   KVector add(KVector o) {
     x += o.x;

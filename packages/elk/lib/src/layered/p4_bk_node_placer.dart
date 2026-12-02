@@ -29,10 +29,6 @@ const bkNodeEdgeSpacing = Property<double>('bk.spacing.nodeEdge', 10.0);
 /// Spacing between a dummy and a dummy node inside a layer.
 const bkEdgeEdgeSpacing = Property<double>('bk.spacing.edgeEdge', 10.0);
 
-/// Spacing between layers (x-axis — along the flow direction).
-/// Mirrors ELK's `LayeredOptions.SPACING_NODE_NODE_BETWEEN_LAYERS` default of 20.
-const bkLayerSpacing = Property<double>('bk.spacing.layer', 20.0);
-
 /// With orthogonal routing, NONE picks the smallest feasible layout.
 const bkFixedAlignment = Property<BkFixedAlignment>(
   'bk.fixedAlignment',

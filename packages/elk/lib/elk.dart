@@ -18,4 +18,3 @@ export 'src/api/graph.dart';
 export 'src/api/options.dart';
 export 'src/api/result.dart';
 export 'src/engine/elk_layered.dart';
-export 'src/routing/orthogonal_router.dart';

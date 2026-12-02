@@ -15,26 +15,6 @@ bool _isOrthogonal(ElkEdgeSection s) {
 
 void main() {
   group('Phase 2 — orthogonal routing', () {
-    test('routeOrthogonal turns a diagonal into axis-aligned bends', () {
-      final s = routeOrthogonal(
-        const [ElkPoint(0, 0), ElkPoint(40, 100)],
-        vertical: true,
-      );
-      expect(_isOrthogonal(s), isTrue);
-      expect(s.bendPoints, isNotEmpty);
-      expect(s.startPoint.x, 0);
-      expect(s.endPoint.x, 40);
-    });
-
-    test('collinear points are simplified away', () {
-      final s = routeOrthogonal(
-        const [ElkPoint(0, 0), ElkPoint(0, 50), ElkPoint(0, 100)],
-        vertical: true,
-      );
-      expect(s.points, hasLength(2)); // straight line, no bends
-      expect(s.bendPoints, isEmpty);
-    });
-
     test('engine produces orthogonal sections for every edge', () {
       final res = const ElkLayered().layout(ElkGraph(
         children: [
