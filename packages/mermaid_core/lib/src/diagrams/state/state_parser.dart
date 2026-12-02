@@ -42,6 +42,7 @@ class _StateParser {
   final classDefs = <String, Map<String, String>>{};
   var direction = FlowDirection.tb;
   final compositeDirections = <String, FlowDirection>{};
+  final compositeOrder = <String>[];
   String? title;
 
   /// Stack of open composite state ids ('' = root scope).
@@ -82,6 +83,7 @@ class _StateParser {
       classDefs: classDefs,
       direction: direction,
       compositeDirections: compositeDirections,
+      compositeOrder: compositeOrder,
       title: title,
     );
   }
@@ -255,6 +257,7 @@ class _StateParser {
 
   void _openComposite(String id) {
     states[id] = states[id]!.copyWith(kind: StateKind.composite);
+    if (!compositeOrder.contains(id)) compositeOrder.add(id);
     _scope.add(id);
     _regions[id] = [<String>[]];
   }
