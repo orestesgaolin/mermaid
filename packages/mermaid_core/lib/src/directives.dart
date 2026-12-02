@@ -308,7 +308,11 @@ elk.ElkLayoutOptions resolveElkConfig(
   final placement = elkCfg['nodePlacementStrategy'];
   final alignment = elkCfg['nodePlacementAlignment'];
   final cycleBreaking = elkCfg['cycleBreakingStrategy'];
-  return elk.ElkLayoutOptions(
+  // Start from the root options mermaid-layout-elk passes to elkjs, parsed
+  // the way elkjs reads them: the spacings that depend on
+  // `spacing.baseValue` (edge-edge, edge-node between layers, labels) scale
+  // with it, and the root gets ELK's default padding.
+  return _mermaidElkRoot.copyWith(
     nodePlacement: placement is String
         ? _enumByName(
             placement,
@@ -331,6 +335,15 @@ elk.ElkLayoutOptions resolveElkConfig(
     spacingPortsSurroundingBottom: _elkPortsSurrounding,
   );
 }
+
+/// The fixed part of mermaid 12's root `layoutOptions` (elk/render.ts).
+final elk.ElkLayoutOptions _mermaidElkRoot =
+    elk.ElkLayoutOptions.fromElkJson(const {
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      'elk.algorithm': 'elk.layered',
+      'elk.direction': 'DOWN',
+      'spacing.baseValue': 40,
+    });
 
 /// mermaid 12's `PORTS_SURROUNDING_MARGIN`, used by every preset.
 const double _elkPortsSurrounding = 12;
