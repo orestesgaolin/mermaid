@@ -138,6 +138,7 @@ class FlowNode {
     this.link,
     this.tooltip,
     this.icon,
+    this.iconLabel,
   });
 
   final String id;
@@ -152,6 +153,12 @@ class FlowNode {
 
   /// Iconify reference `"prefix:name"` from `@{ icon: ... }`, if any.
   final String? icon;
+
+  /// The plain [label] with its legacy Font Awesome icons (`fa:fa-car`,
+  /// `fab:fa-github`) kept, or null when it has none. Like mermaid.js
+  /// `replaceIconSubstring`, layout draws `fa:fa-car` as the registered icon
+  /// `fa:car`; an icon without a registered pack is left out of the label.
+  final String? iconLabel;
 
   /// Class names assigned via `class a,b name` or `:::name`.
   final List<String> classes;
@@ -172,6 +179,7 @@ class FlowNode {
     String? link,
     String? tooltip,
     String? icon,
+    String? iconLabel,
   }) =>
       FlowNode(
         id: id,
@@ -183,6 +191,8 @@ class FlowNode {
         link: link ?? this.link,
         tooltip: tooltip ?? this.tooltip,
         icon: icon ?? this.icon,
+        // A new label replaces the icons of the old one.
+        iconLabel: label != null ? iconLabel : iconLabel ?? this.iconLabel,
       );
 }
 

@@ -694,6 +694,7 @@ class _FlowParser {
         // `a[ ]` is a blank box, not a box labelled "a".
         nodes[id] = nodes[id]!.copyWith(
           label: label,
+          iconLabel: _iconLabel(rawLabel, markdown: markdown),
           shape: kind,
           markdown: markdown,
         );
@@ -772,6 +773,7 @@ class _FlowParser {
       final normalized = _normalizeLabel(label, markdown: markdown);
       node = node.copyWith(
         label: normalized.isEmpty ? LabelText(id) : normalized,
+        iconLabel: _iconLabel(label, markdown: markdown),
         markdown: markdown,
       );
     }
@@ -1162,7 +1164,23 @@ class _FlowParser {
 
   /// The label for the source [raw]. With [markdown] (a node label written
   /// as a Markdown string), a `**bold**` pair is bold.
-  LabelText _normalizeLabel(String raw, {bool markdown = false}) {
+  LabelText _normalizeLabel(String raw, {bool markdown = false}) =>
+      _normalizeLabelSource(raw, markdown: markdown, keepIcons: false);
+
+  /// The plain node label [raw] with its legacy `fa:fa-name` icons kept, for
+  /// layout to draw the icons an app registered (see [FlowNode.iconLabel]).
+  /// Null when the label has no such icon or is Markdown or styled.
+  String? _iconLabel(String raw, {required bool markdown}) {
+    if (markdown || !raw.contains(_legacyIcon)) return null;
+    final label = _normalizeLabelSource(raw, markdown: false, keepIcons: true);
+    return label.isStyled ? null : label.text;
+  }
+
+  LabelText _normalizeLabelSource(
+    String raw, {
+    required bool markdown,
+    required bool keepIcons,
+  }) {
     var s = raw.trim();
     if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
       s = s.substring(1, s.length - 1);
@@ -1176,7 +1194,7 @@ class _FlowParser {
     if (!markdown) s = s.replaceAll(r'\n', '<br>');
     s = normalizeHtmlMarkup(s);
     // A legacy `fa:` icon is removed with the blanks around it.
-    if (s.contains('fa')) {
+    if (!keepIcons && s.contains('fa')) {
       final withoutLegacyIcons = s.replaceAll(_legacyIcon, '');
       if (withoutLegacyIcons != s) {
         s = withoutLegacyIcons.replaceAll(_blanks, ' ');

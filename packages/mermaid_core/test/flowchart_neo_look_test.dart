@@ -260,6 +260,56 @@ void main() {
     expect(node.left - cluster.left, 24);
     expect(cluster.right - node.right, 24);
     expect(cluster.bottom - node.bottom, 24);
+    // mermaid.js 12.4.1: the title band is 48px (24px padding, ELK's 5px
+    // label spacing and the 21px title box made 2px shorter).
+    expect(node.top - cluster.top, 48);
+  });
+
+  test('dagre clusters are drawn at the compound bounds', () {
+    // mermaid.js 12.4.1 (measured): 35px at the sides and 25px (rankSep / 2)
+    // above and below the members, the title inside the top band.
+    final scene = _render(
+      _withLayout(
+        'dagre',
+        'flowchart TD\n  subgraph one [Cluster One]\n    a1 --> a2\n  end\n'
+            '  subgraph two\n    b1\n  end\n  a2 --> b1\n',
+      ),
+    );
+    final one = _rectOf(_body(_group(scene, 'one')));
+    final two = _rectOf(_body(_group(scene, 'two')));
+    final a1 = _rectOf(_body(_group(scene, 'a1')));
+    final a2 = _rectOf(_body(_group(scene, 'a2')));
+    final b1 = _rectOf(_body(_group(scene, 'b1')));
+    expect(a1.left - one.left, 35);
+    expect(one.right - a1.right, 35);
+    expect(a1.top - one.top, 25);
+    expect(one.bottom - a2.bottom, 25);
+    expect(b1.top - two.top, 25);
+    expect(two.bottom - b1.bottom, 25);
+    expect(two.top - one.bottom, 50);
+    // The title stays inside the cluster.
+    final title = _walk(
+      _group(scene, 'one').children,
+    ).whereType<SceneText>().single.bounds;
+    expect(title.top, greaterThanOrEqualTo(one.top));
+    expect(title.bottom, lessThanOrEqualTo(a1.top));
+  });
+
+  test('a dagre cluster is at least its title + 8 wide', () {
+    final scene = _render(
+      _withLayout(
+        'dagre',
+        'flowchart TD\n  subgraph S [A rather long cluster title for one node]\n'
+            '    a\n  end\n',
+      ),
+    );
+    final cluster = _rectOf(_body(_group(scene, 'S')));
+    final title = _walk(
+      _group(scene, 'S').children,
+    ).whereType<SceneText>().single.bounds;
+    final node = _rectOf(_body(_group(scene, 'a')));
+    expect(cluster.width, closeTo(title.width + 8, 0.01));
+    expect(cluster.center.x, closeTo(node.center.x, 0.01));
   });
 
   test('node labels wrap at 120px and break only between words', () {
@@ -289,6 +339,14 @@ void main() {
       _group(wide, 'A').children,
     ).whereType<SceneText>().single;
     expect(wideText.text, r'[DBServer\SharedDbInstance]');
+    // So does an identifier: a browser has no break opportunity at `_`, and
+    // the other words of the label fill lines up to the widened width.
+    const id = 'this_is_a_very_long_identifier';
+    final ident = _render('flowchart TD\n  A["short words then $id end"]\n');
+    final identLines = _walk(
+      _group(ident, 'A').children,
+    ).whereType<SceneText>().single.text.split('\n');
+    expect(identLines, ['short words then', id, 'end']);
     // An explicit flowchart.wrappingWidth replaces the 120 default.
     final configured = _render(
       '%%{init: {"flowchart": {"wrappingWidth": 400}}}%%\n'
