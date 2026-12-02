@@ -4,18 +4,22 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:elk/elk.dart' as elk;
+
 import '../../color.dart';
 import '../../directives.dart';
 import '../../edge_geometry.dart';
 import '../../geometry.dart';
 import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
+import '../../line_jumps.dart';
 import '../../text/markdown_label.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
 import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
+import '../flowchart/elk_adapter.dart';
 import '../flowchart/flow_model.dart' show FlowDirection;
 import 'er_model.dart';
 
@@ -95,8 +99,23 @@ RenderScene layoutErDiagram(
   required TextMeasurer measurer,
   required MermaidTheme theme,
   ErConfig config = const ErConfig(),
+  String engine = 'dagre',
+  elk.ElkLayoutOptions? elkOptions,
+  bool straightenElkEdges = true,
+  bool orientFeedbackEdges = true,
+  ElkLineHops lineHops = ElkLineHops.arc,
 }) {
-  return _ErLayout(diagram, measurer, theme, config).run();
+  return _ErLayout(
+    diagram,
+    measurer,
+    theme,
+    config,
+    engine: engine,
+    elkOptions: elkOptions,
+    straightenElkEdges: straightenElkEdges,
+    orientFeedbackEdges: orientFeedbackEdges,
+    lineHops: lineHops,
+  ).run();
 }
 
 class _EntityBox {
@@ -135,31 +154,49 @@ class _EntityStyle {
 }
 
 class _ErLayout {
-  _ErLayout(this.diagram, this.measurer, this.theme, this.config)
-    : baseStyle = theme.look == MermaidLook.neo
-          ? themeTextStyle(theme)
-          : TextStyleSpec(
-              fontFamily: theme.fontFamily,
-              fontSize: theme.fontSize,
-            ),
-      headerStyle = theme.look == MermaidLook.neo
-          ? themeTextStyle(theme)
-          : TextStyleSpec(
-              fontFamily: theme.fontFamily,
-              fontSize: theme.fontSize,
-            ),
-      // mermaid.js 12 relationship labels use the theme font.
-      labelStyle = theme.look == MermaidLook.neo
-          ? themeTextStyle(theme)
-          : const TextStyleSpec(
-              fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
-              fontSize: 14,
-            );
+  _ErLayout(
+    this.diagram,
+    this.measurer,
+    this.theme,
+    this.config, {
+    required this.engine,
+    required this.elkOptions,
+    required this.straightenElkEdges,
+    required this.orientFeedbackEdges,
+    required this.lineHops,
+  }) : baseStyle = theme.look == MermaidLook.neo
+           ? themeTextStyle(theme)
+           : TextStyleSpec(
+               fontFamily: theme.fontFamily,
+               fontSize: theme.fontSize,
+             ),
+       headerStyle = theme.look == MermaidLook.neo
+           ? themeTextStyle(theme)
+           : TextStyleSpec(
+               fontFamily: theme.fontFamily,
+               fontSize: theme.fontSize,
+             ),
+       // mermaid.js 12 relationship labels use the theme font.
+       labelStyle = theme.look == MermaidLook.neo
+           ? themeTextStyle(theme)
+           : const TextStyleSpec(
+               fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
+               fontSize: 14,
+             );
 
   final ErDiagram diagram;
   final TextMeasurer measurer;
   final MermaidTheme theme;
   final ErConfig config;
+
+  /// `elk` lays the diagram out with ELK (mermaid.js 12 `layout: elk`):
+  /// orthogonal routes, ports spread along the entity sides. Any other
+  /// value uses dagre.
+  final String engine;
+  final elk.ElkLayoutOptions? elkOptions;
+  final bool straightenElkEdges;
+  final bool orientFeedbackEdges;
+  final ElkLineHops lineHops;
 
   /// Attribute-cell text style (full `fontSize`, normal weight — matches
   /// unified `erBox`, which draws all cells at `config.fontSize`).
@@ -221,21 +258,41 @@ class _ErLayout {
       );
     }
 
-    final result = dagre.layout(
-      g,
-      dagre.DagreConfig(
-        rankDir: switch (diagram.direction) {
-          FlowDirection.tb => dagre.RankDir.ttb,
-          FlowDirection.bt => dagre.RankDir.btt,
-          FlowDirection.lr => dagre.RankDir.ltr,
-          FlowDirection.rl => dagre.RankDir.rtl,
+    dagre.DagreResult? result;
+    ElkLayoutResult? elkResult;
+    if (engine == 'elk') {
+      elkResult = layoutWithElk(
+        g,
+        direction: diagram.direction,
+        options: elkOptions ?? resolveElkConfig(''),
+        edgeLabelText: {
+          for (final i in labelSizes.keys)
+            'e$i': diagram.relationships[i].label.text,
         },
-        nodeSep: config.nodeSpacing,
-        rankSep: config.rankSpacing,
-      ),
-    );
-    for (final b in boxes.values) {
-      b.center = result.graph.nodeMap[b.entity.id]!.position!.center;
+        straightenEdges: straightenElkEdges,
+        orientFeedbackEdges: orientFeedbackEdges,
+      );
+      for (final b in boxes.values) {
+        final c = elkResult.center(b.entity.id);
+        if (c != null) b.center = c;
+      }
+    } else {
+      result = dagre.layout(
+        g,
+        dagre.DagreConfig(
+          rankDir: switch (diagram.direction) {
+            FlowDirection.tb => dagre.RankDir.ttb,
+            FlowDirection.bt => dagre.RankDir.btt,
+            FlowDirection.lr => dagre.RankDir.ltr,
+            FlowDirection.rl => dagre.RankDir.rtl,
+          },
+          nodeSep: config.nodeSpacing,
+          rankSep: config.rankSpacing,
+        ),
+      );
+      for (final b in boxes.values) {
+        b.center = result.graph.nodeMap[b.entity.id]!.position!.center;
+      }
     }
 
     final edgeNodes = <SceneNode>[];
@@ -243,6 +300,8 @@ class _ErLayout {
     final entityNodes = <SceneNode>[];
 
     final selfLoops = <String, int>{};
+    // Index in [edgeNodes] → ELK route, for the neo rounded paths.
+    final roundedRoutes = <int, LineJumpEdge>{};
     for (var i = 0; i < diagram.relationships.length; i++) {
       final r = diagram.relationships[i];
       final from = boxes[r.from]!;
@@ -260,8 +319,16 @@ class _ErLayout {
           Point(rect.right + ext, rect.center.y + rect.height / 4),
           Point(rect.right, rect.center.y + rect.height / 4),
         ];
+      } else if (elkResult != null) {
+        final route = elkResult.edgePoints('e$i');
+        points = route == null || route.length < 2
+            ? [
+                intersectRect(from.rect, to.center),
+                intersectRect(to.rect, from.center),
+              ]
+            : clipElkRouteToRects(route, from.rect, to.rect);
       } else {
-        final dagreEdge = result.graph.findEdgeById('e$i')!;
+        final dagreEdge = result!.graph.findEdgeById('e$i')!;
         points = List<Point>.from(dagreEdge.points);
         if (points.length < 2) points = [from.center, to.center];
         points[0] = intersectRect(from.rect, points[1]);
@@ -270,6 +337,9 @@ class _ErLayout {
           points[points.length - 2],
         );
       }
+      final elkRoute = elkResult != null && r.from != r.to;
+      // The route before marker shortening; line hops are found on it.
+      final route = List<Point>.of(points);
 
       final startTip = points.first;
       final startDir = direction(points[1], startTip);
@@ -282,6 +352,12 @@ class _ErLayout {
         points[0] = startTip - startDir * _markerLen;
         points[points.length - 1] = endTip - endDir * _markerLen;
       }
+      if (elkRoute && _neo) {
+        roundedRoutes[edgeNodes.length] = LineJumpEdge(
+          points: route,
+          drawPoints: points,
+        );
+      }
 
       edgeNodes.add(
         SceneGroup(
@@ -291,8 +367,11 @@ class _ErLayout {
           children: [
             SceneShape(
               geometry: PathGeometry(
-                points.length == 2
-                    ? [MoveTo(points[0]), LineTo(points[1])]
+                points.length == 2 || elkRoute
+                    ? [
+                        MoveTo(points[0]),
+                        for (final p in points.skip(1)) LineTo(p),
+                      ]
                     : curveBasis(points),
               ),
               stroke: _neo
@@ -322,6 +401,8 @@ class _ErLayout {
                 points[1].x + 8 + labelSize.width / 2,
                 (points[1].y + points[2].y) / 2,
               )
+            : elkRoute
+            ? elkResult.labelCenter('e$i') ?? polylineMidpoint(points)
             : _midpoint(points);
         labelNodes.add(
           SceneGroup(
@@ -360,6 +441,27 @@ class _ErLayout {
               ),
             ],
           ),
+        );
+      }
+    }
+
+    // neo: ELK routes get rounded bends and hops where they cross.
+    if (roundedRoutes.isNotEmpty) {
+      final at = roundedRoutes.keys.toList();
+      final paths = roundedEdgePathsWithJumps([
+        for (final k in at) roundedRoutes[k]!,
+      ], hops: lineHops);
+      for (var j = 0; j < at.length; j++) {
+        final group = edgeNodes[at[j]] as SceneGroup;
+        final line = group.children.first as SceneShape;
+        edgeNodes[at[j]] = SceneGroup(
+          id: group.id,
+          role: group.role,
+          semanticLabel: group.semanticLabel,
+          children: [
+            SceneShape(geometry: PathGeometry(paths[j]), stroke: line.stroke),
+            ...group.children.skip(1),
+          ],
         );
       }
     }

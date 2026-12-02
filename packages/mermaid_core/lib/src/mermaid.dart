@@ -156,6 +156,11 @@ class Mermaid {
           parseClassDiagram(source),
           measurer: measurer,
           theme: theme,
+          engine: _layoutFor(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
+          straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: ClassConfig.fromSource(source),
         );
       case DiagramType.stateDiagram:
@@ -175,6 +180,11 @@ class Mermaid {
           parseErDiagram(source),
           measurer: measurer,
           theme: theme,
+          engine: _layoutFor(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
+          straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: ErConfig.fromSource(source),
         );
       case DiagramType.pie:
@@ -235,6 +245,11 @@ class Mermaid {
           parseRequirementDiagram(source),
           measurer: measurer,
           theme: theme,
+          engine: _layoutFor(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
+          straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: RequirementConfig.fromSource(source),
         );
       case DiagramType.c4:

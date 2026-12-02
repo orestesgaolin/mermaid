@@ -108,4 +108,4 @@ Applied when the resolved theme has `look == MermaidLook.neo` (the ER default si
 - Shadow: the 4/4, 6 % black neo shadow is painted as a plain polygon under the outline (no filter group inside the entity group).
 - Relationships: 2 px `lineColor`, non-identifying as 2/2 dashes, the line runs to the entity border under the marker (`markerOffsets2` has no ER entries); markers at 2 px with `mainBkg` circles, zero-or-more circle 27.5 (start) / 28 (end) px out. Labels on `erEdgeLabelBackground` (#FFFFFF) behind the text block only, text colour `textColor`.
 - Parser: `E1 { int id PK` and `string y }` (attribute on a brace line), `E7:::hot`, and `PK, FK` keys with a space.
-- Not ported: ELK placement and orthogonal routes.
+- Layout: ELK by default (`layout: elk`), through the shared ELK adapter (`elk_adapter.dart` `layoutWithElk`): orthogonal routes, ports spread along the box sides, the route ends clipped square to the box border so markers point along the entering segment, ELK label positions, and (neo) rounded bends with line hops. `layout: dagre` keeps the previous output byte for byte. Self-relationships keep the hand-drawn loop.
