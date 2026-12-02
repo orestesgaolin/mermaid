@@ -14,6 +14,15 @@
 - The fullscreen popup of `MermaidView` uses the view's `appearance` and
   `layout`. Before, it always used `MermaidAppearance.standard` and
   `MermaidLayout.standard`.
+- **Breaking:** rename `MermaidViewController.focusNode` to `centerOnNode`,
+  `MermaidViewController.fitAll` to `fit` and `MermaidView.padding` to
+  `fitPadding`.
+- `package:mermaid_flutter/mermaid_flutter.dart` exports the `mermaid_core`
+  types that the widget and PNG API takes: `MermaidTheme`,
+  `MermaidAppearance`, `MermaidLayout`, `RenderScene`,
+  `MermaidParseException`, `FlowNodePaintOverride` and
+  `FlowLinkPaintOverride`. An import of `mermaid_core` is necessary only for
+  other core API, for example `Color`.
 - **Breaking:** `fontWeightFromCss`, `kMermaidTextHeightFactor`, `dashPath`
   and `parseCssFontFamily` are no longer exported. They were internal
   helpers of the text measurer and the scene painter.

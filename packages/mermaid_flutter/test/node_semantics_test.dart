@@ -212,7 +212,7 @@ flowchart LR
       within(distance: 0.01, from: expected),
     );
 
-    final focus = controller.focusNode('B', zoom: 1.7, animate: false);
+    final focus = controller.centerOnNode('B', zoom: 1.7, animate: false);
     await tester.pump();
     await tester.pump();
     expect(await focus, isTrue);

@@ -15,8 +15,8 @@ import 'mermaid_diagram.dart';
 ///
 /// A controller can be attached to one view at a time. Commands return `false`
 /// when the controller is detached, disposed, the view has no usable layout,
-/// or [focusNode] cannot resolve the requested node. Each command waits until
-/// updated diagram layout has been reported, so a focus requested with a
+/// or [centerOnNode] cannot resolve the requested node. Each command waits
+/// until updated diagram layout has been reported, so a node centered with a
 /// source update uses the new scene rather than stale node bounds.
 ///
 /// The controller is a [ChangeNotifier]. [transformation] returns a cloned
@@ -40,17 +40,17 @@ class MermaidViewController extends ChangeNotifier {
   bool get isAttached => !_disposed && _binding != null;
 
   /// Fits the complete diagram inside the viewport.
-  Future<bool> fitAll({bool animate = true}) {
+  Future<bool> fit({bool animate = true}) {
     final binding = _binding;
     if (_disposed || binding == null) return Future.value(false);
-    return binding.fitAll(animate);
+    return binding.fit(animate);
   }
 
   /// Centres node [id], optionally changing to [zoom].
-  Future<bool> focusNode(String id, {double? zoom, bool animate = true}) {
+  Future<bool> centerOnNode(String id, {double? zoom, bool animate = true}) {
     final binding = _binding;
     if (_disposed || binding == null) return Future.value(false);
-    return binding.focusNode(id, zoom, animate);
+    return binding.centerOnNode(id, zoom, animate);
   }
 
   /// Releases listeners and prevents further attachment or commands.
@@ -93,13 +93,14 @@ class MermaidViewController extends ChangeNotifier {
 
 class _MermaidViewControllerBinding {
   _MermaidViewControllerBinding({
-    required this.fitAll,
-    required this.focusNode,
+    required this.fit,
+    required this.centerOnNode,
     required this.cancelPending,
   });
 
-  final Future<bool> Function(bool animate) fitAll;
-  final Future<bool> Function(String id, double? zoom, bool animate) focusNode;
+  final Future<bool> Function(bool animate) fit;
+  final Future<bool> Function(String id, double? zoom, bool animate)
+  centerOnNode;
   final VoidCallback cancelPending;
 }
 
@@ -134,7 +135,7 @@ class MermaidView extends StatefulWidget {
     this.maxScale = 8.0,
     this.zoomStep = 1.25,
     this.panStep = 64.0,
-    this.padding = 20.0,
+    this.fitPadding = 20.0,
     this.showControls = true,
     this.allowFullscreen = true,
     this.onRequestFullscreen,
@@ -144,7 +145,8 @@ class MermaidView extends StatefulWidget {
   /// Mermaid diagram source text.
   final String source;
 
-  /// Optional controller for fit, focus, and transformation observation.
+  /// Optional controller to fit the diagram, center a node, and observe the
+  /// transformation.
   ///
   /// Omitting it preserves the built-in pan, zoom, fit, and fullscreen
   /// behavior. One controller can be attached to only one view at a time.
@@ -208,8 +210,8 @@ class MermaidView extends StatefulWidget {
   /// Pixels panned per arrow-button press (in viewport space).
   final double panStep;
 
-  /// Padding (px) left around the diagram when fitting it to the viewport.
-  final double padding;
+  /// Space (px) left around the diagram when fitting it to the viewport.
+  final double fitPadding;
 
   /// Whether to show the on-canvas control cluster.
   final bool showControls;
@@ -253,7 +255,7 @@ class MermaidView extends StatefulWidget {
     maxScale: maxScale,
     zoomStep: zoomStep,
     panStep: panStep,
-    padding: padding,
+    fitPadding: fitPadding,
     showControls: showControls,
     allowFullscreen: false,
     backgroundColor: backgroundColor ?? Colors.white,
@@ -285,8 +287,8 @@ class _MermaidViewState extends State<MermaidView>
       duration: const Duration(milliseconds: 250),
     );
     _controllerBinding = _MermaidViewControllerBinding(
-      fitAll: _fitFromController,
-      focusNode: _focusNodeFromController,
+      fit: _fitFromController,
+      centerOnNode: _centerOnNodeFromController,
       cancelPending: _cancelExternalCommand,
     );
     _tc.addListener(_publishTransformation);
@@ -354,7 +356,7 @@ class _MermaidViewState extends State<MermaidView>
   Matrix4? _fitMatrix() {
     final cs = _childSize;
     if (cs == null || _viewport == Size.zero) return null;
-    final pad = widget.padding;
+    final pad = widget.fitPadding;
     final s = math
         .min(
           (_viewport.width - 2 * pad) / cs.width,
@@ -415,7 +417,11 @@ class _MermaidViewState extends State<MermaidView>
     });
   }
 
-  Future<bool> _focusNodeFromController(String id, double? zoom, bool animate) {
+  Future<bool> _centerOnNodeFromController(
+    String id,
+    double? zoom,
+    bool animate,
+  ) {
     if (zoom != null && (!zoom.isFinite || zoom <= 0)) {
       return Future.value(false);
     }
@@ -423,7 +429,7 @@ class _MermaidViewState extends State<MermaidView>
     return _afterLayout(() async {
       final bounds = _nodeBounds?[id];
       if (bounds == null || _viewport == Size.zero) return false;
-      // An explicit focus requested with a source update takes precedence over
+      // An explicit centering requested with a source update takes precedence over
       // the automatic fit scheduled for that same layout frame.
       _didFit = true;
       _fittedMatrix = null;

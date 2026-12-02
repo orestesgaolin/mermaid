@@ -29,7 +29,7 @@ void main() {
           source: 'graph LR\nA-->B',
           controller: controller,
           onSceneChanged: (_) {
-            focusResult = controller.focusNode('B', animate: false);
+            focusResult = controller.centerOnNode('B', animate: false);
           },
         ),
       ),
@@ -158,7 +158,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final focus = controller.focusNode('B', zoom: 1.5, animate: false);
+    final focus = controller.centerOnNode('B', zoom: 1.5, animate: false);
     await tester.pump();
     await tester.pump();
     expect(await focus, isTrue);
@@ -183,8 +183,8 @@ void main() {
   ) async {
     final detached = MermaidViewController();
     addTearDown(detached.dispose);
-    expect(await detached.focusNode('A'), isFalse);
-    expect(await detached.fitAll(), isFalse);
+    expect(await detached.centerOnNode('A'), isFalse);
+    expect(await detached.fit(), isFalse);
 
     final controller = MermaidViewController();
     addTearDown(controller.dispose);
@@ -209,12 +209,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      await _runControllerCommand(tester, controller.focusNode('missing')),
+      await _runControllerCommand(tester, controller.centerOnNode('missing')),
       isFalse,
     );
-    expect(await controller.focusNode('A', zoom: double.nan), isFalse);
+    expect(await controller.centerOnNode('A', zoom: double.nan), isFalse);
     updateSource(() => source = 'graph LR\nA-->B-->C[New current step]');
-    final focus = controller.focusNode('C', animate: false);
+    final focus = controller.centerOnNode('C', animate: false);
     await tester.pump();
     await tester.pump();
     expect(await focus, isTrue);
@@ -230,7 +230,7 @@ void main() {
     expect(viewportPoint, const Offset(300, 200));
 
     updateSource(() => source = 'graph TD\nthis is not valid mermaid');
-    final staleFocus = controller.focusNode('C', animate: false);
+    final staleFocus = controller.centerOnNode('C', animate: false);
     await tester.pump();
     await tester.pump();
     expect(await staleFocus, isFalse);
@@ -261,7 +261,7 @@ void main() {
       expect(controller.transformation, equals(_transform(tester)));
       expect(notifications, greaterThan(notificationsBeforeButton));
 
-      final fit = controller.fitAll(animate: true);
+      final fit = controller.fit(animate: true);
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 125));
@@ -309,7 +309,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final pending = first.focusNode('B', animate: false);
+    final pending = first.centerOnNode('B', animate: false);
     swap(() => controller = second);
     await tester.pump();
     await tester.pump();
@@ -319,7 +319,7 @@ void main() {
     expect(
       await _runControllerCommand(
         tester,
-        second.focusNode('B', animate: false),
+        second.centerOnNode('B', animate: false),
       ),
       isTrue,
     );
@@ -449,7 +449,7 @@ void main() {
       mermaidViewHost(
         const MermaidView(
           source: 'graph TD\nA-->B',
-          padding: padding,
+          fitPadding: padding,
           zoomStep: zoomStep,
         ),
       ),

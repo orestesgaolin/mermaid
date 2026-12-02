@@ -1,5 +1,5 @@
 // Shows a Mermaid flowchart in a pan-and-zoom view, painted natively with
-// Flutter. Tap a node to focus it.
+// Flutter. Tap a node to center it.
 //
 // Run from an app that depends on mermaid_flutter, or copy this file into
 // `lib/main.dart` of a new Flutter project.
@@ -41,7 +41,7 @@ class _ExampleAppState extends State<ExampleApp> {
         body: MermaidView(
           source: _source,
           controller: _controller,
-          onNodeTap: (id, _) => _controller.focusNode(id),
+          onNodeTap: (id, _) => _controller.centerOnNode(id),
           errorBuilder: (context, error) => Center(child: Text('$error')),
         ),
       ),
