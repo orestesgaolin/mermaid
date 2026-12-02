@@ -15,8 +15,8 @@ var _pc = 0;
 // Wire an edge from [from] to [to], minting a dedicated output port on the
 // source and input port on the target (the way the original models it).
 void link(String from, String to) {
-  final sp = ElkPort(id: '${from}__o${_pc}');
-  final tp = ElkPort(id: '${to}__i${_pc}');
+  final sp = ElkPort(id: '${from}__o$_pc');
+  final tp = ElkPort(id: '${to}__i$_pc');
   _pc++;
   (_outPorts[from] ??= []).add(sp);
   (_inPorts[to] ??= []).add(tp);
@@ -43,8 +43,8 @@ void linkVia(String from, String sharedOutId, String to,
   // enter QueueControl from the wrong (right) side instead of looping around to
   // the left.
   final tp = fixedWestTarget
-      ? (ElkPort(id: '${to}__iw${_pc}', side: ElkPortSide.west))
-      : ElkPort(id: '${to}__i${_pc}');
+      ? (ElkPort(id: '${to}__iw$_pc', side: ElkPortSide.west))
+      : ElkPort(id: '${to}__i$_pc');
   _pc++;
   (_inPorts[to] ??= []).add(tp);
   _edges.add(ElkEdge(id: 'e${_edges.length}', sources: [sp.id], targets: [tp.id]));

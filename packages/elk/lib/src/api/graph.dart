@@ -1,6 +1,6 @@
 /// The input graph model, mirroring the elkjs graph JSON. A graph is a root
-/// node with [children] (which may themselves contain children — that nesting
-/// is what makes a node *compound*/a cluster) and [edges] between them.
+/// node with `children` (which may themselves contain children — that nesting
+/// is what makes a node *compound*/a cluster) and `edges` between them.
 library;
 
 import 'options.dart';

@@ -467,11 +467,15 @@ class InvertedPortProcessor implements ILayoutProcessor {
   /// Inserts a LONG_EDGE dummy for an incoming edge that arrives at an input
   /// port on the EAST side of its target node.
   ///
-  ///   [source] ──edge──▶ [eastwardPort (EAST, INPUT)]
+  /// ```text
+  /// [source] ──edge──▶ [eastwardPort (EAST, INPUT)]
+  /// ```
   ///
   /// becomes:
   ///
-  ///   [source] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [eastwardPort]
+  /// ```text
+  /// [source] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [eastwardPort]
+  /// ```
   ///
   /// Mirrors `createEastPortSideDummies`.
   void _createEastPortSideDummies(
@@ -514,11 +518,15 @@ class InvertedPortProcessor implements ILayoutProcessor {
   /// Inserts a LONG_EDGE dummy for an outgoing edge that leaves from an output
   /// port on the WEST side of its source node.
   ///
-  ///   [westwardPort (WEST, OUTPUT)] ──edge──▶ [target]
+  /// ```text
+  /// [westwardPort (WEST, OUTPUT)] ──edge──▶ [target]
+  /// ```
   ///
   /// becomes:
   ///
-  ///   [westwardPort] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [target]
+  /// ```text
+  /// [westwardPort] ──edge──▶ [dummy.W] [dummy.E] ──dummyEdge──▶ [target]
+  /// ```
   ///
   /// Mirrors `createWestPortSideDummies`.
   void _createWestPortSideDummies(

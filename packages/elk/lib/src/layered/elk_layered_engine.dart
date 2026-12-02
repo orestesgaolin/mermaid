@@ -28,7 +28,7 @@ import 'intermediate_constraints.dart';
 import 'intermediate_edges.dart';
 import 'intermediate_labels.dart';
 import 'intermediate_ports.dart' hide portConstraints, PortConstraints;
-import 'intermediate_ports.dart' as _ports;
+import 'intermediate_ports.dart' as intermediate_ports;
 import 'intermediate_selfloops.dart';
 import 'intermediate_sizing.dart';
 import 'lgraph.dart';
@@ -156,7 +156,7 @@ PortSide _outputSideToInternal(
 /// A lightweight pipeline processor injected just before [PortSideProcessor].
 ///
 /// It marks nodes in [fixedSideNodes] with `portConstraints = FIXED_SIDE`,
-/// using [_ports.portConstraints] (the intermediate_ports type) so that
+/// using [intermediate_ports.portConstraints] (the intermediate_ports type) so that
 /// [PortSideProcessor] — which reads the same property with that type — will
 /// respect the explicitly pre-set port sides and not override them.
 ///
@@ -165,7 +165,7 @@ PortSide _outputSideToInternal(
 /// unset at that point, it safely defaults to `free`).
 class _MarkFixedSideConstraints implements ILayoutProcessor {
   _MarkFixedSideConstraints(this.fixedSideNodes, this.constraints);
-  final Map<LNode, _ports.PortConstraints> constraints;
+  final Map<LNode, intermediate_ports.PortConstraints> constraints;
   final Set<LNode> fixedSideNodes;
 
   @override
@@ -173,8 +173,8 @@ class _MarkFixedSideConstraints implements ILayoutProcessor {
     for (final ln in fixedSideNodes) {
       if (ln.graph == graph) {
         ln.setProperty(
-          _ports.portConstraints,
-          constraints[ln] ?? _ports.PortConstraints.fixedSide,
+          intermediate_ports.portConstraints,
+          constraints[ln] ?? intermediate_ports.PortConstraints.fixedSide,
         );
       }
     }
@@ -251,7 +251,7 @@ class _Engine {
   final Set<LNode> _nodesWithFixedSides = {};
   final _scopeOptions = <LGraph, ElkLayoutOptions>{};
   final _componentPriority = <LNode, int>{};
-  final _declaredConstraints = <LNode, _ports.PortConstraints>{};
+  final _declaredConstraints = <LNode, intermediate_ports.PortConstraints>{};
   final _greedySwitchGraphs = <LGraph, ElkGreedySwitch>{};
   final Set<LGraph> _graphsWithNorthSouthPorts = {};
 
@@ -376,8 +376,9 @@ class _Engine {
     for (final e in edges) {
       ElkNode? owner;
       for (final n in nodes) {
-        if (n.children.isEmpty)
+        if (n.children.isEmpty) {
           continue; // leaves can't own (self-loops stay here)
+        }
         if (_endpointInSubtree(n, e.source) &&
             _endpointInSubtree(n, e.target)) {
           final touchesBoundaryPort = n.ports.any(
@@ -465,10 +466,10 @@ class _Engine {
       ln.setProperty(
         loopPortConstraints,
         n.portConstraints != null
-            ? _ports.PortConstraints.values.byName(n.portConstraints!.name)
+            ? intermediate_ports.PortConstraints.values.byName(n.portConstraints!.name)
             : n.ports.any((p) => p.side != null)
-            ? _ports.PortConstraints.fixedSide
-            : _ports.PortConstraints.free,
+            ? intermediate_ports.PortConstraints.fixedSide
+            : intermediate_ports.PortConstraints.free,
       );
       ln.setProperty(
         loopDistribution,
@@ -566,7 +567,7 @@ class _Engine {
         );
         ln.nestedGraph!.setProperty(hierarchyOutsidePortLabels, true);
         ln.nestedGraph!.setProperty(
-          _ports.portConstraints,
+          intermediate_ports.portConstraints,
           ln.getProperty(loopPortConstraints),
         );
         // Size is computed bottom-up after the nested layout; placeholder now.
@@ -581,11 +582,12 @@ class _Engine {
           for (final l in n.labels) {
             h += l.height + options.spacingLabelLabel;
           }
-          if (h > 0)
+          if (h > 0) {
             _compoundBand[ln] =
                 h -
                 options.spacingLabelLabel +
                 (options.nodeLabelPadding?.top ?? options.resolvedNodeLabel);
+          }
         }
       } else {
         // Internal RIGHT space: transpose swaps width/height.
@@ -600,7 +602,7 @@ class _Engine {
         var hasFixedSide = false;
         final constraints = n.portConstraints;
         if (constraints != null) {
-          _declaredConstraints[ln] = _ports.PortConstraints.values.byName(
+          _declaredConstraints[ln] = intermediate_ports.PortConstraints.values.byName(
             constraints.name,
           );
         }
@@ -610,7 +612,7 @@ class _Engine {
           lp.setProperty(modelOrder, portMap.length);
           lp.position.x = localTranspose ? ep.y : ep.x;
           lp.position.y = localTranspose ? ep.x : ep.y;
-          if (ep.index != null) lp.setProperty(_ports.portIndex, ep.index);
+          if (ep.index != null) lp.setProperty(intermediate_ports.portIndex, ep.index);
           portMap[ep.id] = lp;
           portNodeById[ep.id] = ln;
 
@@ -1130,9 +1132,9 @@ class _Engine {
       dPort.position.x = anchor.x;
       dPort.position.y = anchor.y;
       d.setProperty(hierarchyPortAnchor, anchor);
-      final constraints = nested.getProperty(_ports.portConstraints);
-      final index = outerPort.getProperty(_ports.portIndex);
-      if (constraints == _ports.PortConstraints.fixedOrder && index != null) {
+      final constraints = nested.getProperty(intermediate_ports.portConstraints);
+      final index = outerPort.getProperty(intermediate_ports.portIndex);
+      if (constraints == intermediate_ports.PortConstraints.fixedOrder && index != null) {
         final reverse =
             clusterSide == PortSide.south || clusterSide == PortSide.west;
         d.setProperty(
@@ -1197,8 +1199,9 @@ class _Engine {
     _inputLabelOrder[result] = _inputLabelOrder.length;
     result.size.x = localTranspose ? label.height : label.width;
     result.size.y = localTranspose ? label.width : label.height;
-    if (label.centerPlacement != null)
+    if (label.centerPlacement != null) {
       result.setProperty(centerLabelStrategy, label.centerPlacement!);
+    }
     result.setProperty(loopInlineLabel, label.inline);
     result.setProperty(labelPlacement, label.placement);
     return result;
@@ -1265,8 +1268,8 @@ class _Engine {
   void _recordFixedSides(LNode node) {
     _nodesWithFixedSides.add(node);
     node.setProperty(
-      _ports.portConstraints,
-      _declaredConstraints[node] ?? _ports.PortConstraints.fixedSide,
+      intermediate_ports.portConstraints,
+      _declaredConstraints[node] ?? intermediate_ports.PortConstraints.fixedSide,
     );
     if (!_graphsWithNorthSouthPorts.contains(node.graph) &&
         node.ports.any(
@@ -1394,8 +1397,9 @@ class _Engine {
       final nested = owner.nestedGraph;
       if (nested == null) continue;
       _prepareDeclaredExternalPorts(nested);
-      if (_hierarchyByGraph[nested] != _HierarchyMode.separateChildren)
+      if (_hierarchyByGraph[nested] != _HierarchyMode.separateChildren) {
         continue;
+      }
       final ports = declaredPortsById[owner];
       if (ports == null) continue;
       final byPort = <LPort, List<_PortLink>>{};
@@ -1421,7 +1425,7 @@ class _Engine {
         ElkDirection.right,
       );
       final constraints =
-          _declaredConstraints[owner] ?? _ports.PortConstraints.fixedSide;
+          _declaredConstraints[owner] ?? intermediate_ports.PortConstraints.fixedSide;
       if (byPort.isEmpty) {
         if (!constraints.isSideFixed) {
           for (final port in ports.values) {
@@ -1518,8 +1522,8 @@ class _Engine {
           _scopeOptions[graph]!.spacingLabelLabel,
         );
         dummy.setProperty(
-          _ports.portConstraints,
-          _ports.PortConstraints.fixedPos,
+          intermediate_ports.portConstraints,
+          intermediate_ports.PortConstraints.fixedPos,
         );
         dummy.setProperty(layerConstraint, switch (side) {
           PortSide.west => LayerConstraint.firstSeparate,
@@ -1531,15 +1535,15 @@ class _Engine {
           PortSide.south => InLayerConstraint.bottom,
           _ => InLayerConstraint.none,
         });
-        if (constraints == _ports.PortConstraints.fixedOrder &&
-            port.hasProperty(_ports.portIndex)) {
+        if (constraints == intermediate_ports.PortConstraints.fixedOrder &&
+            port.hasProperty(intermediate_ports.portIndex)) {
           final sign =
               outputSide == PortSide.south || outputSide == PortSide.west
               ? -1
               : 1;
           dummy.setProperty(
             portRatioOrPosition,
-            (sign * port.getProperty(_ports.portIndex)!).toDouble(),
+            (sign * port.getProperty(intermediate_ports.portIndex)!).toDouble(),
           );
         } else if (constraints.isOrderFixed) {
           final center = horizontalOutput
@@ -1584,12 +1588,12 @@ class _Engine {
       }
       nested.layerlessNodes.insertAll(0, dummies);
       // The child's layout fixes its external ports for the later parent run.
-      _declaredConstraints[owner] = _ports.PortConstraints.fixedPos;
+      _declaredConstraints[owner] = intermediate_ports.PortConstraints.fixedPos;
       owner.setProperty(
-        _ports.portConstraints,
-        _ports.PortConstraints.fixedPos,
+        intermediate_ports.portConstraints,
+        intermediate_ports.PortConstraints.fixedPos,
       );
-      owner.setProperty(loopPortConstraints, _ports.PortConstraints.fixedPos);
+      owner.setProperty(loopPortConstraints, intermediate_ports.PortConstraints.fixedPos);
     }
   }
 
@@ -1725,7 +1729,7 @@ class _Engine {
     final split =
         _scopeOptions[graph]!.separateConnectedComponents &&
         (!hasExternal ||
-            !graph.getProperty(_ports.portConstraints).isOrderFixed);
+            !graph.getProperty(intermediate_ports.portConstraints).isOrderFixed);
     if (!split || groups.length < 2) {
       if (split && groups.length == 1) {
         graph.layerlessNodes
