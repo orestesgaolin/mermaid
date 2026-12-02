@@ -13,6 +13,7 @@ import '../../config_values.dart';
 import '../../detect.dart';
 import '../../directives.dart';
 import '../../geometry.dart';
+import 'mindmap_force.dart';
 import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
 import '../../icons/icon_registry.dart';
@@ -31,19 +32,31 @@ final _mindmapClassDef = RegExp(
 );
 final _iconLine = RegExp(r'^::icon\(\s*(.+?)\s*\)$');
 final _whitespaceRun = RegExp(r'\s+');
+// The id runs up to the first shape delimiter and may hold spaces, as the
+// upstream lexer's NODE_ID `[^\(\[\n\)\{\}]+`: `Key Risks (max 3)` is a
+// rounded node labelled "max 3".
 final _nodeShape = RegExp(
-  r'^([\wÀ-￿-]*)\s*'
+  r'^([^()\[\]{}]*?)\s*'
   r'(\(\(|\)\)|\(-|\)|\(|\[|\{\{)(.*?)(\)\)|\(\(|-\)|\(|\)|\]|\}\})\s*$',
 );
 
 enum MindmapShape { plain, rect, rounded, circle, bang, cloud, hexagon }
 
 class MindmapNode {
-  MindmapNode({required this.label, required this.shape, required this.depth});
+  MindmapNode({
+    required this.label,
+    required this.shape,
+    required this.depth,
+    int? level,
+  }) : level = level ?? depth;
 
   final LabelText label;
   final MindmapShape shape;
   final int depth;
+
+  /// Indentation of this node minus the root's, in characters (upstream
+  /// `mindmapDb.addNode` `level`). Edge widths depend on it, not on [depth].
+  final int level;
   final children = <MindmapNode>[];
 
   /// `::icon(...)` decoration — the icon reference (e.g. `icon:cog`), or null.
@@ -137,6 +150,7 @@ Mindmap parseMindmap(String source) {
       label: label,
       shape: shape,
       depth: parent.depth + 1,
+      level: indent - stack.first.$1,
     );
     parent.children.add(node);
     stack.add((indent, node));
@@ -604,6 +618,20 @@ RenderScene layoutMindmap(
     // Start at the upper right and walk clockwise, mirroring the typical
     // upstream result.
     placeRadial(map.root, -math.pi / 3, 2 * math.pi - math.pi / 3, 0);
+    // Upstream settles the tree with cose-bilkent; the radial tree is only the
+    // (deterministic) start. See mindmap_force.dart.
+    final order = placed.keys.toList();
+    final index = {for (var i = 0; i < order.length; i++) order[i]: i};
+    final coseNodes = [
+      for (final n in order) CoseNode(placed[n]!.size, placed[n]!.center),
+    ];
+    coseLayout(coseNodes, [
+      for (final n in order)
+        for (final c in n.children) (index[n]!, index[c]!),
+    ]);
+    for (var i = 0; i < order.length; i++) {
+      placed[order[i]]!.center = coseNodes[i].center;
+    }
   }
 
   // Sections: each first-level child gets `section = index % 11`; descendants
@@ -628,10 +656,13 @@ RenderScene layoutMindmap(
     for (final c in n.children) {
       final cp = placed[c]!;
       // Center-to-center; nodes paint on top, hiding the covered ends.
-      // Upstream `.edge-depth-<d> { stroke-width: 17 - 3*d }` (d = edge depth =
-      // parent.level + 1), so root edges are thick (~17) and thin with depth.
-      final edgeDepth = cp.node.depth;
-      final width = math.max(1.0, 17.0 - 3.0 * edgeDepth);
+      // Upstream classes the edge `edge-depth-<parent level + 1>`, where the
+      // level counts indentation characters, and styles `.edge-depth-N` with
+      // `14 - 3N` px. A zero or negative width is invalid CSS, so the base
+      // `.edge { stroke-width: 3 }` applies.
+      final edgeDepth = p.node.level + 1;
+      final cssWidth = 14.0 - 3.0 * edgeDepth;
+      final width = cssWidth > 0 ? cssWidth : 3.0;
       if (treeLayout) {
         // Top-down tree: orthogonal (Manhattan) routing from the parent's
         // bottom edge to the child's top edge, the characteristic ELK look.
@@ -648,23 +679,12 @@ RenderScene layoutMindmap(
           ),
         );
       } else {
-        // Radial: the organic curve tuned for the settled-simulation look.
+        // Force layout: cytoscape routes an edge as a straight `bezier`
+        // between the two nodes, and mermaid draws a basis curve through
+        // its start, middle and end, which is the same straight line.
         nodes.add(
           SceneShape(
-            geometry: PathGeometry([
-              MoveTo(p.center),
-              CubicTo(
-                Point(
-                  p.center.x + (cp.center.x - p.center.x) * 0.55,
-                  p.center.y + (cp.center.y - p.center.y) * 0.1,
-                ),
-                Point(
-                  p.center.x + (cp.center.x - p.center.x) * 0.9,
-                  p.center.y + (cp.center.y - p.center.y) * 0.85,
-                ),
-                cp.center,
-              ),
-            ]),
+            geometry: PathGeometry([MoveTo(p.center), LineTo(cp.center)]),
             stroke: Stroke(color: cp.color, width: width),
           ),
         );

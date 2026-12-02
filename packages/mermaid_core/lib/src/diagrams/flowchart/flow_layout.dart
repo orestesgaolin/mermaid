@@ -417,9 +417,12 @@ _Fragment _layoutGraph(
     removedSubgraphs
       ..add(root)
       ..addAll(descIdx);
+    // Nested subgraph ids are members too: an edge that names a nested
+    // cluster (`b --> nested`) belongs to the fragment, and an outside edge
+    // to it resolves to this cluster's synthetic node.
     final memberIds = <String>{
       ...sgs[root].nodeIds,
-      for (final d in descIdx) ...sgs[d].nodeIds,
+      for (final d in descIdx) ...[...sgs[d].nodeIds, sgs[d].id],
     };
     for (final id in memberIds) {
       absorbedBy[id] = root;
@@ -438,6 +441,7 @@ _Fragment _layoutGraph(
           title: orig.title,
           nodeIds: orig.nodeIds,
           direction: orig.direction,
+          classes: orig.classes,
           parentIndex: orig.parentIndex == root
               ? null
               : remap[orig.parentIndex!],
@@ -969,6 +973,7 @@ _Fragment _layoutGraph(
         config.subGraphTitleMarginTop +
         _clusterTitleOffset(clusterTitleStyle.fontSize, titleSize);
     clusterRects[sg.id] = rect;
+    final clusterStyle = _resolveClusterStyle(sg, graph, theme);
     clusterGroups.add(
       SceneGroup(
         id: sg.id,
@@ -977,13 +982,13 @@ _Fragment _layoutGraph(
         children: [
           SceneShape(
             geometry: RectGeometry(rect),
-            fill: Fill(theme.clusterBkg),
-            stroke: Stroke(color: theme.clusterBorder),
+            fill: Fill(clusterStyle.fill),
+            stroke: clusterStyle.sceneStroke,
           ),
           if (clusterTitleRich[sg.id] case final rich?)
             ...rich.render(
               Point(rect.center.x, titleTop + titleSize.height / 2),
-              theme.titleColor,
+              clusterStyle.textColor,
             )
           else if (sg.title.isNotEmpty)
             SceneText(
@@ -996,7 +1001,7 @@ _Fragment _layoutGraph(
                 titleSize.height,
               ),
               style: clusterTitleStyle,
-              color: theme.titleColor,
+              color: clusterStyle.textColor,
             ),
         ],
       ),
@@ -1008,11 +1013,12 @@ _Fragment _layoutGraph(
   for (final cluster in isolatedClusters.values) {
     final p = placed[cluster.subgraph.id]!;
     final rect = Rect.fromCenter(p.center, cluster.width, cluster.height);
+    final clusterStyle = _resolveClusterStyle(cluster.subgraph, graph, theme);
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(theme.clusterBkg),
-        stroke: Stroke(color: theme.clusterBorder),
+        fill: Fill(clusterStyle.fill),
+        stroke: clusterStyle.sceneStroke,
       ),
       if (cluster.titleRich case final rich?)
         ...rich.render(
@@ -1026,7 +1032,7 @@ _Fragment _layoutGraph(
                 ) +
                 cluster.titleSize.height / 2,
           ),
-          theme.titleColor,
+          clusterStyle.textColor,
         )
       else if (cluster.subgraph.title.isNotEmpty)
         SceneText(
@@ -1044,7 +1050,7 @@ _Fragment _layoutGraph(
             cluster.titleSize.height,
           ),
           style: clusterTitleStyle,
-          color: theme.titleColor,
+          color: clusterStyle.textColor,
         ),
     ];
     final dx = rect.left + _clusterPadding - cluster.fragment.bounds.left;
@@ -1214,14 +1220,10 @@ _Fragment _layoutGraph(
     // Cluster endpoints: the dagre path runs to a representative node deep
     // inside the cluster; cut it back so it meets the cluster border.
     if (clusterTo != null) {
-      points = _dropInsideRect(points, clusterRects[clusterTo]!, fromEnd: true);
+      points = _cutAtRect(points, clusterRects[clusterTo]!, fromEnd: true);
     }
     if (clusterFrom != null) {
-      points = _dropInsideRect(
-        points,
-        clusterRects[clusterFrom]!,
-        fromEnd: false,
-      );
+      points = _cutAtRect(points, clusterRects[clusterFrom]!, fromEnd: false);
     }
     // Dagre sizes a compound node around its members, while the painted
     // cluster grows upward to make room for its title. Move the final bend
@@ -1250,17 +1252,22 @@ _Fragment _layoutGraph(
     // keep the centre-based clip.
     final next0 = points.length > 1 ? points[1] : target.center;
     final prevN = points.length > 1 ? points[points.length - 2] : source.center;
-    points[0] = useElk
-        ? _clipPerpendicular(source.shape, source.center, points[0], next0)
-        : source.shape.intersect(source.center, next0);
-    points[points.length - 1] = useElk
-        ? _clipPerpendicular(
-            target.shape,
-            target.center,
-            points[points.length - 1],
-            prevN,
-          )
-        : target.shape.intersect(target.center, prevN);
+    // A cluster end is already on the border (see [_cutAtRect]).
+    if (clusterFrom == null || useElk) {
+      points[0] = useElk
+          ? _clipPerpendicular(source.shape, source.center, points[0], next0)
+          : source.shape.intersect(source.center, next0);
+    }
+    if (clusterTo == null || useElk) {
+      points[points.length - 1] = useElk
+          ? _clipPerpendicular(
+              target.shape,
+              target.center,
+              points[points.length - 1],
+              prevN,
+            )
+          : target.shape.intersect(target.center, prevN);
+    }
 
     final children = <SceneNode>[];
 
@@ -1562,24 +1569,52 @@ _PlacedNode _clusterEndpointNode(Rect rect) => _PlacedNode(
   shape: _RectShape(rect.width, rect.height),
 )..center = rect.center;
 
-/// Removes the run of path points that lie inside [rect] at one end, leaving
-/// the last kept point ready for boundary-intersect clipping.
-List<Point> _dropInsideRect(
-  List<Point> pts,
-  Rect rect, {
-  required bool fromEnd,
-}) {
-  final list = List<Point>.from(pts);
-  if (fromEnd) {
-    while (list.length > 2 && rect.contains(list[list.length - 2])) {
-      list.removeLast();
+/// Port of upstream `cutPathAtIntersect` (rendering-elements/edges.js):
+/// keeps the path up to the first point inside [rect] and ends it where the
+/// segment into [rect] crosses its border. With [fromEnd] false the path is
+/// cut at its start instead (an edge that leaves a cluster).
+///
+/// The border point lies on the path's own segment. Intersecting from the
+/// cluster centre instead moves the end sideways and the curve hooks back to
+/// reach it when the cluster centre is far from the path.
+List<Point> _cutAtRect(List<Point> pts, Rect rect, {required bool fromEnd}) {
+  final list = fromEnd ? pts : pts.reversed.toList();
+  final out = <Point>[];
+  for (final p in list) {
+    // dagre ends an edge at a zero-height node (an empty subgraph) with a
+    // NaN point; it stands for the cluster itself.
+    final finite = p.x.isFinite && p.y.isFinite;
+    if (finite && !rect.contains(p)) {
+      out.add(p);
+      continue;
     }
-  } else {
-    while (list.length > 2 && rect.contains(list[1])) {
-      list.removeAt(0);
+    if (out.isNotEmpty) {
+      out.add(_entryPoint(out.last, finite ? p : rect.center, rect));
     }
+    break;
   }
-  return list;
+  if (out.length < 2) return pts;
+  return fromEnd ? out : out.reversed.toList();
+}
+
+/// Where the segment from [outside] to [inside] enters [rect].
+Point _entryPoint(Point outside, Point inside, Rect rect) {
+  final dx = inside.x - outside.x;
+  final dy = inside.y - outside.y;
+  var t = 0.0;
+  if (dx > 0 && outside.x < rect.left) {
+    t = math.max(t, (rect.left - outside.x) / dx);
+  }
+  if (dx < 0 && outside.x > rect.right) {
+    t = math.max(t, (rect.right - outside.x) / dx);
+  }
+  if (dy > 0 && outside.y < rect.top) {
+    t = math.max(t, (rect.top - outside.y) / dy);
+  }
+  if (dy < 0 && outside.y > rect.bottom) {
+    t = math.max(t, (rect.bottom - outside.y) / dy);
+  }
+  return Point(outside.x + dx * t, outside.y + dy * t);
 }
 
 /// Returns the outermost target cluster crossed by an edge whose source is
@@ -1640,6 +1675,30 @@ List<Point> _bendBeforeCluster(
     firstAligned--;
   }
 
+  // A straight run that already starts before the bend line enters the
+  // cluster head-on; moving its first point would delete the run (a long
+  // vertical dummy chain became one diagonal).
+  if (firstAligned < points.length - 1) {
+    final runStart = points[firstAligned];
+    final beforeBend = switch (direction) {
+      FlowDirection.tb => runStart.y <= bend.y,
+      FlowDirection.bt => runStart.y >= bend.y,
+      FlowDirection.lr => runStart.x <= bend.x,
+      FlowDirection.rl => runStart.x >= bend.x,
+    };
+    if (beforeBend) {
+      return [
+        for (var i = 0; i < points.length; i++)
+          i > firstAligned &&
+                  i < points.length - 1 &&
+                  aligned(points[i]) &&
+                  _isPast(points[i], bend, direction)
+              ? border
+              : points[i],
+      ];
+    }
+  }
+
   final before = points[firstAligned == 0 ? 0 : firstAligned - 1];
   final progressesTowardTarget = switch (direction) {
     FlowDirection.tb => bend.y > before.y,
@@ -1661,6 +1720,15 @@ List<Point> _bendBeforeCluster(
   }
   return adjusted;
 }
+
+/// Whether [p] lies past [line] in the flow [direction].
+bool _isPast(Point p, Point line, FlowDirection direction) =>
+    switch (direction) {
+      FlowDirection.tb => p.y > line.y,
+      FlowDirection.bt => p.y < line.y,
+      FlowDirection.lr => p.x > line.x,
+      FlowDirection.rl => p.x < line.x,
+    };
 
 /// Routes a self-edge as a compact loop on the right side of the node,
 /// mirroring mermaid's look. Returns the scene nodes and the label center.
@@ -1752,6 +1820,25 @@ class _NodeStyle {
 
   Stroke get sceneStroke =>
       Stroke(color: stroke, width: strokeWidth, dash: dash);
+
+  /// Applies CSS-like `classDef`/`style` properties over the current values.
+  void apply(Map<String, String>? props) {
+    if (props == null) return;
+    props.forEach((key, value) {
+      switch (key.trim()) {
+        case 'fill':
+          fill = Color.tryParse(value) ?? fill;
+        case 'stroke':
+          stroke = Color.tryParse(value) ?? stroke;
+        case 'color':
+          textColor = Color.tryParse(value) ?? textColor;
+        case 'stroke-width':
+          strokeWidth = _parsePx(value) ?? strokeWidth;
+        case 'stroke-dasharray':
+          dash = _parseDashArray(value) ?? dash;
+      }
+    });
+  }
 }
 
 _NodeStyle _resolveNodeStyle(
@@ -1766,29 +1853,33 @@ _NodeStyle _resolveNodeStyle(
     textColor: theme.textColor,
   );
 
-  void apply(Map<String, String>? props) {
-    if (props == null) return;
-    props.forEach((key, value) {
-      switch (key.trim()) {
-        case 'fill':
-          style.fill = Color.tryParse(value) ?? style.fill;
-        case 'stroke':
-          style.stroke = Color.tryParse(value) ?? style.stroke;
-        case 'color':
-          style.textColor = Color.tryParse(value) ?? style.textColor;
-        case 'stroke-width':
-          style.strokeWidth = _parsePx(value) ?? style.strokeWidth;
-        case 'stroke-dasharray':
-          style.dash = _parseDashArray(value) ?? style.dash;
-      }
-    });
-  }
-
-  apply(graph.classDefs['default']);
+  style.apply(graph.classDefs['default']);
   for (final c in node.classes) {
-    apply(graph.classDefs[c]);
+    style.apply(graph.classDefs[c]);
   }
-  apply(node.styles);
+  style.apply(node.styles);
+  return style;
+}
+
+/// The chrome of a subgraph box. As in mermaid.js FlowDB.getData, a cluster
+/// takes the classes assigned to it (not `default`) and the `style` of the
+/// vertex with its id; `color` styles the title.
+_NodeStyle _resolveClusterStyle(
+  FlowSubgraph sg,
+  FlowGraph graph,
+  MermaidTheme theme,
+) {
+  final style = _NodeStyle(
+    fill: theme.clusterBkg,
+    stroke: theme.clusterBorder,
+    strokeWidth: 1,
+    textColor: theme.titleColor,
+  );
+  final vertex = graph.nodes[sg.id];
+  for (final c in {...sg.classes, ...?vertex?.classes}) {
+    style.apply(graph.classDefs[c]);
+  }
+  style.apply(vertex?.styles);
   return style;
 }
 

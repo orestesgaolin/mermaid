@@ -76,15 +76,233 @@ RenderScene layoutStateDiagram(
   bool straightenElkEdges = true,
   StateConfig config = const StateConfig(),
 }) {
-  return _StateLayout(
+  final options = elkOptions ?? resolveElkConfig('', defaultPreset: 'legacy');
+  return _scopeLayout(
     diagram,
+    _externalComposites(diagram),
+    measurer: measurer,
+    theme: theme,
+    engine: engine,
+    config: config,
+    elkOptions: options,
+    straightenElkEdges: straightenElkEdges,
+  ).run();
+}
+
+/// A composite laid out on its own: its scene nodes and their bounds, before
+/// they are moved into the box the parent layout gives the composite.
+typedef _SubLayout = ({List<SceneNode> nodes, Rect bounds});
+
+/// Composites that upstream mermaid-graphlib `adjustClustersAndEdges` marks
+/// with `externalConnections`: a transition has exactly one end inside the
+/// composite (a transition to the composite itself does not count), or a
+/// transition to an externally connected composite is anchored on a state
+/// directly inside it.
+Set<String> _externalComposites(StateDiagram d) {
+  bool isCluster(String id) {
+    final s = d.states[id];
+    return s != null && s.kind == StateKind.composite && s.children.isNotEmpty;
+  }
+
+  bool inside(String id, String cluster) {
+    for (var p = d.states[id]?.parent; p != null; p = d.states[p]?.parent) {
+      if (p == cluster) return true;
+    }
+    return false;
+  }
+
+  final clusters = [
+    for (final s in d.states.values)
+      if (isCluster(s.id)) s.id,
+  ];
+  final external = <String>{
+    for (final c in clusters)
+      if (d.transitions.any((t) => inside(t.from, c) != inside(t.to, c))) c,
+  };
+
+  // findNonClusterChild: the first leaf, depth first.
+  String? firstLeaf(String cluster) {
+    for (final child in d.states[cluster]!.children) {
+      if (!d.states.containsKey(child)) continue;
+      if (!isCluster(child)) return child;
+      final nested = firstLeaf(child);
+      if (nested != null) return nested;
+    }
+    return null;
+  }
+
+  final anchors = <String, String>{};
+  for (final c in clusters) {
+    var anchor = firstLeaf(c);
+    if (anchor == null) continue;
+    final parent = d.states[anchor]!.parent;
+    if (parent != null && parent != c && !external.contains(parent)) {
+      anchor = parent;
+    }
+    anchors[c] = anchor;
+  }
+  for (final t in d.transitions) {
+    for (final end in [t.from, t.to]) {
+      if (!external.contains(end)) continue;
+      final parent = d.states[anchors[end]]?.parent;
+      if (parent != null) external.add(parent);
+    }
+  }
+  return external;
+}
+
+/// Lays out [diagram] the way upstream mermaid-graphlib `extractor` and
+/// `recursiveRender` do for dagre: every outermost composite without external
+/// connections is laid out on its own (its direction, rank spacing + 25) and
+/// placed in this layout as one box. [frameId] is the composite this scope
+/// was extracted for; it stays a cluster here.
+_StateLayout _scopeLayout(
+  StateDiagram diagram,
+  Set<String> external, {
+  required TextMeasurer measurer,
+  required MermaidTheme theme,
+  required String engine,
+  required StateConfig config,
+  required elk.ElkLayoutOptions elkOptions,
+  required bool straightenElkEdges,
+  String? frameId,
+  int depthOffset = 0,
+  double rankSpacingDelta = 0,
+  List<int>? transitionIndices,
+  List<int>? noteIndices,
+}) {
+  int transitionId(int i) => transitionIndices?[i] ?? i;
+  int noteId(int i) => noteIndices?[i] ?? i;
+  int depthOf(String id) {
+    var depth = 0;
+    for (
+      var p = diagram.states[id]?.parent;
+      p != null;
+      p = diagram.states[p]?.parent
+    ) {
+      depth++;
+    }
+    return depth;
+  }
+
+  bool extractable(StateNode s) =>
+      s.kind == StateKind.composite &&
+      s.children.isNotEmpty &&
+      s.id != frameId &&
+      !external.contains(s.id);
+
+  final roots = <String>[];
+  // ELK lays out the hierarchy itself, like upstream's ELK renderer, which
+  // does not extract clusters.
+  if (engine != 'elk') {
+    for (final s in diagram.states.values) {
+      if (!extractable(s)) continue;
+      var outermost = true;
+      for (var p = s.parent; p != null; p = diagram.states[p]?.parent) {
+        final ancestor = diagram.states[p];
+        if (ancestor != null && extractable(ancestor)) outermost = false;
+      }
+      if (outermost) roots.add(s.id);
+    }
+  }
+
+  final extracted = <String, _SubLayout>{};
+  final removed = <String>{};
+  for (final root in roots) {
+    final members = <String>{root};
+    void collect(String id) {
+      for (final child in diagram.states[id]?.children ?? const <String>[]) {
+        if (members.add(child)) collect(child);
+      }
+    }
+
+    collect(root);
+    removed.addAll(members..remove(root));
+    members.add(root);
+    final subTransitions = [
+      for (var i = 0; i < diagram.transitions.length; i++)
+        if (members.contains(diagram.transitions[i].from) &&
+            members.contains(diagram.transitions[i].to))
+          i,
+    ];
+    final subNotes = [
+      for (var i = 0; i < diagram.notes.length; i++)
+        if (members.contains(diagram.notes[i].target) &&
+            diagram.notes[i].target != root)
+          i,
+    ];
+    final sub = StateDiagram(
+      states: {
+        for (final e in diagram.states.entries)
+          if (members.contains(e.key))
+            e.key: e.key == root ? e.value.reparent(null) : e.value,
+      },
+      transitions: [for (final i in subTransitions) diagram.transitions[i]],
+      notes: [for (final i in subNotes) diagram.notes[i]],
+      classDefs: diagram.classDefs,
+      direction: diagram.compositeDirections[root] ?? FlowDirection.tb,
+      compositeDirections: diagram.compositeDirections,
+    );
+    extracted[root] = _scopeLayout(
+      sub,
+      external,
+      measurer: measurer,
+      theme: theme,
+      engine: engine,
+      config: config,
+      elkOptions: elkOptions,
+      straightenElkEdges: straightenElkEdges,
+      frameId: root,
+      depthOffset: depthOffset + depthOf(root),
+      rankSpacingDelta: rankSpacingDelta + 25,
+      transitionIndices: [for (final i in subTransitions) transitionId(i)],
+      noteIndices: [for (final i in subNotes) noteId(i)],
+    ).build();
+  }
+
+  final keptTransitions = [
+    for (var i = 0; i < diagram.transitions.length; i++)
+      if (!removed.contains(diagram.transitions[i].from) &&
+          !removed.contains(diagram.transitions[i].to))
+        i,
+  ];
+  final keptNotes = [
+    for (var i = 0; i < diagram.notes.length; i++)
+      if (!removed.contains(diagram.notes[i].target)) i,
+  ];
+  final scoped = roots.isEmpty
+      ? diagram
+      : StateDiagram(
+          states: {
+            for (final e in diagram.states.entries)
+              if (!removed.contains(e.key))
+                e.key: extracted.containsKey(e.key)
+                    ? e.value.copyWith(children: const [], regions: const [])
+                    : e.value,
+          },
+          transitions: [
+            for (final i in keptTransitions) diagram.transitions[i],
+          ],
+          notes: [for (final i in keptNotes) diagram.notes[i]],
+          classDefs: diagram.classDefs,
+          direction: diagram.direction,
+          compositeDirections: diagram.compositeDirections,
+          title: diagram.title,
+        );
+  return _StateLayout(
+    scoped,
     measurer,
     theme,
     engine,
     config,
-    elkOptions ?? resolveElkConfig('', defaultPreset: 'legacy'),
+    elkOptions,
     straightenElkEdges,
-  ).run();
+    extracted: extracted,
+    depthOffset: depthOffset,
+    rankSpacingDelta: rankSpacingDelta,
+    transitionIndices: [for (final i in keptTransitions) transitionId(i)],
+    noteIndices: [for (final i in keptNotes) noteId(i)],
+  );
 }
 
 class _Placed {
@@ -107,11 +325,16 @@ class _StateLayout {
     this.engine,
     this.config,
     this.elkOptions,
-    this.straightenElkEdges,
-  ) : baseStyle = TextStyleSpec(
-        fontFamily: theme.fontFamily,
-        fontSize: theme.fontSize,
-      );
+    this.straightenElkEdges, {
+    this.extracted = const {},
+    this.depthOffset = 0,
+    this.rankSpacingDelta = 0,
+    this.transitionIndices,
+    this.noteIndices,
+  }) : baseStyle = TextStyleSpec(
+         fontFamily: theme.fontFamily,
+         fontSize: theme.fontSize,
+       );
 
   final StateDiagram diagram;
   final TextMeasurer measurer;
@@ -122,15 +345,39 @@ class _StateLayout {
   final bool straightenElkEdges;
   final TextStyleSpec baseStyle;
 
+  /// Composites laid out on their own (see [_scopeLayout]); each is one box
+  /// here.
+  final Map<String, _SubLayout> extracted;
+
+  /// Nesting depth of this scope's root in the whole diagram, for the
+  /// alternating composite body colour.
+  final int depthOffset;
+
+  /// Added rank spacing: upstream gives each extracted level `ranksep + 25`.
+  final double rankSpacingDelta;
+
+  /// Index in the whole diagram of each transition and note of this scope,
+  /// so scene ids (`trans_<from>_<to>_<index>`) do not change when a
+  /// composite is laid out on its own. Null means the indices are the same.
+  final List<int>? transitionIndices;
+  final List<int>? noteIndices;
+
+  int _transitionId(int i) => transitionIndices?[i] ?? i;
+  int _noteId(int i) => noteIndices?[i] ?? i;
+
   /// State, note, title and transition labels, with `<b>`/`<i>` runs.
   late final labels = RichLabels(measurer);
 
   double get _padding => config.padding;
   double get _nodeSpacing => config.nodeSpacing;
-  double get _rankSpacing => config.rankSpacing;
+  double get _rankSpacing => config.rankSpacing + rankSpacingDelta;
 
+  // An extracted composite has no children here: it is one box, not a
+  // nested cluster.
   bool get hasNestedComposite => diagram.states.values.any((state) {
-    if (state.kind != StateKind.composite || state.parent == null) {
+    if (state.kind != StateKind.composite ||
+        state.parent == null ||
+        _isEmptyComposite(state)) {
       return false;
     }
     return diagram.states[state.parent]?.kind == StateKind.composite;
@@ -158,10 +405,13 @@ class _StateLayout {
   bool _isEmptyComposite(StateNode s) =>
       s.kind == StateKind.composite && s.children.isEmpty;
 
-  RenderScene run() {
+  _SubLayout build() {
     for (final s in diagram.states.values) {
       if (s.kind == StateKind.composite && !_isEmptyComposite(s)) continue;
-      placed[s.id] = _measure(s);
+      final sub = extracted[s.id];
+      placed[s.id] = sub != null
+          ? _Placed(s, sub.bounds.width, sub.bounds.height, Size.zero)
+          : _measure(s);
     }
     final noteBoxes = <int, _Placed>{};
     for (var i = 0; i < diagram.notes.length; i++) {
@@ -178,21 +428,21 @@ class _StateLayout {
     // --- dagre ----------------------------------------------------------------
     // Order matters for the vendored compound support: member nodes first,
     // cluster nodes after (mirrors flow_layout).
+    // Upstream dataFetcher inserts states in document order, composites at
+    // their own position; dagre breaks ordering ties by insertion order.
     final g = dagre.DagreGraph();
-    for (final p in placed.values) {
-      g.addNode(
-        dagre.DagreNode(
-          p.node.id,
-          width: p.width,
-          height: p.height,
-          parent: p.node.parent,
-        ),
-      );
-    }
     for (final s in diagram.states.values) {
-      if (s.kind == StateKind.composite && !_isEmptyComposite(s)) {
-        g.addNode(dagre.DagreNode(s.id, parent: s.parent));
-      }
+      final p = placed[s.id];
+      g.addNode(
+        p != null
+            ? dagre.DagreNode(
+                s.id,
+                width: p.width,
+                height: p.height,
+                parent: s.parent,
+              )
+            : dagre.DagreNode(s.id, parent: s.parent),
+      );
     }
     noteBoxes.forEach((i, b) {
       g.addNode(dagre.DagreNode(b.node.id, width: b.width, height: b.height));
@@ -309,7 +559,7 @@ class _StateLayout {
       if (pos == null) return null;
       final state = diagram.states[id]!;
       final titleSize = labels.measure(state.label, baseStyle);
-      return Rect.fromLTRB(
+      final members = Rect.fromLTRB(
         math.min(
               pos.left,
               pos.center.x - titleSize.width / 2 - _clusterPadding,
@@ -323,6 +573,15 @@ class _StateLayout {
             _clusterPadding,
         pos.bottom + _clusterPadding,
       );
+      // mermaid.js draws a composite at dagre's compound size, which also
+      // holds the label and dummy nodes of the transitions routed through it.
+      // Without it a wide transition label or a long transition leaving the
+      // composite ends up outside the drawn box.
+      final compound = result?.graph.nodeMap[id]?.position;
+      if (compound == null || compound.width <= 0 || compound.height <= 0) {
+        return members;
+      }
+      return members.union(compound);
     };
 
     void translateDescendants(String id, double dx, double dy) {
@@ -541,7 +800,7 @@ class _StateLayout {
         ];
         edgeNodes.add(
           SceneGroup(
-            id: 'trans_${t.from}_${t.to}_$i',
+            id: 'trans_${t.from}_${t.to}_${_transitionId(i)}',
             role: SceneGroupRole.edge,
             semanticLabel: t.label?.text,
             children: children,
@@ -675,7 +934,7 @@ class _StateLayout {
 
       edgeNodes.add(
         SceneGroup(
-          id: 'trans_${t.from}_${t.to}_$i',
+          id: 'trans_${t.from}_${t.to}_${_transitionId(i)}',
           role: SceneGroupRole.edge,
           semanticLabel: t.label?.text,
           children: [
@@ -711,7 +970,7 @@ class _StateLayout {
                   : polylineMidpoint(points));
         labelNodes.add(
           SceneGroup(
-            id: 'translabel_$i',
+            id: 'translabel_${_transitionId(i)}',
             role: SceneGroupRole.edgeLabel,
             children: [
               SceneShape(
@@ -758,7 +1017,7 @@ class _StateLayout {
       }
       stateNodes.add(
         SceneGroup(
-          id: '__note$i',
+          id: '__note${_noteId(i)}',
           role: SceneGroupRole.annotation,
           children: [
             SceneShape(
@@ -782,13 +1041,22 @@ class _StateLayout {
       stateNodes.add(_buildState(p));
     }
 
-    var nodes = <SceneNode>[
+    final nodes = <SceneNode>[
       ...clusterNodes,
       ...edgeNodes,
       ...labelNodes,
       ...stateNodes,
     ];
-    var bounds = sceneBounds(nodes) ?? const Rect.fromLTWH(0, 0, 100, 100);
+    return (
+      nodes: nodes,
+      bounds: sceneBounds(nodes) ?? const Rect.fromLTWH(0, 0, 100, 100),
+    );
+  }
+
+  RenderScene run() {
+    final built = build();
+    var nodes = built.nodes;
+    var bounds = built.bounds;
 
     final title = diagram.title;
     if (title != null && title.isNotEmpty) {
@@ -823,7 +1091,7 @@ class _StateLayout {
   }
 
   Color _compositeBodyColor(StateNode state) {
-    var depth = 0;
+    var depth = depthOffset;
     var parentId = state.parent;
     while (parentId != null) {
       depth++;
@@ -897,6 +1165,15 @@ class _StateLayout {
 
   SceneGroup _buildState(_Placed p) {
     final s = p.node;
+    final sub = extracted[s.id];
+    if (sub != null) {
+      final dx = p.center.x - sub.bounds.center.x;
+      final dy = p.center.y - sub.bounds.center.y;
+      return SceneGroup(
+        id: '${s.id}__extracted',
+        children: [for (final n in sub.nodes) translateSceneNode(n, dx, dy)],
+      );
+    }
     var fill = theme.mainBkg;
     var stroke = theme.nodeBorder;
     void apply(Map<String, String>? styles) {

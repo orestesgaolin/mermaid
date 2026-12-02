@@ -12,6 +12,7 @@ class StateDiagram {
     this.notes = const [],
     this.classDefs = const {},
     this.direction = FlowDirection.tb,
+    this.compositeDirections = const {},
     this.title,
   });
 
@@ -22,6 +23,11 @@ class StateDiagram {
   final List<StateNote> notes;
   final Map<String, Map<String, String>> classDefs;
   final FlowDirection direction;
+
+  /// `direction` written inside a composite body, keyed by composite id. A
+  /// composite without one lays out top to bottom (upstream
+  /// DEFAULT_NESTED_DOC_DIR).
+  final Map<String, FlowDirection> compositeDirections;
   final String? title;
 }
 

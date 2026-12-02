@@ -160,8 +160,26 @@ void main() {
         ),
       );
     });
+    // From a real-world diagram (ubuntu/adsys docs): states described at
+    // the root and then used only inside a composite belong to it.
+    test('a composite adopts states described at the root', () {
+      final d = parse('''
+a: Alpha
+state S {
+  a --> b
+}
+S --> c
+a --> c
+''');
+      expect(d.states['a']!.parent, 'S');
+      expect(d.states['a']!.label.text, 'Alpha');
+      expect(d.states['b']!.parent, 'S');
+      expect(d.states['c']!.parent, isNull);
+    });
+    // mermaid.js 11.17.2 renders both `Declared` and `Adopted` inside
+    // `Second`: the last composite that mentions a state owns it.
     test(
-      'adoption updates regions without moving declared cross-boundary states',
+      'the last composite that mentions a state adopts it, regions included',
       () {
         final d = parse('''
 state First {
@@ -175,7 +193,11 @@ state Second {
   Adopted --> [*]
 }
 ''');
-        expect(d.states['Declared']!.parent, 'First');
+        expect(d.states['Declared']!.parent, 'Second');
+        expect(
+          d.states['First']!.regions.expand((region) => region),
+          isNot(contains('Declared')),
+        );
         expect(d.states['Adopted']!.parent, 'Second');
         expect(d.states['First']!.children, isNot(contains('Adopted')));
         expect(
@@ -255,6 +277,11 @@ state Other {
     test('direction statement', () {
       expect(parse('direction LR\nA --> B').direction, FlowDirection.lr);
     });
+    test('direction inside a composite applies to that composite only', () {
+      final d = parse('state S {\n  direction LR\n  a --> b\n}\nS --> c');
+      expect(d.direction, FlowDirection.tb);
+      expect(d.compositeDirections, {'S': FlowDirection.lr});
+    });
     test('concurrency separator tolerated', () {
       final d = parse('state A {\nx\n--\ny\n}');
       expect(d.states['A']!.children, containsAll(['x', 'y']));
@@ -284,6 +311,101 @@ state Other {
           isA<MermaidParseException>().having((e) => e.line, 'line', isNotNull),
         ),
       );
+    });
+  });
+
+  // Reduced from a real-world diagram (ubuntu/adsys docs/diagrams); the
+  // expected placement is what mermaid.js 11.17.2 renders.
+  group('composites without external connections', () {
+    const source = '''
+um: Ubuntu machine
+client: client enrolled
+state SSSD {
+  um --> client: enroll
+  client --> um: unenroll
+  client --> user: authenticate user
+}
+SSSD --> ADSys: if ADSys installed
+SSSD --> End : if ADSys not installed
+state ADSys {
+  start --> GPOs
+  GPOs --> fetch: if no
+  fetch --> GPOs
+  GPOs --> parse : if yes
+}
+''';
+
+    test('are laid out as one box each, stacked by their transitions', () {
+      final s = layout(source);
+      final sssd = sceneNodeBounds(sceneGroup(s, 'SSSD'))!;
+      final adsys = sceneNodeBounds(sceneGroup(s, 'ADSys'))!;
+      final end = sceneNodeBounds(sceneGroup(s, 'End'))!;
+      expect(adsys.top, greaterThan(sssd.bottom));
+      expect(end.top, greaterThan(sssd.bottom));
+      expect(end.left, greaterThan(adsys.right));
+      // Members stay inside their composite.
+      for (final (member, owner) in [
+        ('um', sssd),
+        ('user', sssd),
+        ('start', adsys),
+        ('parse', adsys),
+      ]) {
+        final b = sceneNodeBounds(sceneGroup(s, member))!;
+        expect(owner.contains(b.center), isTrue, reason: member);
+      }
+      expect(
+        sceneNodeBounds(sceneGroup(s, 'um'))!.bottom,
+        lessThan(sceneNodeBounds(sceneGroup(s, 'client'))!.top),
+      );
+    });
+
+    test('transitions to them leave and enter through the box', () {
+      final s = layout(source);
+      final sssd = sceneNodeBounds(sceneGroup(s, 'SSSD'))!;
+      final adsys = sceneNodeBounds(sceneGroup(s, 'ADSys'))!;
+      final path = transitionPath(s, 'trans_SSSD_ADSys_3');
+      final start = (path.commands.first as MoveTo).p;
+      final tip = transitionArrow(s, 'trans_SSSD_ADSys_3').points.first;
+      expect(start.y, closeTo(sssd.bottom, 1));
+      expect(tip.y, closeTo(adsys.top, 1));
+    });
+
+    test('keep the transition ids of the whole diagram', () {
+      final s = layout(source);
+      for (final id in [
+        'trans_um_client_0',
+        'trans_client_user_2',
+        'trans_SSSD_End_4',
+        'trans_GPOs_parse_8',
+        'translabel_8',
+      ]) {
+        expect(sceneGroup(s, id), isNotNull, reason: id);
+      }
+    });
+
+    test('use their own direction', () {
+      final s = layout('state S {\n  direction LR\n  a --> b\n}\nS --> c');
+      final a = sceneNodeBounds(sceneGroup(s, 'a'))!;
+      final b = sceneNodeBounds(sceneGroup(s, 'b'))!;
+      final c = sceneNodeBounds(sceneGroup(s, 'c'))!;
+      expect(b.left, greaterThan(a.right));
+      expect(b.center.y, closeTo(a.center.y, 0.5));
+      expect(c.top, greaterThan(b.bottom));
+    });
+
+    test('hold the labels of their own transitions', () {
+      final s = layout('''
+[*] --> Initiator
+state Initiator {
+  [*] --> RangeRecv
+  RangeRecv --> [*]: app(no more pending range requests and a long tail)
+}
+Initiator --> Done
+''');
+      final box = sceneNodeBounds(sceneGroup(s, 'Initiator'))!;
+      final label = sceneNodeBounds(sceneGroup(s, 'translabel_2'))!;
+      expect(box.left, lessThanOrEqualTo(label.left));
+      expect(box.right, greaterThanOrEqualTo(label.right));
     });
   });
 
@@ -460,7 +582,18 @@ state Other {
               .map((shape) => shape.geometry)
               .whereType<PathGeometry>()
               .single;
-          expect(path.commands.whereType<CubicTo>(), isEmpty);
+          // Straight: every point of the route is on one vertical line.
+          final xs = [
+            for (final c in path.commands)
+              ...switch (c) {
+                MoveTo(:final p) || LineTo(:final p) => [p.x],
+                CubicTo(:final c1, :final c2, :final p) => [c1.x, c2.x, p.x],
+                _ => const <double>[],
+              },
+          ];
+          for (final x in xs) {
+            expect(x, closeTo(xs.first, 0.001));
+          }
         }
 
         final parentRoute = transitionPath(s, 'trans_First_Second_1');

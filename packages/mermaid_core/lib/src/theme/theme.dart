@@ -124,14 +124,18 @@ class MermaidTheme {
     this.pieSectionTextColor = const Color(0xff333333),
     this.pieLegendTextColor = const Color(0xff000000),
     this.pieTitleTextColor = const Color(0xff000000),
-    this.git0 = const Color(0xff6c6cff),
-    this.git1 = const Color(0xffffff5e),
-    this.git2 = const Color(0xffceff6c),
-    this.git3 = const Color(0xff6cb6ff),
-    this.git4 = const Color(0xff6cffff),
-    this.git5 = const Color(0xff6cffb6),
-    this.git6 = const Color(0xffff6cff),
-    this.git7 = const Color(0xffff6c6c),
+    // mermaid.js theme-default darkens `git0..7` twice (updateColors runs in
+    // the constructor and again after the overrides), so the rendered colours
+    // are primaryColor/secondaryColor/... darkened by 50, e.g. git0
+    // hsl(240, 100%, 46.27%). Read from mermaid.js 11.17.2 SVG output.
+    this.git0 = const Color(0xff0000ec),
+    this.git1 = const Color(0xffdede00),
+    this.git2 = const Color(0xff9dec00),
+    this.git3 = const Color(0xff0076ec),
+    this.git4 = const Color(0xff00ecec),
+    this.git5 = const Color(0xff00ec76),
+    this.git6 = const Color(0xffec00ec),
+    this.git7 = const Color(0xffec0000),
     this.gitInv0 = const Color(0xff131300),
     this.gitInv1 = const Color(0xff0000a1),
     this.gitInv2 = const Color(0xff310093),

@@ -13,6 +13,23 @@ import 'package:test/test.dart';
 
 void main() {
   _interpolateTests();
+  group('real-world label text', () {
+    // Both forms come from public nf-core metro-map diagrams; the expected
+    // text is what mermaid.js 11.17.2 renders.
+    test('a blank bracket label stays blank', () {
+      final g = parseFlowchart('graph LR\n  fastq_in[ ] --> b["  "]');
+      expect(g.nodes['fastq_in']!.label.text, '');
+      expect(g.nodes['b']!.label.text, '');
+    });
+    test('a literal \\n breaks a plain label', () {
+      final g = parseFlowchart(
+        'graph LR\n  a[Equalise\\nread lengths] -->|x\\ny| b["`md\\nkept`"]',
+      );
+      expect(g.nodes['a']!.label.text, 'Equalise\nread lengths');
+      expect(g.edges.single.label!.text, 'x\ny');
+      expect(g.nodes['b']!.label.text, r'md\nkept');
+    });
+  });
   group('header and direction', () {
     test('graph TD', () {
       expect(parseFlowchart('graph TD;A-->B;').direction, FlowDirection.tb);

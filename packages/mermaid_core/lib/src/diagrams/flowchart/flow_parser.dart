@@ -114,6 +114,9 @@ class _FlowParser {
   /// index and filled in when the block closes.
   final _builtSubgraphs = <FlowSubgraph?>[];
 
+  /// Classes assigned to closed subgraphs, keyed by subgraph id.
+  final _subgraphClasses = <String, List<String>>{};
+
   FlowGraph parse() {
     final statements = _splitStatements(text);
     if (statements.isEmpty) {
@@ -154,7 +157,20 @@ class _FlowParser {
       direction: direction,
       nodes: nodes,
       edges: finalEdges,
-      subgraphs: _builtSubgraphs.whereType<FlowSubgraph>().toList(),
+      subgraphs: [
+        for (final sg in _builtSubgraphs.whereType<FlowSubgraph>())
+          if (_subgraphClasses[sg.id] case final classes?)
+            FlowSubgraph(
+              id: sg.id,
+              title: sg.title,
+              nodeIds: sg.nodeIds,
+              direction: sg.direction,
+              parentIndex: sg.parentIndex,
+              classes: classes,
+            )
+          else
+            sg,
+      ],
       classDefs: classDefs,
       title: title,
     );
@@ -479,12 +495,14 @@ class _FlowParser {
     final className = m.group(2)!;
     for (final id in m.group(1)!.split(',')) {
       final nodeId = id.trim();
-      // `class` may also target subgraph ids; subgraph classes are not
-      // modeled yet, so only known/auto-created node ids are updated.
-      if (_builtSubgraphs.any((sg) => sg?.id == nodeId) ||
-          _openSubgraphs.any((sg) => sg.id == nodeId)) {
+      // A closed subgraph id gets the class (mermaid.js FlowDB.setClass
+      // reads subGraphLookup, which only holds closed subgraphs); an id of
+      // a subgraph that is still open is ignored, as upstream.
+      if (_builtSubgraphs.any((sg) => sg?.id == nodeId)) {
+        (_subgraphClasses[nodeId] ??= []).add(className);
         continue;
       }
+      if (_openSubgraphs.any((sg) => sg.id == nodeId)) continue;
       final node = _ensureNode(nodeId);
       nodes[nodeId] = node.copyWith(classes: [...node.classes, className]);
     }
@@ -672,8 +690,10 @@ class _FlowParser {
         final (kind, rawLabel) = shape;
         final markdown = _isMarkdownLabel(rawLabel);
         final label = _normalizeLabel(rawLabel, markdown: markdown);
+        // mermaid.js keeps the trimmed bracket text even when it is empty:
+        // `a[ ]` is a blank box, not a box labelled "a".
         nodes[id] = nodes[id]!.copyWith(
-          label: label.isEmpty ? LabelText(id) : label,
+          label: label,
           shape: kind,
           markdown: markdown,
         );
@@ -1151,6 +1171,9 @@ class _FlowParser {
     if (s.length >= 2 && s.startsWith('`') && s.endsWith('`')) {
       s = s.substring(1, s.length - 1);
     }
+    // mermaid.js (nonMarkdownToHTML) treats a literal `\n` in a plain
+    // label as a line break; Markdown strings keep it as text.
+    if (!markdown) s = s.replaceAll(r'\n', '<br>');
     s = normalizeHtmlMarkup(s);
     // A legacy `fa:` icon is removed with the blanks around it.
     if (s.contains('fa')) {
