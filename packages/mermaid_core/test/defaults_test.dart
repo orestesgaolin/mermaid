@@ -123,6 +123,35 @@ void main() {
     }
   });
 
+  // The state layout draws ELK line hops; `elk.lineHops` in the source must
+  // reach it like it reaches flowcharts.
+  test('elk.lineHops in a state diagram source reaches the layout', () {
+    const source = '''
+stateDiagram-v2
+  [*] --> A
+  [*] --> B
+  A --> D
+  B --> C
+  A --> C
+  B --> D
+''';
+    const mermaid = Mermaid(measurer: _measurer);
+    final none = layoutStateDiagram(
+      parseStateDiagram(source),
+      measurer: _measurer,
+      theme: mermaid.themeFor(source),
+      engine: 'elk',
+      elkOptions: resolveElkConfig(source),
+      lineHops: ElkLineHops.none,
+    );
+    expect(
+      sceneGeometry(
+        mermaid.render(_withConfig('  elk:\n    lineHops: false', source)),
+      ),
+      sceneGeometry(none),
+    );
+  });
+
   group('layout', () {
     String geometry(Mermaid m, String source) =>
         sceneGeometry(m.render(source));

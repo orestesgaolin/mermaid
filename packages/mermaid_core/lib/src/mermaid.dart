@@ -167,6 +167,7 @@ class Mermaid {
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: StateConfig.fromSource(source),
         );
       case DiagramType.er:
