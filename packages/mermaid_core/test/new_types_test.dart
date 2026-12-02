@@ -342,6 +342,32 @@ kanban
     );
   });
 
+  // From a real-world Azure diagram: iconify-style names with `:` and `-`
+  // used to make the whole line unrecognized, so those services and groups
+  // were silently dropped and their edges pointed at nothing.
+  test('architecture: namespaced icon names keep their services', () {
+    final a = parseArchitecture('''
+architecture-beta
+  group rg(logos:microsoft-azure)[Resource Group]
+  service nat(azure:nat)[NAT Gateway] in rg
+  service user(internet)[User]
+  nat:R --> L:user
+''');
+    expect(a.groups.single.icon, 'logos:microsoft-azure');
+    expect(a.services.map((s) => (s.id, s.icon, s.group)), [
+      ('nat', 'azure:nat', 'rg'),
+      ('user', 'internet', null),
+    ]);
+    final scene = layoutArchitecture(a, measurer: measurer, theme: theme);
+    expect(
+      texts(scene),
+      containsAll(['Resource Group', 'NAT Gateway', 'User']),
+    );
+    // `logos:microsoft-azure` and `azure:nat` are not registered, so both
+    // get upstream's unknown icon; `internet` is a built-in glyph.
+    expect(texts(scene).where((t) => t == '?'), hasLength(2));
+  });
+
   test('architecture: groups, services, port edges', () {
     final a = parseArchitecture('''
 architecture-beta

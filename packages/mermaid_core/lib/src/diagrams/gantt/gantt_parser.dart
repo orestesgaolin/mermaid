@@ -41,9 +41,9 @@ class _GanttParser {
   String? title;
   String? axisFormat;
   var dateFormat = 'YYYY-MM-DD';
-  final sections = <(String, List<GanttTask>)>[];
-  final byId = <String, GanttTask>{};
-  GanttTask? lastTask;
+  final sections = <(String, List<_PendingTask>)>[];
+  final _pending = <_PendingTask>[];
+  final _byId = <String, _PendingTask>{};
   var _autoId = 0;
   final _excludeWeekdays = <int>{};
   final _excludeDates = <DateTime>{};
@@ -72,10 +72,12 @@ class _GanttParser {
     if (!seenHeader) {
       throw const MermaidParseException('empty gantt source');
     }
+    _resolveTasks();
     return GanttChart(
       sections: [
         for (final (name, tasks) in sections)
-          if (tasks.isNotEmpty) GanttSection(name: name, tasks: tasks),
+          if (tasks.isNotEmpty)
+            GanttSection(name: name, tasks: [for (final t in tasks) t.task!]),
       ],
       title: title,
       axisFormat: axisFormat,
@@ -87,8 +89,13 @@ class _GanttParser {
   }
 
   static const _weekdayNames = {
-    'monday': 1, 'tuesday': 2, 'wednesday': 3, 'thursday': 4,
-    'friday': 5, 'saturday': 6, 'sunday': 7,
+    'monday': 1,
+    'tuesday': 2,
+    'wednesday': 3,
+    'thursday': 4,
+    'friday': 5,
+    'saturday': 6,
+    'sunday': 7,
   };
 
   void _parseStatement(String line, int n) {
@@ -148,77 +155,123 @@ class _GanttParser {
       return;
     }
     // Recognized-but-unsupported settings: parsed and ignored.
-    if (_ignoredSettingLine
-        .hasMatch(line)) {
+    if (_ignoredSettingLine.hasMatch(line)) {
       return;
     }
 
     final colon = line.indexOf(':');
     if (colon > 0) {
-      _parseTask(line.substring(0, colon).trim(),
-          line.substring(colon + 1).trim(), n);
+      _parseTask(
+        line.substring(0, colon).trim(),
+        line.substring(colon + 1).trim(),
+        n,
+      );
       return;
     }
 
     throw MermaidParseException('unrecognized statement "$line"', line: n);
   }
 
-  /// Metadata: `[tags...,] [id,] [start,] end-or-duration` per ganttDb.
+  /// Records a task line; dates are resolved after the whole source is read
+  /// (see [_resolveTasks]).
   void _parseTask(String name, String meta, int n) {
-    final parts = meta.split(',').map((p) => p.trim()).toList();
-    var active = false, done = false, crit = false, milestone = false;
-    var vert = false;
-    while (parts.isNotEmpty &&
-        _taskTag.hasMatch(parts.first)) {
+    final task = _PendingTask(
+      name,
+      meta,
+      _pending.isEmpty ? null : _pending.last,
+    );
+    _pending.add(task);
+    if (sections.isEmpty) sections.add(('', []));
+    sections.last.$2.add(task);
+  }
+
+  /// Port of upstream ganttDb `getTasks`/`compileTasks`: tasks are compiled
+  /// in declaration order over up to 10 passes, and a task whose start
+  /// depends on a task that is not compiled yet (`after a1` naming a later
+  /// line, or the previous task) waits for the next pass. Anything still
+  /// open after that is compiled with the unresolved references dropped.
+  void _resolveTasks() {
+    for (final task in _pending) {
+      _splitMeta(task);
+      if (task.id != null) _byId[task.id!] = task;
+    }
+    for (var pass = 0; pass <= 10; pass++) {
+      var open = false;
+      for (final task in _pending) {
+        if (task.task != null) continue;
+        task.task = _compile(task, force: pass == 10);
+        if (task.task == null) open = true;
+      }
+      if (!open) break;
+    }
+  }
+
+  /// Splits the metadata into tags, the optional id and the timing parts.
+  void _splitMeta(_PendingTask t) {
+    final parts = t.meta.split(',').map((p) => p.trim()).toList();
+    while (parts.isNotEmpty && _taskTag.hasMatch(parts.first)) {
       switch (parts.removeAt(0)) {
         case 'active':
-          active = true;
+          t.active = true;
         case 'done':
-          done = true;
+          t.done = true;
         case 'crit':
-          crit = true;
+          t.crit = true;
         case 'vert':
-          vert = true;
+          t.vert = true;
         default:
-          milestone = true;
+          t.milestone = true;
       }
     }
-
-    String? id;
-    DateTime? start;
-    DateTime? end;
-    Duration? duration;
-
-    DateTime? asDate(String s) => parseGanttDate(s, dateFormat);
-
     // The first remaining part may be an id: it is one when it's neither a
     // date, a duration, nor an `after` clause, and more parts follow.
     if (parts.length > 1 &&
-        asDate(parts.first) == null &&
+        parseGanttDate(parts.first, dateFormat) == null &&
         parseGanttDuration(parts.first) == null &&
         !parts.first.startsWith('after ') &&
         !parts.first.startsWith('until ')) {
-      id = parts.removeAt(0);
+      t.id = parts.removeAt(0);
     }
+    t.id ??= 'task${_autoId++}';
+    t.parts = parts;
+  }
 
-    for (final part in parts) {
+  /// The task for [t], or null while its start depends on a task that is
+  /// not compiled yet (unless [force]).
+  GanttTask? _compile(_PendingTask t, {required bool force}) {
+    DateTime? start;
+    DateTime? end;
+    Duration? duration;
+    final previousEnd = t.previous?.task?.end;
+    var startsAfterPrevious = true;
+
+    for (final part in t.parts) {
       if (part.isEmpty) continue;
       if (part.startsWith('after ')) {
+        startsAfterPrevious = false;
         // Latest end among the referenced tasks.
         DateTime? latest;
         for (final ref in part.substring(6).split(_whitespaceRun)) {
-          final t = byId[ref];
-          if (t != null && (latest == null || t.end.isAfter(latest))) {
-            latest = t.end;
+          final target = _byId[ref];
+          if (target == null) continue;
+          final targetEnd = target.task?.end;
+          if (targetEnd == null) {
+            if (!force) return null;
+            continue;
           }
+          if (latest == null || targetEnd.isAfter(latest)) latest = targetEnd;
         }
-        start = latest ?? lastTask?.end ?? DateTime(2024);
+        if (latest == null && previousEnd == null && t.previous != null) {
+          if (!force) return null;
+        }
+        start = latest ?? previousEnd ?? DateTime(2024);
         continue;
       }
-      final date = asDate(part);
+      final date = parseGanttDate(part, dateFormat);
       if (date != null) {
         if (start == null) {
           start = date;
+          startsAfterPrevious = false;
         } else {
           end = date;
         }
@@ -232,6 +285,9 @@ class _GanttParser {
       // Unparseable metadata (typos, exotic dateFormats) is ignored, like
       // upstream's lenient task resolution; sequencing fallbacks apply.
     }
+    if (startsAfterPrevious && t.previous != null && previousEnd == null) {
+      if (!force) return null;
+    }
 
     // An explicit end date is a "manual" end and is never adjusted for
     // excludes; only duration/default-derived ends are.
@@ -241,37 +297,33 @@ class _GanttParser {
     if (manualEnd && _inclusiveEndDates) {
       end = end.add(const Duration(days: 1));
     }
-    start ??= lastTask?.end ?? DateTime(2024);
+    start ??= previousEnd ?? DateTime(2024);
     end ??= duration != null
         ? start.add(duration)
         : start.add(const Duration(days: 1));
-    if (milestone) end = start;
+    if (t.milestone) end = start;
 
     // Push the end past excluded days so a duration-based task keeps its full
     // count of working days. Matches upstream checkTaskDates/fixTaskDates:
     // `renderEnd` stays at the original (unextended) end, while `end` (used by
     // `after` dependents and the axis domain) moves forward.
     var renderEnd = end;
-    if (!milestone && !manualEnd && _hasExcludes) {
+    if (!t.milestone && !manualEnd && _hasExcludes) {
       (end, renderEnd) = _fixTaskDates(start, end);
     }
 
-    final task = GanttTask(
-      id: id ?? 'task${_autoId++}',
-      name: name,
+    return GanttTask(
+      id: t.id!,
+      name: t.name,
       start: start,
       end: end,
       renderEnd: renderEnd,
-      active: active,
-      done: done,
-      crit: crit,
-      milestone: milestone,
-      vert: vert,
+      active: t.active,
+      done: t.done,
+      crit: t.crit,
+      milestone: t.milestone,
+      vert: t.vert,
     );
-    byId[task.id] = task;
-    lastTask = task;
-    if (sections.isEmpty) sections.add(('', []));
-    sections.last.$2.add(task);
   }
 
   bool get _hasExcludes =>
@@ -307,4 +359,20 @@ class _GanttParser {
     }
     return (endTime, renderEnd);
   }
+}
+
+/// A task line waiting for its dates to be resolved.
+class _PendingTask {
+  _PendingTask(this.name, this.meta, this.previous);
+
+  final String name;
+  final String meta;
+
+  /// The task declared just before this one; an implicit start follows it.
+  final _PendingTask? previous;
+  String? id;
+  List<String> parts = const [];
+  var active = false, done = false, crit = false, milestone = false;
+  var vert = false;
+  GanttTask? task;
 }

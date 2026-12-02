@@ -1,3 +1,58 @@
+## Unreleased
+
+Fixes found by comparing 57 real-world diagrams from public repositories with
+mermaid.js 11.17.2:
+
+- Flowcharts no longer throw "please add target Node" when an edge names a
+  subgraph nested inside a subgraph with its own `direction`.
+- Flowchart edges that end on a subgraph stop where their own route meets
+  the subgraph border (upstream `cutPathAtIntersect`). Before, the end was
+  intersected from the subgraph centre, so the curve bent sideways or hooked
+  back into the border.
+- Long flowchart edges into a subgraph member keep their straight run.
+  Before, the bend added in front of the subgraph title replaced the whole
+  run, and the edge became one long diagonal.
+- Flowchart node labels written as blank brackets (`id[ ]`) stay blank
+  instead of showing the id.
+- A literal `\n` in a plain flowchart or block label is a line break, as in
+  mermaid.js. Markdown strings keep it as text.
+- `style <subgraphId> ...` and `class <subgraphId> <className>` restyle the
+  subgraph box (fill, stroke, width, dash) and its title color.
+- SVG output writes `fill-opacity="0"` / `stroke-opacity="0"` for fully
+  transparent colors such as `#FFFFFF00`; before, they were drawn opaque.
+- State diagrams: a state described at the root (`a: text`) or in another
+  composite moves into the last composite state that mentions it, as in
+  mermaid.js. Before, such states stayed outside the composite.
+- **Breaking:** state diagram layout changes. A composite state that no
+  transition crosses is laid out on its own and placed as one box, as
+  mermaid.js does with dagre, so transitions between composites stack them
+  instead of placing them side by side. Composite boxes grow to hold their
+  transition labels and the transitions routed through them. `auto` layout
+  uses ELK only when nested composites with crossing transitions remain.
+- State diagrams: `direction` inside a composite applies to that composite
+  only. Before, it changed the direction of the whole diagram.
+- `themeVariables.background` no longer recolours the canvas; the canvas
+  keeps the background of the named theme (or the app theme). mermaid.js
+  uses the variable only for derived colours such as state fills.
+- Architecture diagrams accept icon names with `:` and `-`
+  (`azure:nat`, `logos:aws-s3`). Before, those `service` and `group` lines
+  were dropped. Icons that no registered pack holds are drawn as mermaid's
+  unknown icon (a blue box with "?").
+- **Breaking:** mindmaps are laid out with a CoSE-style force layout using
+  the cose-bilkent constants that mermaid.js uses, so wide mindmaps no longer
+  overlap. Edges are straight, and their width follows mermaid.js's
+  indentation-based `edge-depth` rule.
+- The default theme's `git0`-`git7` colours match what mermaid.js renders
+  (for example `#0000ec` for `main` and the mindmap root); they were the
+  paler, once-darkened values.
+- Mindmap node ids may contain spaces: `Key Risks (max 3)` is a rounded node
+  labelled "max 3".
+- Gantt: `dateFormat` accepts the one-digit and other dayjs tokens (`s`, `m`,
+  `H`, `D`, `M`, `YY`, `SSS`, `X`, `x`, `A`), `axisFormat` accepts `%S`, `%L`,
+  `%y`, `%B`, `%A`, `%I`, `%p`, `%j` and `%w`, `after` may name a task
+  declared later, and the default axis ticks follow d3 `scaleTime().ticks()`
+  (for example every 5 s for a 36 s chart).
+
 ## 0.5.0
 
 - **Breaking:** the output of ELK layouts changes. Flowcharts with

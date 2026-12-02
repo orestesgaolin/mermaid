@@ -1,7 +1,11 @@
 /// Tests for the gitGraph diagram.
 library;
 
+import 'support/scene.dart';
+
+import 'package:mermaid_core/src/color.dart';
 import 'package:mermaid_core/src/detect.dart';
+import 'package:mermaid_core/src/mermaid.dart';
 import 'package:mermaid_core/src/diagrams/git/git_graph.dart';
 import 'package:mermaid_core/src/ir/scene.dart';
 import 'package:mermaid_core/src/parse_error.dart';
@@ -13,6 +17,22 @@ const measurer = ApproximateTextMeasurer();
 const theme = MermaidTheme.defaultTheme;
 
 void main() {
+  // mermaid.js 11.17.2 renders the default-theme branch colours darkened
+  // twice (`.commit0 { fill: hsl(240, 100%, 46.27%) }`, `.commit1 { fill:
+  // hsl(60, 100%, 43.53%) }`); a real-world README gitGraph showed them pale.
+  test('default theme branch colours match mermaid.js output', () {
+    final scene = const Mermaid(
+      measurer: ApproximateTextMeasurer(),
+    ).render('gitGraph\n  commit\n  branch develop\n  commit');
+    final fills = flattenScene(scene.nodes)
+        .whereType<SceneShape>()
+        .map((shape) => shape.fill?.color)
+        .whereType<Color>()
+        .toSet();
+    expect(fills, contains(const Color(0xff0000ec)));
+    expect(fills, contains(const Color(0xffdede00)));
+  });
+
   group('detect', () {
     test('recognizes gitGraph header', () {
       expect(detectDiagramType('gitGraph\n  commit'), DiagramType.gitGraph);

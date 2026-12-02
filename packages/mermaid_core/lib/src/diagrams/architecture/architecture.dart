@@ -24,8 +24,10 @@ import '../../theme/theme.dart';
 
 // Hoisted so each pattern compiles once instead of on every call.
 // group id(icon)[Label] [in parent]
+// An icon name may hold `-` and `:` (`logos:aws-s3`), as in the upstream
+// langium terminal ARCH_ICON `/\([\w-:]+\)/`.
 final _archGroupLine = RegExp(
-  r'^group\s+(\w+)\s*(?:\((\w+)\))?\s*(?:\[([^\]]*)\])?\s*(?:in\s+(\w+))?\s*$',
+  r'^group\s+(\w+)\s*(?:\(([\w:-]+)\))?\s*(?:\[([^\]]*)\])?\s*(?:in\s+(\w+))?\s*$',
 );
 // service id(("iconText"))[Label] [in group] — blank icon box with centered
 // text (upstream `(("AB"))` form). Checked before the plain icon form.
@@ -36,7 +38,7 @@ final _archServiceIconTextLine = RegExp(
 );
 // service id(icon)[Label] [in group]
 final _archServiceLine = RegExp(
-  r'^service\s+(\w+)\s*(?:\((\w+)\))?\s*(?:\[([^\]]*)\])?\s*(?:in\s+(\w+))?\s*$',
+  r'^service\s+(\w+)\s*(?:\(([\w:-]+)\))?\s*(?:\[([^\]]*)\])?\s*(?:in\s+(\w+))?\s*$',
 );
 final _archJunctionLine = RegExp(r'^junction\s+(\w+)\s*(?:in\s+(\w+))?\s*$');
 // align row|column a b c ... (at least two members)
@@ -530,8 +532,8 @@ RenderScene layoutArchitecture(
     final labelX = rect.left + 8 + (g.icon != null ? groupIconSize + 4 : 0);
     if (g.icon != null) {
       children.addAll(
-        renderIcon(
-          _iconRef(g.icon!),
+        _archIcon(
+          g.icon!,
           Rect.fromLTWH(
             rect.left + 8,
             rect.top + 6,
@@ -684,7 +686,7 @@ RenderScene layoutArchitecture(
     if (s.icon != null) {
       // The architecture pack glyph paints its own #087ebf box + white line
       // art, so no separate border is drawn (matches upstream `getIconSVG`).
-      nodes.addAll(renderIcon(_iconRef(s.icon!), iconRect, theme.textColor));
+      nodes.addAll(_archIcon(s.icon!, iconRect, theme.textColor));
     } else if (s.iconText != null) {
       // Upstream renders the `blank` architecture glyph (the filled #087ebf
       // box) and overlays the centered text in white (`.node-icon-text > div`
@@ -737,10 +739,10 @@ RenderScene layoutArchitecture(
 
 /// Architecture icon names mapped to the upstream `mermaid-architecture` pack
 /// (the default `#087ebf` box + white glyph). Upstream ships exactly
-/// cloud/database/disk/internet/server/blank; an unqualified name that is not
-/// one of those falls back to the pack's `unknown`-style blank box (matching
-/// upstream's `fallbackPrefix` behaviour). An explicit `prefix:name` ref is
-/// honoured as-is so registered iconify packs keep working.
+/// cloud/database/disk/internet/server/blank; the aliases below are ours. Any
+/// other unqualified name resolves in that pack (upstream `fallbackPrefix`),
+/// misses, and [_archIcon] draws the unknown icon. An explicit `prefix:name`
+/// ref is honoured as-is so registered iconify packs keep working.
 String _iconRef(String name) {
   if (name.contains(':')) return name; // already a pack-qualified ref
   const arch = 'mermaid-architecture:';
@@ -750,8 +752,34 @@ String _iconRef(String name) {
     'internet' || 'web' || 'globe' => '${arch}internet',
     'disk' || 'storage' || 'drive' => '${arch}disk',
     'server' || 'compute' || 'vm' || 'host' => '${arch}server',
-    _ => '${arch}blank',
+    'blank' => '${arch}blank',
+    _ => '$arch$name',
   };
+}
+
+/// The icon [name] drawn into [box]. A name no registered pack holds gets
+/// upstream's `unknownIcon` (`rendering-util/icons.ts`): the #087ebf box with
+/// a white "?" in Arial, 67.75 px on the 80 px grid.
+List<SceneNode> _archIcon(String name, Rect box, Color color) {
+  final ref = _iconRef(name);
+  if (lookupIcon(ref) != null) return renderIcon(ref, box, color);
+  final side = math.min(box.width, box.height);
+  final square = Rect.fromCenter(box.center, side, side);
+  final scale = side / 80;
+  return [
+    ...renderIcon('mermaid-architecture:blank', square, color),
+    SceneText(
+      text: '?',
+      bounds: Rect.fromLTWH(
+        square.left,
+        square.top + 4 * scale,
+        square.width,
+        square.height,
+      ),
+      style: TextStyleSpec(fontFamily: 'Arial', fontSize: 67.75 * scale),
+      color: const Color(0xffffffff),
+    ),
+  ];
 }
 
 /// Builds a rect path with only the top two corners rounded (radius [r]),

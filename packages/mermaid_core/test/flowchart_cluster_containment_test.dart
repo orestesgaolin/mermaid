@@ -151,6 +151,7 @@ flowchart TD
 ''';
 
 void main() {
+  nestedClusterEdgeTests();
   test('issue 82: nodes stay in the cluster that first lists them', () {
     expectClusters(render(issue82), {
       'Cluster 1: Clay Production': ['W', 'CG1', 'M1', 'M2', 'M3', 'CR1'],
@@ -191,5 +192,36 @@ flowchart TD
     expect(encloses(boxes['C']!, y), isTrue);
     expect(encloses(boxes['B']!, boxes['C']!), isTrue);
     expect(intersects(boxes['A']!, boxes['B']!), isFalse);
+  });
+}
+
+/// A subgraph with its own `direction` is laid out as a separate fragment.
+/// Edges that name a cluster nested in that fragment used to point at a
+/// dagre node that did not exist and threw "please add target Node".
+/// Found in a real-world diagram (`loc2 ~~~ leg` inside `direction LR`).
+void nestedClusterEdgeTests() {
+  group('edge to a cluster nested in a direction fragment', () {
+    for (final (name, edge) in [
+      ('from a sibling member', 'b --> leg'),
+      ('invisible, from a sibling member', 'b ~~~ leg'),
+      ('from outside the fragment', 'z --> leg'),
+    ]) {
+      test(name, () {
+        final scene = render('''
+flowchart TB
+  subgraph p1
+    direction LR
+    a --> b
+    subgraph leg
+      x
+    end
+  end
+  $edge
+''');
+        final boxes = clusterBoxes(scene);
+        expect(boxes.keys, containsAll(['p1', 'leg']));
+        expect(encloses(boxes['p1']!, boxes['leg']!), isTrue);
+      });
+    }
   });
 }

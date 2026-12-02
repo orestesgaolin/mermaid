@@ -246,10 +246,16 @@ class FlowSubgraph {
     required this.nodeIds,
     this.direction,
     this.parentIndex,
+    this.classes = const [],
   });
 
   final String id;
   final LabelText title;
+
+  /// Class names assigned with `class <subgraphId> <className>`. A
+  /// `style <subgraphId> ...` statement lands on the node of the same id
+  /// (as in mermaid.js FlowDB), which the layout reads for the cluster.
+  final List<String> classes;
 
   /// Ids of member nodes. Nested subgraphs appear in [parentIndex] links
   /// rather than here.

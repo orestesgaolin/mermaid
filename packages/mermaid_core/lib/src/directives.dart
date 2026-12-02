@@ -14,7 +14,14 @@ import 'theme/theme.dart';
 /// Returns [base] adjusted by any `%%{init}%%` directive or frontmatter
 /// `config.theme` in [source]. A named `theme` replaces [base];
 /// `themeVariables` are applied on top.
-MermaidTheme resolveTheme(String source, MermaidTheme base) {
+MermaidTheme resolveTheme(String source, MermaidTheme base) =>
+    _resolveTheme(source, base, applyVariables: true);
+
+MermaidTheme _resolveTheme(
+  String source,
+  MermaidTheme base, {
+  required bool applyVariables,
+}) {
   var theme = base;
   Map<String, Object?>? themeVariables;
   final meta = _metadata(source);
@@ -45,11 +52,21 @@ MermaidTheme resolveTheme(String source, MermaidTheme base) {
     }
   }
 
-  if (themeVariables != null) {
+  if (applyVariables && themeVariables != null) {
     theme = _applyVariables(theme, themeVariables);
   }
   return theme;
 }
+
+/// The canvas colour for [source]: the background of the theme it names
+/// (or [base]), ignoring a `themeVariables.background` override.
+///
+/// mermaid.js never paints the diagram canvas; `background` only feeds
+/// derived colours such as state diagram fills. Painting the override as the
+/// canvas changed the whole picture (a real-world state diagram set it to
+/// mauve and got a mauve canvas).
+Color canvasBackground(String source, MermaidTheme base) =>
+    _resolveTheme(source, base, applyVariables: false).background;
 
 /// A YAML frontmatter block at the top of a source; group 1 is its body.
 final _frontmatterBlock = RegExp(

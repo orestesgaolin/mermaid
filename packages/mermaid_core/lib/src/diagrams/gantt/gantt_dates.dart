@@ -5,30 +5,58 @@ library;
 
 final _durationSpec = RegExp(r'^(\d+(?:\.\d+)?)(ms|s|m|h|d|w)$');
 
-/// Parses [text] according to a dayjs-style [format] containing the tokens
-/// YYYY, MM, DD, HH, mm, ss with literal separators. Returns null when the
-/// text does not match.
+/// dayjs customParseFormat tokens, longest first, with the pattern each one
+/// matches (`match1to2` is greedy and does not backtrack, as in dayjs).
+const _dateTokens = <(String, String)>[
+  ('YYYY', r'\d{4}'),
+  ('SSS', r'\d{3}'),
+  ('YY', r'\d\d'),
+  ('MM', r'\d\d?'),
+  ('DD', r'\d\d?'),
+  ('HH', r'\d\d?'),
+  ('hh', r'\d\d?'),
+  ('mm', r'\d\d?'),
+  ('ss', r'\d\d?'),
+  ('SS', r'\d\d'),
+  ('M', r'\d\d?'),
+  ('D', r'\d\d?'),
+  ('H', r'\d\d?'),
+  ('h', r'\d\d?'),
+  ('m', r'\d\d?'),
+  ('s', r'\d\d?'),
+  ('S', r'\d'),
+  ('X', r'[+-]?\d+(?:\.\d+)?'),
+  ('x', r'[+-]?\d+'),
+  ('A', r'[AaPp][Mm]'),
+  ('a', r'[AaPp][Mm]'),
+];
+
+/// Parses [text] according to a dayjs-style [format] (the customParseFormat
+/// subset mermaid gantt sources use: `YYYY YY M MM D DD H HH h hh m mm s ss
+/// S SS SSS X x A a` with literal separators). Fields the format leaves out
+/// default to 1970-01-01 00:00:00, so `dateFormat s` places tasks by second.
+/// Returns null when the text does not match.
 DateTime? parseGanttDate(String text, String format) {
-  const tokens = ['YYYY', 'MM', 'DD', 'HH', 'mm', 'ss'];
-  final values = <String, int>{};
+  final values = <String, num>{};
   var ti = 0; // index in text
   var fi = 0; // index in format
   while (fi < format.length) {
-    String? token;
-    for (final t in tokens) {
-      if (format.startsWith(t, fi)) {
+    (String, String)? token;
+    for (final t in _dateTokens) {
+      if (format.startsWith(t.$1, fi)) {
         token = t;
         break;
       }
     }
     if (token != null) {
-      final len = token == 'YYYY' ? 4 : 2;
-      if (ti + len > text.length) return null;
-      final v = int.tryParse(text.substring(ti, ti + len));
-      if (v == null) return null;
-      values[token] = v;
-      ti += len;
-      fi += token.length;
+      final m = RegExp(token.$2).matchAsPrefix(text, ti);
+      if (m == null) return null;
+      final raw = m.group(0)!;
+      values[token.$1] = token.$1 == 'A' || token.$1 == 'a'
+          ? (raw.toLowerCase() == 'pm' ? 1 : 0)
+          : num.parse(raw);
+      ti = m.end;
+      fi += token.$1.length;
     } else {
       if (ti >= text.length || text[ti] != format[fi]) return null;
       ti++;
@@ -36,13 +64,46 @@ DateTime? parseGanttDate(String text, String format) {
     }
   }
   if (ti != text.length) return null;
+  if (values['X'] case final seconds?) {
+    return DateTime.fromMillisecondsSinceEpoch((seconds * 1000).round());
+  }
+  if (values['x'] case final millis?) {
+    return DateTime.fromMillisecondsSinceEpoch(millis.toInt());
+  }
+  int field(List<String> keys, int fallback) {
+    for (final k in keys) {
+      if (values[k] case final v?) return v.toInt();
+    }
+    return fallback;
+  }
+
+  var year = field(['YYYY'], 1970);
+  if (values['YY'] case final yy?) {
+    // dayjs: two-digit years above 68 are 19xx.
+    year = yy.toInt() + (yy > 68 ? 1900 : 2000);
+  }
+  var hour = field(['HH', 'H', 'hh', 'h'], 0);
+  final pm = values['A'] ?? values['a'];
+  if (pm != null) {
+    if (pm == 1 && hour < 12) hour += 12;
+    if (pm == 0 && hour == 12) hour = 0;
+  }
+  final fraction = values['SSS'] ?? values['SS'] ?? values['S'];
+  final millis = fraction == null
+      ? 0
+      : values.containsKey('SSS')
+      ? fraction.toInt()
+      : values.containsKey('SS')
+      ? fraction.toInt() * 10
+      : fraction.toInt() * 100;
   return DateTime(
-    values['YYYY'] ?? 1970,
-    values['MM'] ?? 1,
-    values['DD'] ?? 1,
-    values['HH'] ?? 0,
-    values['mm'] ?? 0,
-    values['ss'] ?? 0,
+    year,
+    field(['MM', 'M'], 1),
+    field(['DD', 'D'], 1),
+    hour,
+    field(['mm', 'm'], 0),
+    field(['ss', 's'], 0),
+    millis,
   );
 }
 
@@ -66,9 +127,17 @@ const _monthsShort = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 const _daysShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _monthsLong = [
+  'January', 'February', 'March', 'April', 'May', 'June', //
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const _daysLong = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', //
+  'Sunday',
+];
 
-/// strftime-lite used for axis labels: %Y %m %d %e %b %a %H %M plus
-/// literal characters.
+/// strftime-lite used for axis labels (d3-time-format tokens): %Y %y %m %d
+/// %e %j %b %B %a %A %w %H %I %p %M %S %L plus literal characters.
 String formatGanttDate(DateTime d, String format) {
   final out = StringBuffer();
   for (var i = 0; i < format.length; i++) {
@@ -84,8 +153,20 @@ String formatGanttDate(DateTime d, String format) {
       'e' => d.day.toString(),
       'b' => _monthsShort[d.month - 1],
       'a' => _daysShort[d.weekday - 1],
+      'B' => _monthsLong[d.month - 1],
+      'A' => _daysLong[d.weekday - 1],
+      'y' => (d.year % 100).toString().padLeft(2, '0'),
+      'j' => (d.difference(DateTime(d.year)).inDays + 1).toString().padLeft(
+        3,
+        '0',
+      ),
       'H' => d.hour.toString().padLeft(2, '0'),
+      'I' => ((d.hour + 11) % 12 + 1).toString().padLeft(2, '0'),
+      'p' => d.hour < 12 ? 'AM' : 'PM',
       'M' => d.minute.toString().padLeft(2, '0'),
+      'S' => d.second.toString().padLeft(2, '0'),
+      'L' => d.millisecond.toString().padLeft(3, '0'),
+      'w' => (d.weekday % 7).toString(),
       '%' => '%',
       _ => format[i],
     });
