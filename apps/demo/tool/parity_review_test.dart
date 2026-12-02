@@ -78,6 +78,17 @@ void main() {
         ..addFont(Future.value(ByteData.view(bytes.buffer)));
       await loader.load();
     }
+    // The Recursive font mermaid_flutter bundles (the redux-color theme
+    // font); package fonts are not in the test asset bundle.
+    final root = workspaceRoot();
+    final recursive = FontLoader(kRecursiveFontFamily);
+    for (final file in ['Recursive-Regular.ttf', 'Recursive-Bold.ttf']) {
+      final bytes = File(
+        '${root.path}/packages/mermaid_flutter/fonts/$file',
+      ).readAsBytesSync();
+      recursive.addFont(Future.value(ByteData.view(bytes.buffer)));
+    }
+    await recursive.load();
   });
 
   test('builds the parity review batch', () async {
