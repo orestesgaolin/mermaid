@@ -755,6 +755,29 @@ state Root {
         isTrue,
       );
     });
+    // mermaid.js 11.17.2 (dagre) routes the note link as a curved edge from
+    // the state down to a note on its right.
+    test('dagre routes a right note link from the state down to the note', () {
+      final s = layoutStateDiagram(
+        parse('[*] --> A\nA --> B\nB --> C\nnote right of A : check this'),
+        measurer: const ApproximateTextMeasurer(),
+        theme: MermaidTheme.defaultTheme,
+        engine: 'dagre',
+      );
+      final a = sceneNodeBounds(sceneGroup(s, 'A'))!;
+      final note = sceneNodeBounds(sceneGroup(s, '__note0'))!;
+      expect(note.top, greaterThan(a.bottom));
+      final path =
+          flattenScene(
+                sceneGroup(s, '__notelink0').children,
+              ).whereType<SceneShape>().single.geometry
+              as PathGeometry;
+      expect(path.commands.whereType<CubicTo>(), isNotEmpty);
+      // The link starts on the border of A.
+      final start = (path.commands.first as MoveTo).p;
+      expect(a.inflate(0.5).contains(start), isTrue);
+      expect(a.inflate(-0.5).contains(start), isFalse);
+    });
     test('scene bounds enclose everything', () {
       final s = layout(
         '[*] --> A\nstate A {\nx --> y\n}\nA --> A : again\n'

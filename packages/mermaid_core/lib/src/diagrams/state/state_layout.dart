@@ -533,8 +533,19 @@ class _StateLayout {
             : dagre.DagreNode(s.id, parent: s.parent),
       );
     }
+    // ELK: upstream wraps each note in a root-level `noteGroup` cluster
+    // (titled with the note text, drawn as nothing), so the note gets the
+    // cluster padding and title band around it.
     noteBoxes.forEach((i, b) {
-      g.addNode(dagre.DagreNode(b.node.id, width: b.width, height: b.height));
+      g.addNode(
+        dagre.DagreNode(
+          b.node.id,
+          width: b.width,
+          height: b.height,
+          parent: useElk ? _noteGroupId(i) : null,
+        ),
+      );
+      if (useElk) g.addNode(dagre.DagreNode(_noteGroupId(i)));
     });
 
     String? representativeOf(String compositeId) {
@@ -579,11 +590,21 @@ class _StateLayout {
         ),
       );
     }
+    // Note links run from the state to a note on its right and from a note
+    // on its left to the state (upstream dataFetcher), so the layout places
+    // a right note after the state and a left note before it.
     for (var i = 0; i < diagram.notes.length; i++) {
-      final target = diagram.notes[i].target;
-      if (placed.containsKey(target)) {
-        g.addEdge(dagre.DagreEdge('__note$i', target, id: 'n$i', minLen: 1));
-      }
+      final note = diagram.notes[i];
+      if (!placed.containsKey(note.target)) continue;
+      final left = note.position == StateNotePosition.leftOf;
+      g.addEdge(
+        dagre.DagreEdge(
+          left ? '__note$i' : note.target,
+          left ? note.target : '__note$i',
+          id: 'n$i',
+          minLen: 1,
+        ),
+      );
     }
 
     // `elk` runs the standalone ELK layered engine (orthogonal routing,
@@ -607,6 +628,11 @@ class _StateLayout {
           for (final s in diagram.states.values)
             if (s.kind == StateKind.composite && !_isEmptyComposite(s))
               s.id: (s.label.text, labels.measure(s.label, baseStyle)),
+          for (final i in noteBoxes.keys)
+            _noteGroupId(i): (
+              diagram.notes[i].text.text,
+              labels.measure(diagram.notes[i].text, baseStyle, maxWidth: 200),
+            ),
         },
         edgeLabelText: {
           for (final i in labelSizes.keys)
@@ -1074,43 +1100,52 @@ class _StateLayout {
       }
     }
 
-    // neo: ELK routes get rounded bends and hops where they cross.
-    if (roundedRoutes.isNotEmpty) {
-      final at = roundedRoutes.keys.toList();
-      final paths = roundedEdgePathsWithJumps([
-        for (final k in at) roundedRoutes[k]!,
-      ], hops: lineHops);
-      for (var j = 0; j < at.length; j++) {
-        final group = edgeNodes[at[j]] as SceneGroup;
-        final line = group.children.first as SceneShape;
-        edgeNodes[at[j]] = SceneGroup(
-          id: group.id,
-          role: group.role,
-          semanticLabel: group.semanticLabel,
-          children: [
-            SceneShape(geometry: PathGeometry(paths[j]), stroke: line.stroke),
-            ...group.children.skip(1),
-          ],
-        );
-      }
-    }
-
-    // Notes + dashed connectors.
+    // Notes + dashed links along the route the layout gave them (upstream
+    // draws the note link as an ordinary edge without markers).
     for (var i = 0; i < diagram.notes.length; i++) {
       final b = noteBoxes[i]!;
       final target = placed[diagram.notes[i].target];
       if (target != null) {
+        final noteFirst = diagram.notes[i].position == StateNotePosition.leftOf;
+        final fromRect = noteFirst ? b.rect : _transitionRect(target);
+        final toRect = noteFirst ? _transitionRect(target) : b.rect;
+        var points = useElk
+            ? elkResult!.edgePoints('n$i')
+            : result!.graph.findEdgeById('n$i')?.points;
+        if (points == null || points.length < 2) {
+          points = [fromRect.center, toRect.center];
+        }
+        points = List<Point>.of(points);
+        final last = points.length - 1;
+        if (useElk) {
+          points[0] = _clipRectPerp(fromRect, points[0], points[1]);
+          points[last] = _clipRectPerp(toRect, points[last], points[last - 1]);
+        } else {
+          points[0] = intersectRect(fromRect, points[1]);
+          points[last] = intersectRect(toRect, points[last - 1]);
+        }
+        if (_neo && useElk) {
+          roundedRoutes[edgeNodes.length] = LineJumpEdge(
+            points: points,
+            drawPoints: points,
+          );
+        }
         edgeNodes.add(
-          SceneShape(
-            geometry: PathGeometry([
-              MoveTo(intersectRect(b.rect, target.center)),
-              LineTo(intersectRect(target.rect, b.center)),
-            ]),
-            stroke: Stroke(
-              color: theme.lineColor,
-              width: _neo ? theme.strokeWidth : 1,
-              dash: const [2, 2],
-            ),
+          SceneGroup(
+            id: '__notelink${_noteId(i)}',
+            role: SceneGroupRole.edge,
+            children: [
+              SceneShape(
+                geometry: PathGeometry(
+                  useElk ? _linearPath(points) : curveBasis(points),
+                ),
+                stroke: Stroke(
+                  color: theme.lineColor,
+                  width: _neo ? theme.strokeWidth : 1,
+                  dash: const [2, 2],
+                ),
+              ),
+            ],
           ),
         );
       }
@@ -1140,6 +1175,27 @@ class _StateLayout {
           ],
         ),
       );
+    }
+
+    // neo: ELK routes get rounded bends and hops where they cross.
+    if (roundedRoutes.isNotEmpty) {
+      final at = roundedRoutes.keys.toList();
+      final paths = roundedEdgePathsWithJumps([
+        for (final k in at) roundedRoutes[k]!,
+      ], hops: lineHops);
+      for (var j = 0; j < at.length; j++) {
+        final group = edgeNodes[at[j]] as SceneGroup;
+        final line = group.children.first as SceneShape;
+        edgeNodes[at[j]] = SceneGroup(
+          id: group.id,
+          role: group.role,
+          semanticLabel: group.semanticLabel,
+          children: [
+            SceneShape(geometry: PathGeometry(paths[j]), stroke: line.stroke),
+            ...group.children.skip(1),
+          ],
+        );
+      }
     }
 
     for (final p in placed.values) {
@@ -1301,6 +1357,13 @@ class _StateLayout {
       for (String? p = id; p != null; p = diagram.states[p]?.parent) p,
     ];
     final included = <String>{};
+    // A note link crosses into the note's group from the target's scope.
+    for (var i = 0; i < diagram.notes.length; i++) {
+      included.add(_noteGroupId(i));
+      if (diagram.states[diagram.notes[i].target]?.parent != null) {
+        included.addAll(ancestors(diagram.notes[i].target));
+      }
+    }
     for (final t in diagram.transitions) {
       if (diagram.states[t.from]?.parent == diagram.states[t.to]?.parent) {
         continue;
@@ -1316,6 +1379,12 @@ class _StateLayout {
       }
     }
     return {
+      for (var i = 0; i < diagram.notes.length; i++)
+        _noteGroupId(i): mermaidElkClusterOptions(
+          root,
+          direction: FlowDirection.tb,
+          hierarchy: elk.ElkHierarchyHandling.includeChildren,
+        ),
       for (final s in diagram.states.values)
         if (s.kind == StateKind.composite && !_isEmptyComposite(s))
           s.id: mermaidElkClusterOptions(
@@ -1327,6 +1396,9 @@ class _StateLayout {
           ),
     };
   }
+
+  /// The invisible ELK cluster around note [i] (upstream `noteGroup`).
+  static String _noteGroupId(int i) => '__notegroup$i';
 
   Rect _transitionRect(_Placed state) {
     // End markers reserve an 18 px layout box but draw a 14 px outer circle.

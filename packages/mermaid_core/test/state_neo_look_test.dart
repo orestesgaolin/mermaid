@@ -293,5 +293,53 @@ void main() {
       expect(link.stroke!.dash, [2, 2]);
       expect(link.stroke!.width, 2);
     });
+
+    // mermaid.js 12.4.1 lays the note link out as an ELK edge: from the
+    // state to a note on its right, from a note on its left to the state.
+    // The note lands one layer below or above and the link bends around.
+    test('note links are routed ELK edges between the state and the note', () {
+      final scene = _layout('''
+  [*] --> First
+  First --> Second
+  Second --> Third
+  note right of First : right note
+  note left of Third : left note
+''');
+      Rect box(String id) => _rect(
+        _shapes(
+          _group(scene, id),
+        ).firstWhere((s) => s.geometry is RectGeometry),
+      );
+      List<Point> ends(String id) {
+        final commands =
+            (_shapes(_group(scene, id)).single.geometry as PathGeometry)
+                .commands;
+        final last = commands.last;
+        return [
+          (commands.first as MoveTo).p,
+          switch (last) {
+            LineTo(:final p) || QuadTo(:final p) => p,
+            _ => throw StateError('unexpected $last'),
+          },
+        ];
+      }
+
+      final first = box('First'), rightNote = box('__note0');
+      final third = box('Third'), leftNote = box('__note1');
+      expect(rightNote.top, greaterThan(first.bottom));
+      expect(leftNote.bottom, lessThan(third.top));
+
+      final right = ends('__notelink0');
+      expect(right[0].y, closeTo(first.bottom, 1e-6));
+      expect(right[1].y, closeTo(rightNote.top, 1e-6));
+      final left = ends('__notelink1');
+      expect(left[0].y, closeTo(leftNote.bottom, 1e-6));
+      expect(left[1].y, closeTo(third.top, 1e-6));
+      // The notes are beside the main column, so both links bend.
+      for (final id in ['__notelink0', '__notelink1']) {
+        final path = _shapes(_group(scene, id)).single.geometry as PathGeometry;
+        expect(path.commands.whereType<QuadTo>(), isNotEmpty, reason: id);
+      }
+    });
   });
 }
