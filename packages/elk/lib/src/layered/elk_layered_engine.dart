@@ -1657,7 +1657,33 @@ class _Engine {
       _layoutIndependent(root, null);
       return;
     }
+    // RecursiveGraphLayoutEngine lays out every SEPARATE_CHILDREN compound
+    // inside an INCLUDE_CHILDREN hierarchy on its own first (splitting it into
+    // connected components and packing them in rows), then treats it as a
+    // leaf node of the hierarchy.
+    final completedChildren = <LNode, LGraph>{};
+    void layoutSeparateDescendants(LGraph graph) {
+      for (final node in [...graph.layerlessNodes]) {
+        final nested = node.nestedGraph;
+        if (nested == null) continue;
+        if (_hierarchyByGraph[nested] == _HierarchyMode.separateChildren) {
+          _layoutIndependent(nested, _directionByGraph[graph]!);
+          _applyChildGeometry(node, nested, _directionByGraph[graph]!);
+          completedChildren[node] = nested;
+        } else {
+          layoutSeparateDescendants(nested);
+        }
+      }
+    }
+
+    layoutSeparateDescendants(root);
+    for (final node in completedChildren.keys) {
+      node.nestedGraph = null;
+    }
     _layoutPhases(root);
+    for (final entry in completedChildren.entries) {
+      entry.key.nestedGraph = entry.value;
+    }
   }
 
   final _completed = <LGraph>{};

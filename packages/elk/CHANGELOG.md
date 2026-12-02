@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Lay out a `SEPARATE_CHILDREN` compound inside an `INCLUDE_CHILDREN`
+  hierarchy on its own first, as ELK's recursive layout engine does. Its
+  connected components are now split and packed in rows, as in elkjs.
+
 - Generate the ordering-constraint resolver and first-layer randomization from
   ELK 0.12.2. The layer sweep now also applies constraints to its first layer.
 

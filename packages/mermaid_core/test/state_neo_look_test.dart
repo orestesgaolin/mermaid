@@ -137,6 +137,32 @@ void main() {
       );
     });
 
+    // mermaid.js 12.4.1 (elkjs SEPARATE_CHILDREN): the regions are
+    // disconnected components, packed in rows (aspect ratio 1.6) smallest
+    // first, so three similar regions give two on top and one below.
+    test('three regions under ELK pack as two rows, two then one', () {
+      final scene = _layout('''
+  [*] --> Active
+  state Active {
+    [*] --> NumLockOff
+    NumLockOff --> NumLockOn : EvNumLockPressed
+    --
+    [*] --> CapsLockOff
+    CapsLockOff --> CapsLockOn : EvCapsLockPressed
+    --
+    [*] --> ScrollLockOff
+    ScrollLockOff --> ScrollLockOn : EvScrollLockPressed
+  }
+''');
+      Rect region(int i) =>
+          _rect(_shapes(_group(scene, '__region_Active_$i')).single);
+      final (num, caps, scroll) = (region(0), region(1), region(2));
+      expect(caps.top, closeTo(num.top, 0.5), reason: 'same row');
+      expect(caps.left, greaterThan(num.right), reason: 'Caps right of Num');
+      expect(scroll.top, greaterThan(num.bottom), reason: 'Scroll below');
+      expect(scroll.left, closeTo(num.left, 0.5), reason: 'row start');
+    });
+
     test('a styled composite spends its slot and keeps its own colours', () {
       final scene = _layout('''
   state Styled {
