@@ -18,22 +18,24 @@ resolution: workspace
 screenshots:
   - description: Flowchart with decisions and labelled edges.
     path: doc/screenshots/flowchart.png
-  - description: Sequence diagram with activations, notes and alt blocks.
+  - description: Sequence diagram with actors, activations, notes and an alt block.
     path: doc/screenshots/sequence.png
-  - description: UML class diagram with relationships and visibility markers.
+  - description: UML class diagram with inheritance and an association.
     path: doc/screenshots/class.png
-  - description: State machine with choice nodes and transitions.
+  - description: State machine with a choice node and transitions.
     path: doc/screenshots/state.png
+  - description: Entity relationship diagram with attributes and cardinalities.
+    path: doc/screenshots/er.png
   - description: Git graph with branches, merges and tags.
     path: doc/screenshots/git.png
   - description: Pie chart computed from labelled values.
     path: doc/screenshots/pie.png
   - description: XY chart with bar and line series.
     path: doc/screenshots/xychart.png
-  - description: Mindmap radiating from a central root.
+  - description: Mindmap around a central root.
     path: doc/screenshots/mindmap.png
-  - description: Sankey flow diagram with proportional ribbons.
-    path: doc/screenshots/sankey.png
+  - description: Venn diagram with two overlapping sets.
+    path: doc/screenshots/venn.png
 
 dependencies:
   flutter:
