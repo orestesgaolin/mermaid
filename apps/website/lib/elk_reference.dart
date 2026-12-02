@@ -83,11 +83,9 @@ Map<String, dynamic> _options(ElkLayoutOptions o) => {
   'elk.spacing.nodeNode': o.resolvedNodeNode,
   'elk.spacing.edgeNode': o.resolvedEdgeNode,
   'elk.layered.spacing.nodeNodeBetweenLayers': o.resolvedNodeNodeBetweenLayers,
-  'elk.layered.spacing.edgeNodeBetweenLayers':
-      o.resolvedEdgeNodeBetweenLayers,
+  'elk.layered.spacing.edgeNodeBetweenLayers': o.resolvedEdgeNodeBetweenLayers,
   'elk.spacing.edgeEdge': o.resolvedEdgeEdge,
-  'elk.layered.spacing.edgeEdgeBetweenLayers':
-      o.resolvedEdgeEdgeBetweenLayers,
+  'elk.layered.spacing.edgeEdgeBetweenLayers': o.resolvedEdgeEdgeBetweenLayers,
   'elk.spacing.labelLabel': o.spacingLabelLabel,
   'elk.spacing.edgeLabel': o.resolvedEdgeLabel,
   'elk.spacing.labelNode': o.resolvedNodeLabel,

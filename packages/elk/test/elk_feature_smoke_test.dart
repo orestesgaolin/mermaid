@@ -24,7 +24,12 @@ void main() {
     test('explicit ports', () {
       const graph = ElkGraph(
         children: [
-          ElkNode(id: 'n', width: 40, height: 20, ports: [ElkPort(id: 'p')]),
+          ElkNode(
+            id: 'n',
+            width: 40,
+            height: 20,
+            ports: [ElkPort(id: 'p')],
+          ),
         ],
       );
       final res = const ElkLayered().layout(graph);

@@ -92,9 +92,14 @@ int routeHierarchyChannel(
   double spacing, {
   required bool northToSouth,
 }) {
-  final strategy = northToSouth ? _NorthToSouthRoutingStrategy() : _SouthToNorthRoutingStrategy();
-  return _Channel(spacing, graph.getProperty(cycleBreakingRandom) ?? JavaRandom(1), strategy)
-      .routeEdges(source, target, start);
+  final strategy = northToSouth
+      ? _NorthToSouthRoutingStrategy()
+      : _SouthToNorthRoutingStrategy();
+  return _Channel(
+    spacing,
+    graph.getProperty(cycleBreakingRandom) ?? JavaRandom(1),
+    strategy,
+  ).routeEdges(source, target, start);
 }
 
 const _routingAlignment = Property<int>('p5.alignment', 0);

@@ -466,7 +466,9 @@ class _Engine {
       ln.setProperty(
         loopPortConstraints,
         n.portConstraints != null
-            ? intermediate_ports.PortConstraints.values.byName(n.portConstraints!.name)
+            ? intermediate_ports.PortConstraints.values.byName(
+                n.portConstraints!.name,
+              )
             : n.ports.any((p) => p.side != null)
             ? intermediate_ports.PortConstraints.fixedSide
             : intermediate_ports.PortConstraints.free,
@@ -602,9 +604,8 @@ class _Engine {
         var hasFixedSide = false;
         final constraints = n.portConstraints;
         if (constraints != null) {
-          _declaredConstraints[ln] = intermediate_ports.PortConstraints.values.byName(
-            constraints.name,
-          );
+          _declaredConstraints[ln] = intermediate_ports.PortConstraints.values
+              .byName(constraints.name);
         }
 
         for (final ep in n.ports) {
@@ -612,7 +613,9 @@ class _Engine {
           lp.setProperty(modelOrder, portMap.length);
           lp.position.x = localTranspose ? ep.y : ep.x;
           lp.position.y = localTranspose ? ep.x : ep.y;
-          if (ep.index != null) lp.setProperty(intermediate_ports.portIndex, ep.index);
+          if (ep.index != null) {
+            lp.setProperty(intermediate_ports.portIndex, ep.index);
+          }
           portMap[ep.id] = lp;
           portNodeById[ep.id] = ln;
 
@@ -1132,9 +1135,12 @@ class _Engine {
       dPort.position.x = anchor.x;
       dPort.position.y = anchor.y;
       d.setProperty(hierarchyPortAnchor, anchor);
-      final constraints = nested.getProperty(intermediate_ports.portConstraints);
+      final constraints = nested.getProperty(
+        intermediate_ports.portConstraints,
+      );
       final index = outerPort.getProperty(intermediate_ports.portIndex);
-      if (constraints == intermediate_ports.PortConstraints.fixedOrder && index != null) {
+      if (constraints == intermediate_ports.PortConstraints.fixedOrder &&
+          index != null) {
         final reverse =
             clusterSide == PortSide.south || clusterSide == PortSide.west;
         d.setProperty(
@@ -1269,7 +1275,8 @@ class _Engine {
     _nodesWithFixedSides.add(node);
     node.setProperty(
       intermediate_ports.portConstraints,
-      _declaredConstraints[node] ?? intermediate_ports.PortConstraints.fixedSide,
+      _declaredConstraints[node] ??
+          intermediate_ports.PortConstraints.fixedSide,
     );
     if (!_graphsWithNorthSouthPorts.contains(node.graph) &&
         node.ports.any(
@@ -1425,7 +1432,8 @@ class _Engine {
         ElkDirection.right,
       );
       final constraints =
-          _declaredConstraints[owner] ?? intermediate_ports.PortConstraints.fixedSide;
+          _declaredConstraints[owner] ??
+          intermediate_ports.PortConstraints.fixedSide;
       if (byPort.isEmpty) {
         if (!constraints.isSideFixed) {
           for (final port in ports.values) {
@@ -1593,7 +1601,10 @@ class _Engine {
         intermediate_ports.portConstraints,
         intermediate_ports.PortConstraints.fixedPos,
       );
-      owner.setProperty(loopPortConstraints, intermediate_ports.PortConstraints.fixedPos);
+      owner.setProperty(
+        loopPortConstraints,
+        intermediate_ports.PortConstraints.fixedPos,
+      );
     }
   }
 
@@ -1729,7 +1740,9 @@ class _Engine {
     final split =
         _scopeOptions[graph]!.separateConnectedComponents &&
         (!hasExternal ||
-            !graph.getProperty(intermediate_ports.portConstraints).isOrderFixed);
+            !graph
+                .getProperty(intermediate_ports.portConstraints)
+                .isOrderFixed);
     if (!split || groups.length < 2) {
       if (split && groups.length == 1) {
         graph.layerlessNodes
@@ -2350,7 +2363,8 @@ class _Engine {
             : 0);
     final placement = node.getProperty(nodeLabelPlacement);
     var y = switch (placement) {
-      ElkNodeLabelPlacement.outsideTopLeft => -options.resolvedNodeLabel - total,
+      ElkNodeLabelPlacement.outsideTopLeft =>
+        -options.resolvedNodeLabel - total,
       ElkNodeLabelPlacement.topLeft => 0.0,
       ElkNodeLabelPlacement.topCenter =>
         padding?.top ?? options.resolvedNodeLabel,
