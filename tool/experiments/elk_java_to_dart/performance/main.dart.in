@@ -1,0 +1,84 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'original_adapter.dart' as original;
+import 'generated_adapter.dart' as generated;
+
+void verifyCoverage(Map<String, dynamic> graph, List<dynamic> layout) {
+  final expectedNodes = <String>{}, expectedEdges = <String>{};
+  void collectInput(Map<String, dynamic> parent) {
+    for (final child in parent['children'] ?? []) {
+      expectedNodes.add(child['id']);
+      collectInput(child);
+    }
+    for (final edge in parent['edges'] ?? []) {
+      expectedEdges.add(edge['id']);
+    }
+  }
+
+  collectInput(graph);
+  final placed = <String>{}, routed = <String>{};
+  void collectOutput(List<dynamic> nodes) {
+    for (final n in nodes) {
+      placed.add(n.first);
+      collectOutput(n.last);
+    }
+  }
+
+  collectOutput(layout[2]);
+  for (final edge in layout.skip(3)) {
+    if ((edge[1] as List).isNotEmpty) routed.add(edge[0]);
+  }
+  if (placed.length != expectedNodes.length ||
+      !placed.containsAll(expectedNodes) ||
+      routed.length != expectedEdges.length ||
+      !routed.containsAll(expectedEdges)) {
+    throw StateError('Incomplete output nodes or routed edges');
+  }
+}
+
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final name = args[0];
+  final forced = args[1] == 'true';
+  final session = int.parse(args[2]);
+  final graphs = jsonDecode(
+    await rootBundle.loadString('assets/workloads.json'),
+  );
+  final graph = graphs[name] as Map<String, dynamic>;
+  final oldLayout = original.layoutFor(graph, forced);
+  final newLayout = generated.layoutFor(graph, forced);
+  final oldUs = <int>[], newUs = <int>[];
+  String? oldGeometry, newGeometry;
+  for (var pair = 0; pair < 16; pair++) {
+    final oldFirst = (pair + session).isEven;
+    late String Function() oldCheck, newCheck;
+    for (final old in [oldFirst, !oldFirst]) {
+      if (old) {
+        final watch = Stopwatch()..start();
+        final result = oldLayout();
+        watch.stop();
+        if (pair >= 4) oldUs.add(watch.elapsedMicroseconds);
+        oldCheck = () => jsonEncode(original.geometry(result));
+      } else {
+        final watch = Stopwatch()..start();
+        final result = newLayout();
+        watch.stop();
+        if (pair >= 4) newUs.add(watch.elapsedMicroseconds);
+        newCheck = () => jsonEncode(generated.geometry(result));
+      }
+    }
+    final originalResult = oldCheck(), generatedResult = newCheck();
+    oldGeometry ??= originalResult;
+    newGeometry ??= generatedResult;
+    if (originalResult != oldGeometry || generatedResult != newGeometry) {
+      throw StateError('Inconsistent output for $name/$forced');
+    }
+  }
+  verifyCoverage(graph, jsonDecode(oldGeometry!));
+  verifyCoverage(graph, jsonDecode(newGeometry!));
+  print(
+    'ELK_BENCH ${jsonEncode({'workload': name, 'forced': forced, 'session': session, 'original_us': oldUs, 'generated_us': newUs, 'identical_geometry': oldGeometry == newGeometry})}',
+  );
+  await const MethodChannel('benchmark.done').invokeMethod('finish');
+}

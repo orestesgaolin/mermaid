@@ -1,0 +1,20 @@
+# Android layout benchmark
+
+The runner builds two revisions of `packages/elk/lib` into one temporary arm64 Flutter release APK. It executes layout in a background Flutter engine on a connected Android device. The device needs USB debugging and an authorized adb connection. The host needs Python 3, Git, Flutter, the Android SDK and both Git revisions in its checkout.
+
+Run from the repository root. Supply `--device SERIAL` when adb lists multiple devices.
+
+```sh
+python3 tool/experiments/elk_java_to_dart/performance/run.py --output /tmp/elk-device-results.json
+```
+
+`--original REV` and `--generated REV` select the two commits. Defaults reproduce the revisions in [the recorded run](galaxy-s23.json). The script removes its temporary APK and build directory after the run. It refuses to overwrite an existing result file or an installed app with the same package name.
+
+## Measurements
+
+- [Workloads](workloads.py) constructs seven deterministic graphs. The nested case includes both container nodes and their children in its node count. Its edges include internal and cross-boundary routes. Fixed node and label sizes make font measurement independent of device settings.
+- Both [adapters](backend.dart.in) use the same typed layout options from Mermaid’s default ELK preset. All graphs run rightward, with included children, balanced Brandes–Köpf placement, depth-first cycle breaking, 40-unit node and layer spacing and 12-unit vertical port margins. The forced case changes only model-order strategy and the force-node-order flag.
+- Each workload and ordering configuration runs in two fresh processes. Workloads are shuffled with seed 6285 for the first session and run in reverse sequence for the second. In each process both engines warm up for four pairs. Twelve timed pairs follow, with execution order alternating each pair. The second session also reverses which engine runs first.
+- Each raw timing measures one synchronous `ElkLayered.layout` call in microseconds. Parsing, app startup, drawing, and output verification occur outside the timer. The reported median pools 24 measurements per engine. Percent change is `100 × (generated median / original median − 1)`.
+- After every pair, the runner serializes graph bounds, the nested node/port rectangles, labels, edge sections and junction points. It checks repeatability within each backend and coverage of all input nodes and routed edges. The recorded `identical_geometry` flag compares the complete serialized output between engines using exact equality. Numerical differences can set it to false. Correctness against upstream Java ELK is verified separately by the PR’s oracle tests.
+- The [raw evidence](galaxy-s23.json) records each individual timing, the device and SDK versions, firmware, and Android thermal status before and after each session/workload combination.

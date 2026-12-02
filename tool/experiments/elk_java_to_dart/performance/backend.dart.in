@@ -1,0 +1,74 @@
+import 'LIBRARY/elk.dart';
+
+// Both adapters are compiled from this same template, with one import changed.
+ElkResult Function() layoutFor(Map<String, dynamic> input, bool forced) {
+  final parsed = ElkGraph.fromJson(input);
+  final graph = ElkGraph(
+    id: parsed.id,
+    children: parsed.children,
+    edges: parsed.edges,
+    layoutOptions: ElkLayoutOptions(
+      direction: ElkDirection.right,
+      padding: const ElkPadding(),
+      hierarchyHandling: ElkHierarchyHandling.includeChildren,
+      nodePlacement: ElkNodePlacement.brandesKoepf,
+      fixedAlignment: ElkFixedAlignment.balanced,
+      cycleBreaking: ElkCycleBreaking.depthFirst,
+      forceNodeModelOrder: forced,
+      considerModelOrder: forced
+          ? ElkConsiderModelOrder.nodesAndEdges
+          : ElkConsiderModelOrder.none,
+      mergeEdges: false,
+      improveStraightness: false,
+      spacingBaseValue: 40,
+      spacingNodeNode: 40,
+      spacingNodeNodeBetweenLayers: 40,
+      spacingEdgeNode: 20,
+      spacingEdgeEdge: 10,
+      spacingNodeSelfLoop: 10,
+      spacingLabelLabel: 0,
+      spacingEdgeLabel: 2,
+      spacingNodeLabel: 5,
+      spacingPortLabel: 1,
+      spacingPortsSurroundingTop: 12,
+      spacingPortsSurroundingBottom: 12,
+    ),
+  );
+  return () => const ElkLayered().layout(graph);
+}
+
+List<Object> geometry(ElkResult result) {
+  List<double> point(ElkPoint p) => [p.x, p.y];
+  List<Object> label(ElkPositionedLabel l) => [
+    l.text,
+    l.x,
+    l.y,
+    l.width,
+    l.height,
+  ];
+  List<Object> node(ElkPositionedNode n) => [
+    n.id,
+    n.x,
+    n.y,
+    n.width,
+    n.height,
+    n.labels.map(label).toList(),
+    [
+      for (final p in n.ports)
+        [p.id, p.x, p.y, p.width, p.height, p.labels.map(label).toList()],
+    ],
+    n.children.map(node).toList(),
+  ];
+  return [
+    result.width,
+    result.height,
+    result.children.map(node).toList(),
+    for (final e in result.edges)
+      [
+        e.id,
+        [for (final s in e.sections) s.points.map(point).toList()],
+        e.junctionPoints.map(point).toList(),
+        e.labels.map(label).toList(),
+      ],
+  ];
+}
