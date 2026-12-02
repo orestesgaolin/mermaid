@@ -3,6 +3,9 @@ library;
 
 import 'package:elk/elk.dart' as elk;
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/flowchart/flow_layout.dart';
+import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
+import 'package:mermaid_core/src/directives.dart';
 import 'package:mermaid_core/src/ir/scene_utils.dart' show sceneNodeBounds;
 import 'package:test/test.dart';
 

@@ -67,6 +67,32 @@
   values (`1e+20`).
 - **Breaking:** `MermaidParseException` no longer has the `column` and
   `source` parameters and fields. No parser set them; `line` stays.
+- **Breaking:** `package:mermaid_core/mermaid_core.dart` exports only the
+  public API: `Mermaid`, the render scene types, `RenderSceneBounds`,
+  `sceneBounds`, `geometryBounds`, `distanceToPath`, `renderSceneToSvg`,
+  `TextMeasurer`, `ApproximateTextMeasurer`, `TextStyleSpec`,
+  `MermaidTheme`, `MermaidLook`, `MermaidAppearance`, `MermaidLayout`, the
+  flowchart paint overrides (`FlowNodePaintOverride`,
+  `FlowLinkPaintOverride`, `applyFlowchartPaintOverrides`), `IconPack`,
+  `IconDef`, `registerIconPack`, `MermaidParseException`, `Color`, `Point`,
+  `Size` and `Rect`. These are no longer exported:
+  - the per-diagram parsers, layouts, models and `*Config` classes of the
+    16 diagram types that exported them (C4, class, ER, flowchart, gantt,
+    journey, mindmap, packet, pie, quadrant, requirement, sankey, sequence,
+    state, timeline, XY chart), for example `parseFlowchart`,
+    `layoutFlowchart`, `FlowGraph` and `FlowchartConfig`. The other 12
+    types never exported them. Render with `Mermaid.render`;
+  - `DiagramType`, `detectDiagramType`, `stripMetadata` and
+    `frontmatterTitle`;
+  - the directive helpers `resolveTheme`, `canvasBackground`, `LookConfig`,
+    `resolveLook`, `resolveDiagramConfig`, `resolveLayout`,
+    `resolveElkConfig`, `resolveElkOrientFeedbackEdges`,
+    `resolveElkStraightenEdges` and `resolveElkLineHops`;
+  - the defaults helpers `reduxColorDiagramTypes`, `elkDiagramTypes`,
+    `baseThemeFor`, `defaultLookFor` and `defaultLayoutFor`;
+  - the theme helpers `neoNodeShadow`, `neoSmallShadow`, `paletteBorder`,
+    `paletteBackground` and `themeTextStyle`;
+  - `mathSceneGroupId`, `LabelText`, `LabelSpan` and `ElkLineHops`.
 
 ## 0.6.0
 

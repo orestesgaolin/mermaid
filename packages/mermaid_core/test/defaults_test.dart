@@ -8,6 +8,10 @@ library;
 import 'support/scene.dart';
 
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/state/state_layout.dart';
+import 'package:mermaid_core/src/diagrams/state/state_parser.dart';
+import 'package:mermaid_core/src/directives.dart';
+import 'package:mermaid_core/src/line_jumps.dart';
 import 'package:test/test.dart';
 
 const _measurer = ApproximateTextMeasurer();
