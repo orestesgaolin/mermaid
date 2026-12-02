@@ -69,13 +69,13 @@ Map<String, dynamic> elkGraphToJson(ElkGraph graph) => {
 };
 
 Map<String, dynamic> _options(ElkLayoutOptions o) => {
-  'elk.algorithm': o.algorithm,
-  'elk.direction': o.direction.name.toUpperCase(),
+  'elk.algorithm': 'layered',
+  'elk.direction': o.resolvedDirection.name.toUpperCase(),
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.randomSeed': 1,
   'elk.padding':
-      '[top=${o.padding.top},left=${o.padding.left},bottom=${o.padding.bottom},right=${o.padding.right}]',
-  'elk.hierarchyHandling': switch (o.hierarchyHandling) {
+      '[top=${o.resolvedPadding.top},left=${o.resolvedPadding.left},bottom=${o.resolvedPadding.bottom},right=${o.resolvedPadding.right}]',
+  'elk.hierarchyHandling': switch (o.resolvedHierarchyHandling) {
     ElkHierarchyHandling.inherit => 'INHERIT',
     ElkHierarchyHandling.includeChildren => 'INCLUDE_CHILDREN',
     ElkHierarchyHandling.separateChildren => 'SEPARATE_CHILDREN',
@@ -83,14 +83,16 @@ Map<String, dynamic> _options(ElkLayoutOptions o) => {
   'elk.spacing.nodeNode': o.resolvedNodeNode,
   'elk.spacing.edgeNode': o.resolvedEdgeNode,
   'elk.layered.spacing.nodeNodeBetweenLayers': o.resolvedNodeNodeBetweenLayers,
-  'elk.layered.spacing.edgeNodeBetweenLayers': o.resolvedEdgeNode,
-  'elk.spacing.edgeEdge': o.spacingEdgeEdge,
-  'elk.layered.spacing.edgeEdgeBetweenLayers': o.spacingEdgeEdge,
+  'elk.layered.spacing.edgeNodeBetweenLayers':
+      o.resolvedEdgeNodeBetweenLayers,
+  'elk.spacing.edgeEdge': o.resolvedEdgeEdge,
+  'elk.layered.spacing.edgeEdgeBetweenLayers':
+      o.resolvedEdgeEdgeBetweenLayers,
   'elk.spacing.labelLabel': o.spacingLabelLabel,
-  'elk.spacing.edgeLabel': o.spacingEdgeLabel,
-  'elk.spacing.labelNode': o.spacingNodeLabel,
-  'elk.spacing.labelPortHorizontal': o.spacingPortLabel,
-  'elk.spacing.labelPortVertical': o.spacingPortLabel,
+  'elk.spacing.edgeLabel': o.resolvedEdgeLabel,
+  'elk.spacing.labelNode': o.resolvedNodeLabel,
+  'elk.spacing.labelPortHorizontal': o.resolvedPortLabel,
+  'elk.spacing.labelPortVertical': o.resolvedPortLabel,
   'elk.spacing.portsSurrounding':
       '[top=${o.spacingPortsSurroundingTop},bottom=${o.spacingPortsSurroundingBottom}]',
   'elk.spacing.nodeSelfLoop': o.resolvedNodeSelfLoop,
@@ -120,9 +122,9 @@ Map<String, dynamic> _node(ElkNode n) => {
   'width': n.width,
   'height': n.height,
   'layoutOptions': {
-    if (n.layoutOptions?.directionOverride case final direction?)
+    if (n.layoutOptions?.direction case final direction?)
       'elk.direction': direction.name.toUpperCase(),
-    if (n.layoutOptions?.hierarchyHandlingOverride case final handling?)
+    if (n.layoutOptions?.hierarchyHandling case final handling?)
       'elk.hierarchyHandling': switch (handling) {
         ElkHierarchyHandling.inherit => 'INHERIT',
         ElkHierarchyHandling.includeChildren => 'INCLUDE_CHILDREN',
@@ -183,9 +185,6 @@ Map<String, dynamic> _label(ElkLabel l, {bool edge = false}) => {
   if (edge)
     'layoutOptions': {
       'elk.edgeLabels.placement': l.placement.name.toUpperCase(),
-      'elk.layered.edgeLabels.sideSelection': l.side == ElkLabelSide.below
-          ? 'ALWAYS_DOWN'
-          : 'ALWAYS_UP',
     },
 };
 

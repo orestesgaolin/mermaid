@@ -34,12 +34,7 @@ ElkGraph labelled(ElkDirection direction) => ElkGraph(
       thickness: 6,
       labels: [
         ElkLabel(text: 'center', width: 35, height: 12),
-        ElkLabel(
-          text: 'below',
-          width: 30,
-          height: 10,
-          side: ElkLabelSide.below,
-        ),
+        ElkLabel(text: 'below', width: 30, height: 10),
         ElkLabel(
           text: 'tail',
           width: 24,
@@ -93,8 +88,9 @@ void main() {
         return label.y - edge.sections.single.startPoint.y;
       }
 
-      expect(clearance(0), closeTo(2, 0.001));
-      expect(clearance(10), closeTo(7, 0.001));
+      // ELK's edge-label spacing 2, scaled by the base value 40 / 20.
+      expect(clearance(0), closeTo(4, 0.001));
+      expect(clearance(10), closeTo(9, 0.001));
     },
   );
   test(
@@ -125,7 +121,11 @@ void main() {
     test('port label corners match elkjs for $direction', () {
       final result = const ElkLayered().layout(
         ElkGraph(
-          layoutOptions: ElkLayoutOptions(direction: direction),
+          // ELK's default base value, as in the elkjs run.
+          layoutOptions: ElkLayoutOptions(
+            direction: direction,
+            spacingBaseValue: 20,
+          ),
           children: [
             ElkNode(
               id: 'n',

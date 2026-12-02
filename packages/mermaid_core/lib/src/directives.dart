@@ -278,12 +278,9 @@ String resolveLayout(
 /// or frontmatter, as mermaid 12 does.
 ///
 /// `elk.preset` (`default`, `legacy`, `modelOrder`, `depthFirst`) sets the
-/// base options; a missing or unknown name selects [defaultPreset]. Explicit
+/// base options; a missing or unknown name selects `default`. Explicit
 /// `elk.*` keys win over the preset.
-elk.ElkLayoutOptions resolveElkConfig(
-  String source, {
-  String defaultPreset = 'default',
-}) {
+elk.ElkLayoutOptions resolveElkConfig(String source) {
   final meta = _metadata(source);
   Map<String, dynamic> elkCfg = {};
   void merge(Object? config) {
@@ -301,10 +298,7 @@ elk.ElkLayoutOptions resolveElkConfig(
   }
   meta.inits.forEach(merge);
 
-  final preset =
-      _elkPresets[elkCfg['preset']] ??
-      _elkPresets[defaultPreset] ??
-      _elkPresets['default']!;
+  final preset = _elkPresets[elkCfg['preset']] ?? _elkPresets['default']!;
   final placement = elkCfg['nodePlacementStrategy'];
   final alignment = elkCfg['nodePlacementAlignment'];
   final cycleBreaking = elkCfg['cycleBreakingStrategy'];

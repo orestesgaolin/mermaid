@@ -8,17 +8,13 @@ import 'options.dart';
 /// Position of an edge label along its directed route.
 enum ElkEdgeLabelPlacement { center, head, tail }
 
-/// Side of the edge in its internal flow coordinate system.
-enum ElkLabelSide { above, below }
-
-/// Measured label content. Edge placement and side follow elkjs label options.
+/// Measured label content. Edge placement follows elkjs label options.
 class ElkLabel {
   const ElkLabel({
     this.text = '',
     this.width = 0,
     this.height = 0,
     this.placement = ElkEdgeLabelPlacement.center,
-    this.side = ElkLabelSide.above,
     this.inline = false,
     this.centerPlacement,
     this.preservedPosition,
@@ -41,7 +37,7 @@ class ElkLabel {
       text: (m['text'] ?? '').toString(),
       width: (m['width'] as num?)?.toDouble() ?? 0,
       height: (m['height'] as num?)?.toDouble() ?? 0,
-      centerPlacement: CenterEdgeLabelPlacementStrategy.parse(
+      centerPlacement: ElkCenterEdgeLabelPlacement.parse(
         option("layered.edgeLabels.centerLabelPlacementStrategy"),
       ),
       inline: '${option('edgeLabels.inline')}'.toLowerCase() == 'true',
@@ -50,11 +46,6 @@ class ElkLabel {
         'TAIL' => ElkEdgeLabelPlacement.tail,
         _ => ElkEdgeLabelPlacement.center,
       },
-      side:
-          '${option('layered.edgeLabels.sideSelection')}'.toUpperCase() ==
-              'ALWAYS_DOWN'
-          ? ElkLabelSide.below
-          : ElkLabelSide.above,
     );
   }
 
@@ -65,9 +56,8 @@ class ElkLabel {
   final double width;
   final double height;
   final ElkEdgeLabelPlacement placement;
-  final ElkLabelSide side;
   final bool inline;
-  final CenterEdgeLabelPlacementStrategy? centerPlacement;
+  final ElkCenterEdgeLabelPlacement? centerPlacement;
 }
 
 /// Which border of its node a port sits on. When null, the engine infers it

@@ -18,7 +18,7 @@ void main() {
         }
       ''') as Map<String, dynamic>);
 
-      expect(graph.layoutOptions.direction, ElkDirection.right);
+      expect(graph.layoutOptions.resolvedDirection, ElkDirection.right);
       expect(graph.children.map((n) => n.id), ['a', 'b']);
       expect(graph.edges.single.source, 'a');
 
