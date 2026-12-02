@@ -13,8 +13,9 @@ import 'package:mermaid_core/src/theme/theme.dart';
 import 'package:mermaid_core/src/text/label_text.dart';
 import 'package:test/test.dart';
 
-RenderScene layout(FlowGraph g) => layoutFlowchart(
+RenderScene layout(FlowGraph g, {String engine = 'elk'}) => layoutFlowchart(
   g,
+  engine: engine,
   measurer: const ApproximateTextMeasurer(),
   theme: MermaidTheme.defaultTheme,
 );
@@ -283,7 +284,7 @@ void main() {
     });
   });
 
-  group('edges entering sibling subgraphs', () {
+  group('Dagre edges entering sibling subgraphs', () {
     const source = '''
 flowchart TB
   A0["Tela A"] --> A1["dialog de opcoes<br/>settings.name = null"] --> A2["dialog de loading<br/>settings.name = null"]
@@ -301,7 +302,7 @@ flowchart TB
 ''';
 
     test('matches Mermaid sibling order', () {
-      final scene = layout(parseFlowchart(source));
+      final scene = layout(parseFlowchart(source), engine: 'dagre');
       final com = groupBounds(groupById(scene, 'COM'));
       final sem = groupBounds(groupById(scene, 'SEM'));
       expect(com.center.x, lessThan(sem.center.x));
@@ -325,7 +326,7 @@ flowchart TB
     });
 
     test('enters each visible cluster after a rounded bend', () {
-      final scene = layout(parseFlowchart(source));
+      final scene = layout(parseFlowchart(source), engine: 'dagre');
 
       void expectRoundedVerticalEntry(String edgeId, String clusterId) {
         final edge = groupById(scene, edgeId);
@@ -427,7 +428,7 @@ flowchart TD
     }
   });
 
-  test('LR titled subgraphs center on their member row', () {
+  test('Dagre LR titled subgraphs center on their member row', () {
     final graph = parseFlowchart('''
 graph LR
     subgraph Stage One
@@ -440,7 +441,7 @@ graph LR
     Start([Start]) --> a1
     b2 --> Done([Done])
 ''');
-    final scene = layout(graph);
+    final scene = layout(graph, engine: 'dagre');
 
     for (final (clusterTitle, memberId) in [
       ('Stage One', 'a1'),
@@ -679,12 +680,12 @@ flowchart TD
       test('edges to and from one are drawn ($engine)', () {
         final scene = layout(
           parseFlowchart('''
-%%{init: {"layout": "$engine"}}%%
 flowchart TD
   subgraph e[Empty]
   end
   A --> e
   e --> B'''),
+          engine: engine,
         );
         final rect = clusterRect(scene, 'e');
         final into = edgePoints(scene, 'edge_A_e_0');

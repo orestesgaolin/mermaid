@@ -3,6 +3,8 @@ library;
 
 import 'support/scene.dart';
 
+import 'package:mermaid_core/mermaid_core.dart' show Mermaid, renderSceneToSvg;
+
 import 'package:mermaid_core/src/diagrams/flowchart/flow_layout.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/layout_engines.dart';
@@ -28,8 +30,8 @@ Map<String, List<Point>> elkEdgeRoutes(RenderScene scene) => {
 
 void main() {
   group('resolveLayout', () {
-    test('defaults to dagre', () {
-      expect(resolveLayout('flowchart TD\nA-->B'), 'dagre');
+    test('defaults to elk', () {
+      expect(resolveLayout('flowchart TD\nA-->B'), 'elk');
     });
     test('reads layout from frontmatter config', () {
       expect(
@@ -67,7 +69,7 @@ void main() {
     test('another diagram defaultRenderer does not select flowchart elk', () {
       expect(
         resolveLayout(
-          '---\nconfig:\n  state:\n'
+          '---\nconfig:\n  layout: dagre\n  state:\n'
           '    defaultRenderer: elk\n---\nstateDiagram-v2\n[*] --> A',
         ),
         'dagre',
@@ -107,6 +109,29 @@ void main() {
 
   group('engine end-to-end', () {
     final g = parseFlowchart('flowchart TD\nRoot-->A\nRoot-->B\nA-->A1');
+
+    test('flowcharts and states use ELK by default and honor explicit Dagre', () {
+      const renderer = Mermaid(measurer: measurer);
+      for (final source in [
+        'flowchart TD\nA-->B\nA-->C\nB-->D\nC-->D',
+        'stateDiagram-v2\nA-->B\nA-->C\nB-->D\nC-->D',
+      ]) {
+        String svg(String diagram) =>
+            renderSceneToSvg(renderer.render(diagram));
+        final defaultSvg = svg(source);
+        final dagre = svg('---\nconfig:\n  layout: dagre\n---\n$source');
+        expect(defaultSvg, svg("%%{init: {'layout':'elk'}}%%\n$source"));
+        expect(defaultSvg, isNot(dagre));
+        if (source.startsWith('flowchart')) {
+          expect(
+            svg(
+              "%%{init: {'flowchart':{'defaultRenderer':'dagre-wrapper'}}}%%\n$source",
+            ),
+            dagre,
+          );
+        }
+      }
+    });
 
     test('every engine produces a valid scene', () {
       for (final engine in ['dagre', 'tidy-tree', 'elk']) {

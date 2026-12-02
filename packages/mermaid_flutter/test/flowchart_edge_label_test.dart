@@ -63,38 +63,47 @@ void main() {
     );
   });
 
-  test('midpoint collision adjustment stays clear of nodes', () {
-    final scene = core.Mermaid(
-      measurer: const FlutterTextMeasurer(),
-    ).render(_budgetReviewSource);
-    final edge = _findGroup(
-      scene.nodes,
-      'edge_br_activity_rating_br_confirmation_3',
-    );
-    final path = edge.children
-        .whereType<core.SceneShape>()
-        .map((shape) => shape.geometry)
-        .whereType<core.PathGeometry>()
-        .single;
-    final label = core.sceneBounds(
-      _findGroup(
+  for (final engine in ['dagre', 'elk']) {
+    test('$engine places the edge label clear of the support node', () {
+      final scene = core.Mermaid(
+        measurer: const FlutterTextMeasurer(),
+      ).render("%%{init: {'layout':'$engine'}}%%\n$_budgetReviewSource");
+      final edge = _findGroup(
         scene.nodes,
-        'edgelabel_br_activity_rating_br_confirmation_3',
-      ).children,
-    )!;
-    final contactSupport = core.sceneBounds(
-      _findGroup(scene.nodes, 'br_contact_support').children,
-    )!;
-    final rawAnchor = _densePathMidpoint(path);
-    final rawLabel = core.Rect.fromCenter(rawAnchor, label.width, label.height);
-    final displacement = _distance(label.center, rawAnchor);
+        'edge_br_activity_rating_br_confirmation_3',
+      );
+      final path = edge.children
+          .whereType<core.SceneShape>()
+          .map((shape) => shape.geometry)
+          .whereType<core.PathGeometry>()
+          .single;
+      final label = core.sceneBounds(
+        _findGroup(
+          scene.nodes,
+          'edgelabel_br_activity_rating_br_confirmation_3',
+        ).children,
+      )!;
+      final contactSupport = core.sceneBounds(
+        _findGroup(scene.nodes, 'br_contact_support').children,
+      )!;
+      final rawAnchor = _densePathMidpoint(path);
+      final rawLabel = core.Rect.fromCenter(
+        rawAnchor,
+        label.width,
+        label.height,
+      );
+      final displacement = _distance(label.center, rawAnchor);
 
-    expect(_rectsOverlap(rawLabel, contactSupport), isTrue);
-    expect(_rectsOverlap(label, contactSupport), isFalse);
-    expect(displacement, greaterThan(0));
-    expect(displacement, lessThanOrEqualTo(96));
-    expect(displacement / 8, closeTo((displacement / 8).round(), 0.001));
-  });
+      expect(_rectsOverlap(rawLabel, contactSupport), engine == 'dagre');
+      expect(_rectsOverlap(label, contactSupport), isFalse);
+      // Dagre routes the raw midpoint through the support node on this graph.
+      if (engine == 'dagre') {
+        expect(displacement, greaterThan(0));
+        expect(displacement, lessThanOrEqualTo(96));
+        expect(displacement / 8, closeTo((displacement / 8).round(), 0.001));
+      }
+    });
+  }
 }
 
 core.SceneGroup _findGroup(List<core.SceneNode> nodes, String id) {

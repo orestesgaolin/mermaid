@@ -71,7 +71,7 @@ RenderScene layoutStateDiagram(
   StateDiagram diagram, {
   required TextMeasurer measurer,
   required MermaidTheme theme,
-  String engine = 'auto',
+  String engine = 'elk',
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
   StateConfig config = const StateConfig(),
@@ -139,8 +139,7 @@ class _StateLayout {
   // Dagre's compound layout flattens the ranks of nested clusters through the
   // representative leaf nodes used for cross-cluster transitions. That places
   // sibling states beside nested composites and produces indirect curves.
-  // ELK retains the state hierarchy for this case. Keep Dagre for diagrams
-  // without nested composites so their established geometry does not change.
+  // The legacy explicit 'auto' option uses ELK for these composites.
   bool get useElk =>
       engine == 'elk' || (engine == 'auto' && hasNestedComposite);
 

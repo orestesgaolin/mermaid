@@ -36,14 +36,15 @@ architecture diagrams, Cynefin diagrams, Venn diagrams, Ishikawa diagrams,
 Wardley maps, event modeling, and railroad diagrams.
 
 It also supports Mermaid theme directives, `look: handDrawn`, icons, math in
-labels, and the `elk` and `tidy-tree` layout engines.
+labels, and several layout engines. Flowcharts and state diagrams use native
+Dart ELK by default. Set `config.layout: dagre` to select Dagre explicitly.
 
 ## Performance
 
-Rendering a 500-node flowchart to SVG takes about 3 ms (native, Apple M5
-Pro), close to [Pele](https://pele.run) and about 300x faster than mermaid.js
-in a browser. See [`tool/bench/RESULTS.md`](tool/bench/RESULTS.md) for all
-cases and [`tool/bench`](tool/bench) to run the benchmark.
+The [ELK performance charts](packages/elk/README.md#performance) cover native
+Mermaid source-to-SVG rendering on an Apple M5 Pro and layout on a Galaxy S23.
+The [earlier renderer comparison](tool/bench/RESULTS.md) measured the previous
+default on the shared Mermaid.js and Pele corpus.
 
 ## Repository layout
 

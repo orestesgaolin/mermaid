@@ -102,7 +102,7 @@ class Mermaid {
           parseStateDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(source, defaultLayout: 'auto'),
+          engine: resolveLayout(source, flowchartRenderer: false),
           elkOptions: resolveElkConfig(source, defaultPreset: 'legacy'),
           straightenElkEdges: resolveElkStraightenEdges(source),
           config: StateConfig.fromSource(source),
@@ -160,7 +160,11 @@ class Mermaid {
           parseMindmap(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(source),
+          engine: resolveLayout(
+            source,
+            defaultLayout: 'cose-bilkent',
+            flowchartRenderer: false,
+          ),
           config: MindmapConfig.fromSource(source),
         );
       case DiagramType.requirement:

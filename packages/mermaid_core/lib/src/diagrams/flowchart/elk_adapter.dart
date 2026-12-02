@@ -56,6 +56,7 @@ ElkLayoutResult layoutWithElk(
   required FlowDirection direction,
   required elk.ElkLayoutOptions options,
   Map<String, (String, Size)> clusterLabels = const {},
+  double clusterTitleMargins = 0,
   Map<String, String> edgeLabelText = const {},
   bool straightenEdges = true,
 }) {
@@ -83,7 +84,7 @@ ElkLayoutResult layoutWithElk(
                 elk.ElkLabel(
                   text: label.$1,
                   width: label.$2.width,
-                  height: label.$2.height,
+                  height: label.$2.height + clusterTitleMargins,
                 ),
               ]
             : const [],

@@ -204,11 +204,18 @@ Map<String, Object?> resolveDiagramConfig(String source, String diagramKey) {
   return Map.unmodifiable(result);
 }
 
-/// Resolves the layout engine name (`dagre` default, or `elk` / `tidy-tree`)
-/// from `layout:` in an `%%{init}%%` directive or frontmatter `config:`. Also
-/// honours upstream's `flowchart.defaultRenderer: 'elk'` and recognizes the
-/// `flowchart-elk` diagram keyword (handled by the caller).
-String resolveLayout(String source, {String defaultLayout = 'dagre'}) {
+/// Resolves the layout engine from frontmatter or init directives.
+String resolveLayout(
+  String source, {
+  String defaultLayout = 'elk',
+  bool flowchartRenderer = true,
+}) {
+  String rendererLayout(Object? renderer, String current) =>
+      switch (renderer is String ? renderer.toLowerCase() : null) {
+        'elk' => 'elk',
+        'dagre' || 'dagre-wrapper' || 'dagre-d3' => 'dagre',
+        _ => current,
+      };
   var layout = defaultLayout;
   final meta = _metadata(source);
   // The `flowchart-elk` keyword selects the elk engine.
@@ -222,20 +229,17 @@ String resolveLayout(String source, {String defaultLayout = 'dagre'}) {
     if (lm != null) layout = lm.group(1)!;
     // Only `config.flowchart.defaultRenderer` selects the flowchart engine.
     // Other diagram blocks also use a `defaultRenderer` key.
-    final flow = _frontmatterConfigBlock(body, 'flowchart');
-    final renderer = flow['defaultRenderer'];
-    if (renderer is String && renderer.toLowerCase() == 'elk') layout = 'elk';
+    if (flowchartRenderer) {
+      final flow = _frontmatterConfigBlock(body, 'flowchart');
+      layout = rendererLayout(flow['defaultRenderer'], layout);
+    }
   }
   for (final config in meta.inits) {
     if (config is Map && config['layout'] is String) {
       layout = config['layout'] as String;
     }
-    // Upstream `{flowchart: {defaultRenderer: 'elk'}}` selects the elk engine.
-    final flow = config is Map ? config['flowchart'] : null;
-    if (flow is Map && flow['defaultRenderer'] is String) {
-      if ((flow['defaultRenderer'] as String).toLowerCase() == 'elk') {
-        layout = 'elk';
-      }
+    if (flowchartRenderer && config is Map && config['flowchart'] is Map) {
+      layout = rendererLayout(config['flowchart']['defaultRenderer'], layout);
     }
   }
   return layout;
