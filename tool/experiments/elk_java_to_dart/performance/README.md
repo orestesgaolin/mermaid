@@ -5,7 +5,7 @@ implementation. We compared the previous backend (`fd086a9`) and the generated
 backend (`89ff33f`) in the same Android release APK.
 [How the Dart port is generated and checked against upstream](../README.md)
 
-With default ordering, six of seven workloads became faster. The 100-node graph
+With the original unforced ordering preset, six of seven workloads became faster. The 100-node graph
 with extra forward links went from 47.3 to 28.2 ms. The wide 100-node graph went
 from 58.1 to 64.0 ms. With forced ordering, four workloads became faster and the
 forward-link graph went from 30.3 to 69.2 ms.
@@ -32,7 +32,7 @@ python3 tool/experiments/elk_java_to_dart/performance/run.py --output /tmp/elk-d
 ## Measurements
 
 - [Workloads](workloads.py) constructs seven deterministic graphs. The nested case includes both container nodes and their children in its node count. Its edges include internal and cross-boundary routes. Fixed node and label sizes make font measurement independent of device settings.
-- Both [adapters](backend.dart.in) use the same typed layout options from Mermaid’s default ELK preset. All graphs run rightward, with included children, balanced Brandes–Köpf placement, depth-first cycle breaking, 40-unit node and layer spacing and 12-unit vertical port margins. The forced case changes only model-order strategy and the force-node-order flag.
+- Both [adapters](backend.dart.in) use the same typed layout options from the Dart integration at the measured revisions. All graphs run rightward, with included children, balanced Brandes–Köpf placement, depth-first cycle breaking, 40-unit node and layer spacing and 12-unit vertical port margins. The unforced fixture sets model-order strategy to NONE. The forced fixture sets it to NODES_AND_EDGES and enables force-node-order. Mermaid.js 12.4.1 uses NODES_AND_EDGES even when force-node-order is off.
 - Each workload and ordering configuration runs in two fresh processes. Workloads are shuffled with seed 6285 for the first session and run in reverse sequence for the second. In each process both engines warm up for four pairs. Twelve timed pairs follow, with execution order alternating each pair. The second session also reverses which engine runs first.
 - Each raw timing measures one synchronous `ElkLayered.layout` call in microseconds. Parsing, app startup, drawing, and output verification occur outside the timer. The reported median pools 24 measurements per engine. Percent change is `100 × (generated median / original median − 1)`.
 - After every pair, the runner serializes graph bounds, the nested node/port rectangles, labels, edge sections and junction points. It checks repeatability within each backend and coverage of all input nodes and routed edges. The recorded `identical_geometry` flag compares the complete serialized output between engines using exact equality. Numerical differences can set it to false. Correctness against upstream Java ELK is verified separately by the PR’s oracle tests.

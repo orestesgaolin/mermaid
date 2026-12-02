@@ -22,9 +22,9 @@ Dart 3.13.3 AOT, macOS 26.6.2 arm64. Both revisions ran sequentially on the same
 
 ## Galaxy S23
 
-The release APK timed both revisions on the same inputs in two sessions, with four warm-up pairs and 12 timed pairs per workload and session. The table shows median layout time over 24 observations per revision and case. The serialized layout matched exactly in all 28 session/workload/ordering combinations. Android reported thermal status zero throughout.
+Unforced runs used the original Dart preset with model-order strategy NONE. The release APK timed both revisions on the same inputs in two sessions, with four warm-up pairs and 12 timed pairs per workload and session. The table shows median layout time over 24 observations per revision and case. The serialized layout matched exactly in all 28 session/workload/ordering combinations. Android reported thermal status zero throughout.
 
-| Graph | Default before → after (ms) | Forced order before → after (ms) |
+| Graph | Unforced before → after (ms) | Forced order before → after (ms) |
 | --- | ---: | ---: |
 | decision6 | 0.751 → 0.695 | 0.670 → 0.665 |
 | chain32 | 2.446 → 2.239 | 2.273 → 2.208 |
@@ -41,3 +41,22 @@ Reproduce the phone run from the repository root.
 ```sh
 python3 tool/experiments/elk_java_to_dart/performance/run.py --original 91114e3 --generated a2f5349 --output /tmp/elk-sweep-phone.json
 ```
+
+## Mermaid.js model ordering
+
+The earlier measurements used the Dart integration’s original ordering preset. Mermaid.js 12.4.1 requests NODES_AND_EDGES even when forced node ordering is off. This second experiment uses that setting in both revisions. A CPU sample of the 500-node tree at `b90dc05` found 2,048 of 2,333 samples in the model-order preprocessor. At `aa2db9d`, a layer whose nodes all have explicit model indices can be ordered directly, preserving the original order of ties.
+
+The same M5 Pro ran four fresh renderer processes per revision with alternating revision order. Each diagram has 96 timed renders per revision. The wide layers of the 500-node tree benefit most. The measured median time for the 500-node mesh increased by 2.0%.
+
+| Mermaid input | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| flowchart | 0.096 | 0.090 |
+| subgraphs | 0.126 | 0.134 |
+| state | 0.124 | 0.126 |
+| tree50 | 0.838 | 0.564 |
+| mesh50 | 3.296 | 3.151 |
+| mesh150 | 14.216 | 14.174 |
+| tree500 | 116.537 | 10.335 |
+| mesh500 | 145.758 | 148.619 |
+
+[Before samples](elk-before-model-sort-m5-pro.ndjson) · [After samples](elk-mermaid-m5-pro.ndjson)

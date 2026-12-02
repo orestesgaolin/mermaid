@@ -93,11 +93,11 @@ edge IDs with empty sections.
 
 ### Dart and upstream Java on the same 550 models
 
-The Dart port took **825 ms** of layout time for all 550 official Ptolemy
-models. Java ELK 0.12.2 took **595 ms** on the same Apple M5 Pro. These are
+The Dart port took **912 ms** of layout time for all 550 official Ptolemy
+models. Java ELK 0.12.2 took **721 ms** on the same Apple M5 Pro. These are
 medians for a complete pass over the corpus.
 
-![Median milliseconds to lay out the official Ptolemy models on Apple M5 Pro. Flat models took 416 ms in Dart and 303 ms in Java. Nested models took 406 ms in Dart and 291 ms in Java.](doc/benchmarks/elk-corpus.png)
+![Median milliseconds to lay out the official Ptolemy models on Apple M5 Pro. Flat models took 462 ms in Dart and 367 ms in Java. Nested models took 450 ms in Dart and 365 ms in Java.](doc/benchmarks/elk-corpus.png)
 
 **Method.** Both backends received the same 294 flat and 256 nested graphs from
 the upstream orthogonal-router test configuration. Each layout started with a
@@ -116,8 +116,8 @@ process startup are outside the timer.
 
 With the default ELK engine, the small decision, grouped flowchart, and state
 diagram each rendered in about 0.1 ms. Shape and edge count matter at larger
-sizes. A 500-node tree took 10.3 ms with ELK and 3.5 ms with Dagre. The
-500-node mesh with 200 additional labelled edges took 90.9 ms and 32.5 ms.
+sizes. A 500-node tree took 10.3 ms with ELK and 3.8 ms with Dagre. The
+500-node mesh with 200 additional labelled edges took 148.6 ms and 36.1 ms.
 
 ![Median time in milliseconds to render eight Mermaid diagrams to SVG with Dagre and ELK on an Apple M5 Pro.](doc/benchmarks/mermaid-render.png)
 
@@ -134,7 +134,7 @@ this measurement.
 [Desktop samples](../../tool/bench/results/elk-mermaid-m5-pro.ndjson) · [Reproduce the desktop benchmark](../../tool/bench/README.md#native-mermaid-layout-comparison)
 
 When the package switched to generated Dart, layout became faster on six of
-seven Galaxy S23 workloads with default ordering.
+seven Galaxy S23 workloads with the ordering preset used in that benchmark.
 [Migration benchmark and phone results](../../tool/experiments/elk_java_to_dart/performance/README.md)
 
 ## Validation
