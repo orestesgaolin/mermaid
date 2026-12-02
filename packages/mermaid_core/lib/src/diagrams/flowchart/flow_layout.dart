@@ -334,6 +334,225 @@ List<String> _cssLineSegments(String line) {
   return segments;
 }
 
+/// A legacy Font Awesome icon in a label: `fa:fa-car`, `fab:fa-github`.
+final _faIcon = RegExp(r'(fa[bklrs]?):fa-([\w-]+)');
+final _labelBlanks = RegExp(r'[ \t]+');
+
+/// A piece of an [_IconLabel] line: [text], or the icon [ref] when set.
+class _LabelRun {
+  const _LabelRun.text(this.text) : ref = null, iconWidth = 0;
+  const _LabelRun.icon(String this.ref, this.iconWidth) : text = '';
+
+  final String text;
+  final String? ref;
+  final double iconWidth;
+}
+
+/// A plain node label with legacy Font Awesome icons that resolve in the
+/// icon registry. mermaid.js (`replaceIconSubstring`) draws `fa:fa-car` as
+/// the registered icon `fa:car`: an inline `<svg class="label-icon">` 1em
+/// high (`vertical-align: -0.125em`) in the text flow. An icon without a
+/// registered pack is left out, as the parser does for every label.
+class _IconLabel {
+  _IconLabel._(this.lines, this.lineHeight, this.size, this.style);
+
+  final List<List<_LabelRun>> lines;
+  final double lineHeight;
+  final Size size;
+  final TextStyleSpec style;
+
+  /// Lays out [source] (a label with its icon tokens kept) with lines
+  /// filled up to [wrappingWidth], or to its widest word when that is wider,
+  /// like the HTML label of mermaid.js. Null when no icon resolves.
+  static _IconLabel? layout(
+    String source,
+    TextStyleSpec style,
+    TextMeasurer measurer,
+    double wrappingWidth,
+  ) {
+    String refOf(Match m) => '${m[1]}:${m[2]}';
+    if (!_faIcon.allMatches(source).any((m) => lookupIcon(refOf(m)) != null)) {
+      return null;
+    }
+    final em = style.fontSize;
+    double measureText(String text) =>
+        text.isEmpty ? 0 : measurer.measure(text, style).width;
+    double widthOf(List<_LabelRun> runs) {
+      var width = 0.0;
+      for (final run in _joined(runs)) {
+        width += run.ref != null ? run.iconWidth : measureText(run.text);
+      }
+      return width;
+    }
+
+    // Break segments per hard line: text after each break opportunity, and
+    // each icon on its own (an inline-block has a break opportunity around).
+    final hardLines = <List<_LabelRun>>[];
+    for (final line in source.split('\n')) {
+      final items = <_LabelRun>[];
+      var text = StringBuffer();
+      var last = 0;
+      void flushText() {
+        final collapsed = text.toString().replaceAll(_labelBlanks, ' ');
+        text = StringBuffer();
+        if (collapsed.isEmpty) return;
+        if (collapsed.startsWith(' ') &&
+            (items.isEmpty || items.last.text.endsWith(' '))) {
+          if (collapsed.length > 1) {
+            items.add(_LabelRun.text(collapsed.substring(1)));
+          }
+        } else {
+          items.add(_LabelRun.text(collapsed));
+        }
+      }
+
+      for (final m in _faIcon.allMatches(line)) {
+        text.write(line.substring(last, m.start));
+        last = m.end;
+        final def = lookupIcon(refOf(m));
+        if (def == null) continue;
+        flushText();
+        items.add(_LabelRun.icon(refOf(m), em * def.width / def.height));
+      }
+      text.write(line.substring(last));
+      flushText();
+      final segments = <_LabelRun>[
+        for (final item in items)
+          if (item.ref != null)
+            item
+          else
+            for (final segment in _cssLineSegments(item.text))
+              _LabelRun.text(segment),
+      ];
+      hardLines.add(segments);
+    }
+
+    var width = wrappingWidth;
+    for (final segments in hardLines) {
+      for (final segment in segments) {
+        width = math.max(width, widthOf([_trimmedRun(segment)]));
+      }
+    }
+    final lines = <List<_LabelRun>>[];
+    for (final segments in hardLines) {
+      var line = <_LabelRun>[];
+      for (final segment in segments) {
+        final candidate = [...line, segment];
+        if (line.isEmpty || widthOf(_trimLine(candidate)) <= width) {
+          line = candidate;
+        } else {
+          lines.add(_trimLine(line));
+          line = [segment];
+        }
+      }
+      lines.add(_trimLine(line));
+    }
+    final lineHeight = measurer.measure('X', style).height;
+    var labelWidth = 0.0;
+    for (final line in lines) {
+      labelWidth = math.max(labelWidth, widthOf(line));
+    }
+    return _IconLabel._(
+      [for (final line in lines) _joined(line)],
+      lineHeight,
+      Size(labelWidth, lineHeight * lines.length),
+      style,
+    );
+  }
+
+  /// The label's text runs and icons, centred on [center].
+  List<SceneNode> render(Point center, TextMeasurer measurer, Color color) {
+    double measureText(String text) =>
+        text.isEmpty ? 0 : measurer.measure(text, style).width;
+    final em = style.fontSize;
+    final out = <SceneNode>[];
+    var top = center.y - size.height / 2;
+    for (final line in lines) {
+      final widths = [
+        for (final run in line)
+          run.ref != null ? run.iconWidth : measureText(run.text),
+      ];
+      var x = center.x - widths.fold(0.0, (a, b) => a + b) / 2;
+      final middle = top + lineHeight / 2;
+      for (var i = 0; i < line.length; i++) {
+        final run = line[i];
+        if (run.ref != null) {
+          // 1em high; `vertical-align: -0.125em` lowers it a little below
+          // the centre of the line box.
+          out.addAll(
+            renderIcon(
+              run.ref!,
+              Rect.fromLTWH(x, middle - em / 2 + em * 0.0625, widths[i], em),
+              color,
+            ),
+          );
+        } else {
+          final text = run.text.trim();
+          if (text.isNotEmpty) {
+            final lead =
+                measureText(run.text) - measureText(run.text.trimLeft());
+            final textWidth = measureText(text);
+            out.add(
+              SceneText(
+                text: text,
+                bounds: Rect.fromCenter(
+                  Point(x + lead + textWidth / 2, middle),
+                  textWidth + _labelPaintTolerance,
+                  lineHeight,
+                ),
+                style: style,
+                color: color,
+              ),
+            );
+          }
+        }
+        x += widths[i];
+      }
+      top += lineHeight;
+    }
+    return out;
+  }
+}
+
+/// [run] without blanks at its ends (an icon run unchanged).
+_LabelRun _trimmedRun(_LabelRun run) =>
+    run.ref != null ? run : _LabelRun.text(run.text.trim());
+
+/// [runs] with the blanks at the start and the end of the line removed.
+List<_LabelRun> _trimLine(List<_LabelRun> runs) {
+  final out = [...runs];
+  while (out.isNotEmpty && out.first.ref == null) {
+    final text = out.first.text.trimLeft();
+    if (text.isNotEmpty) {
+      out.first = _LabelRun.text(text);
+      break;
+    }
+    out.removeAt(0);
+  }
+  while (out.isNotEmpty && out.last.ref == null) {
+    final text = out.last.text.trimRight();
+    if (text.isNotEmpty) {
+      out.last = _LabelRun.text(text);
+      break;
+    }
+    out.removeLast();
+  }
+  return out;
+}
+
+/// [runs] with adjacent text runs joined, so text is measured as a whole.
+List<_LabelRun> _joined(List<_LabelRun> runs) {
+  final out = <_LabelRun>[];
+  for (final run in runs) {
+    if (run.ref == null && out.isNotEmpty && out.last.ref == null) {
+      out.last = _LabelRun.text(out.last.text + run.text);
+    } else {
+      out.add(run);
+    }
+  }
+  return out;
+}
+
 /// Shortest label fragment a hard break may leave on its own line.
 const int _minimumFragment = 4;
 
@@ -703,6 +922,19 @@ _Fragment _layoutGraph(
         labelSize: ml.size,
         math: ml,
         shape: shapeFor(node.shape, ml.size),
+      );
+      continue;
+    }
+    final iconLabel = node.icon == null && node.iconLabel != null
+        ? _IconLabel.layout(node.iconLabel!, baseStyle, measurer, nodeWrap)
+        : null;
+    if (iconLabel != null) {
+      placed[node.id] = _PlacedNode(
+        node: node,
+        style: style,
+        labelSize: iconLabel.size,
+        iconLabel: iconLabel,
+        shape: shapeFor(node.shape, iconLabel.size),
       );
       continue;
     }
@@ -1622,6 +1854,17 @@ _Fragment _layoutGraph(
           ScenePaintRole.nodeLabel,
         ),
       );
+    } else if (p.iconLabel != null) {
+      children.addAll(
+        _withPaintRole(
+          p.iconLabel!.render(
+            p.shape.labelCenter(p.center),
+            measurer,
+            p.style.textColor,
+          ),
+          ScenePaintRole.nodeLabel,
+        ),
+      );
     } else if (p.textSize != null) {
       // Icon node: glyph in the reserved top square, label beneath it.
       final lc = p.shape.labelCenter(p.center);
@@ -2205,6 +2448,7 @@ class _PlacedNode {
     this.paintText,
     this.math,
     this.richLabel,
+    this.iconLabel,
   });
 
   final FlowNode node;
@@ -2225,6 +2469,9 @@ class _PlacedNode {
 
   /// Styled inline runs for a Mermaid quoted-backtick Markdown label.
   final MarkdownLabelLayout? richLabel;
+
+  /// Set when the label has legacy Font Awesome icons drawn from the registry.
+  final _IconLabel? iconLabel;
   final _Shape shape;
   Point center = Point.zero;
 }
