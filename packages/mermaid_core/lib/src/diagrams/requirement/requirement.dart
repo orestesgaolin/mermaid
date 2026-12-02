@@ -18,6 +18,7 @@ import '../../text/html_tags.dart';
 import '../../text/markdown_label.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
+import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
 
@@ -132,7 +133,12 @@ class RequirementConfig {
     this.fontSize,
     this.rectPadding = 20,
     this.lineHeight = 20,
+    this.customRectBorderSize = false,
   });
+
+  /// Whether the source sets `rect_border_size`; the `neo` look otherwise
+  /// uses the theme stroke width.
+  final bool customRectBorderSize;
 
   final Color? rectFill, textColor, rectBorderColor;
   final double rectBorderSize, rectMinWidth, rectMinHeight;
@@ -160,6 +166,7 @@ class RequirementConfig {
           : positiveDouble(v, 'fontSize', 14),
       rectPadding: nonNegativeDouble(v, 'rect_padding', 20),
       lineHeight: positiveDouble(v, 'line_height', 20),
+      customRectBorderSize: v.containsKey('rect_border_size'),
     );
   }
 }
@@ -470,11 +477,18 @@ RenderScene layoutRequirementDiagram(
   // Upstream node padding/gap (`requirementBox.ts`): padding 20, gap 20.
   final boxPadding = config.rectPadding;
   final gap = config.lineHeight;
+  // The mermaid.js 12 `neo` look (palette boxes, drop shadows, 2 px lines).
+  final neo = theme.look == MermaidLook.neo;
   // Upstream node text uses the full configured font size (no shrink).
-  final baseStyle = TextStyleSpec(
-    fontFamily: theme.fontFamily,
-    fontSize: config.fontSize ?? theme.fontSize,
-  );
+  final baseStyle = neo
+      ? themeTextStyle(theme).copyWith(fontSize: config.fontSize)
+      : TextStyleSpec(
+          fontFamily: theme.fontFamily,
+          fontSize: config.fontSize ?? theme.fontSize,
+        );
+  // Neo text tops (from the box top) of each box line and the divider y,
+  // placed as mermaid.js 12.4.1 `requirementBox.ts` places its labels.
+  final neoRows = <String, (List<double>, double?)>{};
 
   // Measure boxes: «Type» line, bold name, gap, divider, prefixed field rows.
   // The bool flag marks the row after which a gap is inserted (the name row).
@@ -499,13 +513,52 @@ RenderScene layoutRequirementDiagram(
     }
 
     final display = _kindDisplay[n.kind] ?? n.kind;
-    add(LabelText('«$display»'), nodeStyle.copyWith(italic: true));
+    if (neo) {
+      // mermaid.js 12 writes the type as plain `<<Type>>` text.
+      add(LabelText('<<$display>>'), nodeStyle);
+    } else {
+      add(LabelText('«$display»'), nodeStyle.copyWith(italic: true));
+    }
     add(_displayName(n.id), nodeTitleStyle, gapAfter: true);
     for (final (k, v) in n.fields) {
       if (v.isEmpty) continue;
       final value = _displayFieldValue(k, v);
       final prefix = _fieldPrefix[k];
       add(value.withPrefix('${prefix ?? k}: '), nodeStyle);
+    }
+    if (neo) {
+      // Each label is centred on its offset: type at 0, name below it, the
+      // body a gap further down, one row after another. The box is the
+      // label bounds plus the padding.
+      final offsets = <double>[];
+      var offset = 0.0;
+      for (final (_, _, s, gapAfter) in lines) {
+        offsets.add(offset);
+        offset += s.height + (gapAfter ? gap : 0);
+      }
+      var top = 0.0, bottom = 0.0, w = 0.0;
+      for (var i = 0; i < lines.length; i++) {
+        final s = lines[i].$3;
+        top = math.min(top, offsets[i] - s.height / 2);
+        bottom = math.max(bottom, offsets[i] + s.height / 2);
+        w = math.max(w, s.width);
+      }
+      final tops = [
+        for (var i = 0; i < lines.length; i++)
+          boxPadding + offsets[i] - lines[i].$3.height / 2,
+      ];
+      final divider = lines.length > 2
+          ? lines[0].$3.height + lines[1].$3.height + gap
+          : null;
+      neoRows[n.id] = (tops, divider);
+      boxes[n.id] = (
+        Size(
+          math.max(w + boxPadding, config.rectMinWidth),
+          math.max(bottom - top + boxPadding, config.rectMinHeight),
+        ),
+        lines,
+      );
+      continue;
     }
     var w = 0.0, h = boxPadding;
     for (final (_, _, s, gapAfter) in lines) {
@@ -539,7 +592,7 @@ RenderScene layoutRequirementDiagram(
   final labelSizes = <int, Size>{};
   for (var i = 0; i < diagram.relations.length; i++) {
     final r = diagram.relations[i];
-    final size = measurer.measure('«${r.label}»', baseStyle);
+    final size = measurer.measure(_relationText(r, neo: neo), baseStyle);
     labelSizes[i] = size;
     g.addEdge(
       dagre.DagreEdge(
@@ -721,7 +774,9 @@ RenderScene layoutRequirementDiagram(
     final dash = isContains ? null : const <double>[10, 7];
 
     final children = <SceneNode>[];
-    if (isContains) {
+    if (neo) {
+      children.addAll(_neoRelation(pts, isContains, theme));
+    } else if (isContains) {
       // `contains` uses a start marker (circle r=9 + crosshair) at the `from`
       // end, no end arrow (`markers.js:requirement_contains`, refX 0).
       final border = pts.first;
@@ -808,6 +863,8 @@ RenderScene layoutRequirementDiagram(
     final mid = polylineMidpoint(pts);
     // Upstream label: `relationLabelColor` (=actorTextColor) on
     // `relationLabelBackground` (=labelBackground='rgba(232,232,232,0.8)').
+    // mermaid.js 12: `.labelBkg` = requirementEdgeLabelBackground behind the
+    // text block only.
     nodes.add(
       SceneGroup(
         id: 'rellabel_$i',
@@ -815,12 +872,18 @@ RenderScene layoutRequirementDiagram(
         children: [
           SceneShape(
             geometry: RectGeometry(
-              Rect.fromCenter(mid, size.width + 4, size.height + 2),
+              neo
+                  ? Rect.fromCenter(mid, size.width, size.height)
+                  : Rect.fromCenter(mid, size.width + 4, size.height + 2),
             ),
-            fill: Fill(theme.relationLabelBackground),
+            fill: Fill(
+              neo
+                  ? theme.requirementEdgeLabelBackground ?? theme.mainBkg
+                  : theme.relationLabelBackground,
+            ),
           ),
           SceneText(
-            text: '«${r.label}»',
+            text: _relationText(r, neo: neo),
             bounds: Rect.fromCenter(mid, size.width, size.height),
             style: baseStyle,
             color: theme.relationLabelColor,
@@ -830,8 +893,37 @@ RenderScene layoutRequirementDiagram(
     );
   }
 
+  // mermaid.js 12 palette order: every requirement, then every element.
+  final colorIndex = <String, int>{
+    for (final id in [
+      ...diagram.nodes.keys.where((id) => diagram.nodes[id]!.kind != 'element'),
+      ...diagram.nodes.keys.where((id) => diagram.nodes[id]!.kind == 'element'),
+    ])
+      id: 0,
+  };
+  var slot = 0;
+  for (final id in colorIndex.keys) {
+    colorIndex[id] = slot++;
+  }
+
   diagram.nodes.forEach((id, n) {
     final (size, lines) = boxes[id]!;
+    if (neo) {
+      nodes.add(
+        _neoBox(
+          n,
+          Rect.fromCenter(centers[id]!, size.width, size.height),
+          lines,
+          neoRows[id]!,
+          _nodeStyles(diagram, n),
+          colorIndex[id]!,
+          theme,
+          config,
+          labels,
+        ),
+      );
+      return;
+    }
     final rect = Rect.fromCenter(centers[id]!, size.width, size.height);
     final styles = _nodeStyles(diagram, n);
     final fillColor =
@@ -986,4 +1078,158 @@ List<Point> _translateRoute(
             targetDelta.y * (total == 0 ? 0 : distances[i] / total),
       ),
   ];
+}
+
+/// The relation label: `<<type>>` in mermaid.js 12, `«type»` before.
+String _relationText(ReqRelation r, {required bool neo}) =>
+    neo ? '<<${r.label}>>' : '«${r.label}»';
+
+/// A requirement or element box in the mermaid.js 12 `neo` look: the
+/// palette slot (requirements first, then elements) fills the box and
+/// colours its 2 px border and divider; `style` and `classDef` win over it
+/// without shifting the cycle; the box casts the drop shadow.
+SceneGroup _neoBox(
+  ReqNode n,
+  Rect rect,
+  List<(LabelText, TextStyleSpec, Size, bool)> lines,
+  (List<double>, double?) rows,
+  Map<String, String> styles,
+  int colorIndex,
+  MermaidTheme theme,
+  RequirementConfig config,
+  RichLabels labels,
+) {
+  final fill =
+      _styleColor(styles['fill']) ??
+      config.rectFill ??
+      paletteBackground(theme, colorIndex) ??
+      theme.requirementBackground;
+  final stroke = Stroke(
+    color:
+        _styleColor(styles['stroke']) ??
+        config.rectBorderColor ??
+        paletteBorder(theme, colorIndex) ??
+        theme.requirementBorderColor,
+    width:
+        _styleWidth(styles['stroke-width']) ??
+        (config.customRectBorderSize
+            ? config.rectBorderSize
+            : theme.strokeWidth),
+  );
+  final textColor =
+      _styleColor(styles['color']) ??
+      config.textColor ??
+      theme.requirementTextColor;
+  final (tops, divider) = rows;
+  final children = <SceneNode>[
+    SceneShape(
+      geometry: RectGeometry(rect),
+      fill: Fill(fill),
+      stroke: stroke,
+      shadow: neoNodeShadow(theme),
+    ),
+    if (divider != null)
+      SceneShape(
+        geometry: PathGeometry([
+          MoveTo(Point(rect.left, rect.top + divider)),
+          LineTo(Point(rect.right, rect.top + divider)),
+        ]),
+        stroke: stroke,
+      ),
+  ];
+  for (var i = 0; i < lines.length; i++) {
+    final (text, style, s, _) = lines[i];
+    // Type and name are centred; the body starts at half the padding
+    // (`text-align: start` under the ELK layout of mermaid 12).
+    final centred = i < 2;
+    children.addAll(
+      labels.paint(
+        text,
+        bounds: Rect.fromLTWH(
+          centred
+              ? rect.center.x - s.width / 2
+              : rect.left + config.rectPadding / 2,
+          rect.top + tops[i],
+          s.width,
+          s.height,
+        ),
+        style: style,
+        color: textColor,
+        maxWidth: 240,
+        align: centred ? TextAlignH.center : TextAlignH.left,
+      ),
+    );
+  }
+  return SceneGroup(
+    id: n.id,
+    semanticLabel: _displayName(n.id).text,
+    link: n.link,
+    tooltip: n.tooltip,
+    children: children,
+  );
+}
+
+/// A relation in the mermaid.js 12 `neo` look: a 2 px line from border to
+/// border (dashed 10/7 except `contains`; the later inline `10,7` beats the
+/// neo 2/2 pattern upstream) with the `requirement_*_neo` markers.
+List<SceneNode> _neoRelation(
+  List<Point> pts,
+  bool isContains,
+  MermaidTheme theme,
+) {
+  final color = theme.relationColor;
+  final width = theme.strokeWidth;
+  final nodes = <SceneNode>[
+    SceneShape(
+      geometry: PathGeometry([
+        MoveTo(pts.first),
+        for (final p in pts.skip(1)) LineTo(p),
+      ]),
+      stroke: Stroke(
+        color: color,
+        width: width,
+        dash: isContains ? null : const [10, 7],
+      ),
+    ),
+  ];
+  if (isContains) {
+    // `requirement_containsStart`: circle r 9 centred 10 px out from the
+    // source border, with a cross, all at 2 px.
+    final border = pts.first;
+    final out = direction(border, pts[1]);
+    final perp = Point(-out.y, out.x);
+    final center = border + out * 10;
+    final stroke = Stroke(color: color, width: width);
+    nodes
+      ..add(SceneShape(geometry: CircleGeometry(center, 9), stroke: stroke))
+      ..add(
+        SceneShape(
+          geometry: PathGeometry([
+            MoveTo(center - out * 9),
+            LineTo(center + out * 9),
+            MoveTo(center - perp * 9),
+            LineTo(center + perp * 9),
+          ]),
+          stroke: stroke,
+        ),
+      );
+  } else {
+    // `requirement_arrowEnd`: an open V with its tip on the target border.
+    // Its 25 x 20 viewBox in a 20 x 20 marker scales it (and the 2 px
+    // stroke) by 0.8: 16 px long, 16 px wide.
+    final tip = pts.last;
+    final dir = direction(pts[pts.length - 2], tip);
+    final perp = Point(-dir.y, dir.x);
+    nodes.add(
+      SceneShape(
+        geometry: PathGeometry([
+          MoveTo(tip - dir * 16 + perp * 8),
+          LineTo(tip),
+          LineTo(tip - dir * 16 - perp * 8),
+        ]),
+        stroke: Stroke(color: color, width: width * 0.8),
+      ),
+    );
+  }
+  return nodes;
 }
