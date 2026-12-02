@@ -40,7 +40,7 @@ bool get _bridgeIsReady => _bridgeReady?.toDart ?? false;
 // Sets window.__mermaidDartInitialSource and calls the embed's render bridge
 // (a no-op until the Flutter view has booted and published it).
 @JS('updateMermaidDart')
-external void _updateMermaidDart(JSString source);
+external void _updateMermaidDart(JSString source, JSBoolean resetView);
 
 @client
 class CompareView extends StatefulComponent {
@@ -128,7 +128,7 @@ class _CompareViewState extends State<CompareView> {
     });
     if (kIsWeb) {
       _editor.currentNode?.value = _source;
-      Future.delayed(Duration.zero, _sync);
+      Future.delayed(Duration.zero, () => _sync(resetView: true));
     }
   }
 
@@ -221,7 +221,9 @@ class _CompareViewState extends State<CompareView> {
     web.window.open(uri.toString(), '_blank');
   }
 
-  void _sync() {
+  /// Renders [_source] in all panes. [resetView] also drops the Flutter
+  /// pane's pan and zoom (a different sample, not an edit).
+  void _sync({bool resetView = false}) {
     // Until the bridge module has loaded, the ready event calls this again.
     if (!_bridgeIsReady) return;
     final src = _source;
@@ -235,7 +237,7 @@ class _CompareViewState extends State<CompareView> {
     }
     // Sets the initial-source global (read by the embed at boot) and pushes
     // the update to the running Flutter view if it has booted.
-    _updateMermaidDart(src.toJS);
+    _updateMermaidDart(src.toJS, resetView.toJS);
   }
 
   @override

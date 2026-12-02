@@ -62,9 +62,11 @@ window.renderPele = async (el, source) => {
 // boot, and render() (published by the embed once booted) pushes live edits.
 window.__mermaidDartInitialSource = '';
 
-window.updateMermaidDart = (source) => {
+// `resetView` fits the new diagram and drops the user's pan and zoom; the
+// page sets it when another sample is picked, not on edits.
+window.updateMermaidDart = (source, resetView = false) => {
   window.__mermaidDartInitialSource = source;
-  window.mermaidDartEmbed?.render(source);
+  window.mermaidDartEmbed?.render(source, resetView);
 };
 
 // Promotes the embedded Flutter pane to a full-page overlay. An in-Flutter

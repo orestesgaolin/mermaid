@@ -64,4 +64,46 @@ void main() {
     );
     expect(find.byTooltip('Use Material theme bridge'), findsOneWidget);
   });
+
+  testWidgets('a view reset fits a new sample; an edit keeps the zoom', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const first = 'flowchart LR\n  A --> B';
+    const edited = 'flowchart LR\n  A --> B --> C';
+    const next = 'flowchart TD\n  X --> Y\n  Y --> Z';
+    Matrix4 transform() => tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!
+        .value
+        .clone();
+    Future<void> show(String source, int resets) async {
+      await tester.pumpWidget(
+        MaterialThemeDemo(source: source, viewResets: resets),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // The fitted view of [next] in a fresh demo, for comparison.
+    await show(next, 0);
+    final fittedNext = transform();
+    await tester.pumpWidget(const SizedBox());
+
+    await show(first, 0);
+    final fittedFirst = transform();
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    final zoomed = transform();
+    expect(zoomed, isNot(fittedFirst));
+
+    // An edit (no reset) keeps the user's zoom.
+    await show(edited, 0);
+    expect(transform(), zoomed);
+
+    // Another sample (reset) is fitted as if it were shown first.
+    await show(next, 1);
+    expect(transform(), fittedNext);
+  });
 }

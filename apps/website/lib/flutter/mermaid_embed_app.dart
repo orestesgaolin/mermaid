@@ -3,7 +3,8 @@
 /// exposes a tiny JS bridge so the surrounding Jaspr editor can push new
 /// source live without remounting the Flutter view:
 ///
-///   window.mermaidDartEmbed.render(source)   // update the diagram
+///   window.mermaidDartEmbed.render(source)        // update the diagram
+///   window.mermaidDartEmbed.render(source, true)  // new diagram: reset zoom
 ///   window.__mermaidDartInitialSource        // source read at boot
 ///
 /// This file imports Flutter, so it is only ever compiled for the web build;
@@ -37,6 +38,7 @@ class MermaidEmbedApp extends StatefulWidget {
 
 class _MermaidEmbedAppState extends State<MermaidEmbedApp> {
   String _source = '';
+  int _viewResets = 0;
 
   @override
   void initState() {
@@ -46,9 +48,12 @@ class _MermaidEmbedAppState extends State<MermaidEmbedApp> {
     final bridge = JSObject();
     bridge.setProperty(
       'render'.toJS,
-      ((JSString source) {
+      ((JSString source, JSBoolean? resetView) {
         if (!mounted) return;
-        setState(() => _source = source.toDart);
+        setState(() {
+          _source = source.toDart;
+          if (resetView?.toDart ?? false) _viewResets++;
+        });
       }).toJS,
     );
     _mermaidDartEmbed = bridge;
@@ -58,6 +63,7 @@ class _MermaidEmbedAppState extends State<MermaidEmbedApp> {
   Widget build(BuildContext context) {
     return MaterialThemeDemo(
       source: _source,
+      viewResets: _viewResets,
       onRequestFullscreen: () {
         try {
           _toggleFullscreen();
