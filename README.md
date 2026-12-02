@@ -35,9 +35,15 @@ packet diagrams, block diagrams, radar charts, treemaps, Kanban boards,
 architecture diagrams, Cynefin diagrams, Venn diagrams, Ishikawa diagrams,
 Wardley maps, event modeling, and railroad diagrams.
 
-It also supports Mermaid theme directives, `look: handDrawn`, icons, math in
-labels, and several layout engines. Flowcharts and state diagrams use native
-Dart ELK by default. Set `config.layout: dagre` to select Dagre explicitly.
+The output follows mermaid.js 12 defaults. Flowchart, class, ER,
+requirement, sequence, state and venn diagrams use the `redux-color` theme
+and `neo` look. Flowchart, class, ER, requirement and state diagrams use the
+native Dart ELK layout. Set `config.layout: dagre` in a diagram, or pass
+`appearance: MermaidAppearance.classic` and `layout: MermaidLayout.dagre` to
+the renderer, to keep the mermaid.js 11 output.
+
+It also supports Mermaid theme directives, `look: handDrawn`, icon packs,
+math in labels, and several layout engines.
 
 ## Performance
 

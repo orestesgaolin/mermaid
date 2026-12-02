@@ -43,11 +43,13 @@ const _shots = <String>[
   'sequence',
   'class',
   'state',
+  'er',
   'git',
   'pie',
   'xychart',
   'mindmap',
   'sankey',
+  'venn',
 ];
 
 String _sourceFor(String id) => samples.firstWhere((s) => s.id == id).source;
@@ -74,6 +76,16 @@ void main() {
     final loader = FontLoader(_uiFontFamily)
       ..addFont(Future.value(ByteData.view(font.readAsBytesSync().buffer)));
     await loader.load();
+    // The Recursive font mermaid_flutter bundles for the mermaid.js 12
+    // `redux-color` theme; package fonts are not in the test asset bundle.
+    final recursive = FontLoader(kRecursiveFontFamily);
+    for (final file in ['Recursive-Regular.ttf', 'Recursive-Bold.ttf']) {
+      final bytes = File(
+        '${workspaceRoot().path}/packages/mermaid_flutter/fonts/$file',
+      ).readAsBytesSync();
+      recursive.addFont(Future.value(ByteData.view(bytes.buffer)));
+    }
+    await recursive.load();
   });
 
   final outDir = Directory(
