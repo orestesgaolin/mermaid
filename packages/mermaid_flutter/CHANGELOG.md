@@ -11,6 +11,9 @@
   mermaid.js 11 output.
 - Bundle the Recursive font (SIL Open Font License 1.1) that the
   `redux-color` theme uses, and paint drop shadows.
+- The fullscreen popup of `MermaidView` uses the view's `appearance` and
+  `layout`. Before, it always used `MermaidAppearance.standard` and
+  `MermaidLayout.standard`.
 
 ## 0.6.0
 

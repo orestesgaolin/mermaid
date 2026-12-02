@@ -231,6 +231,8 @@ class MermaidView extends StatefulWidget {
   MermaidView _fullscreenCopy() => MermaidView(
     source: source,
     theme: theme,
+    appearance: appearance,
+    layout: layout,
     errorBuilder: errorBuilder,
     keepLastGoodSceneOnError: keepLastGoodSceneOnError,
     onNodeTap: onNodeTap,

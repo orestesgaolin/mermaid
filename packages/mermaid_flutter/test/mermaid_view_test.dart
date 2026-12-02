@@ -116,6 +116,30 @@ void main() {
     expect(scenes.every((scene) => scene.boundsOfNode('B') != null), isTrue);
   });
 
+  testWidgets('fullscreen copy renders with the same appearance and layout', (
+    tester,
+  ) async {
+    final scenes = <core.RenderScene>[];
+    await tester.pumpWidget(
+      mermaidViewHost(
+        MermaidView(
+          source: 'flowchart TD\n  A[Start] --> B[End]',
+          appearance: core.MermaidAppearance.classic,
+          layout: core.MermaidLayout.dagre,
+          onSceneChanged: scenes.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.open_in_full));
+    await tester.pumpAndSettle();
+
+    expect(scenes, hasLength(2));
+    // The popup must draw the same diagram: same theme, look and layout.
+    expect(scenes[1].size, scenes[0].size);
+    expect(core.renderSceneToSvg(scenes[1]), core.renderSceneToSvg(scenes[0]));
+  });
+
   testWidgets('controller focuses a real node at the viewport center', (
     tester,
   ) async {
