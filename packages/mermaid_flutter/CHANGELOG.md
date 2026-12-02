@@ -14,6 +14,17 @@
 - The fullscreen popup of `MermaidView` uses the view's `appearance` and
   `layout`. Before, it always used `MermaidAppearance.standard` and
   `MermaidLayout.standard`.
+- **Breaking:** `fontWeightFromCss`, `kMermaidTextHeightFactor`, `dashPath`
+  and `parseCssFontFamily` are no longer exported. They were internal
+  helpers of the text measurer and the scene painter.
+- Add the typedefs `MermaidErrorWidgetBuilder`, `MermaidNodeTapCallback` and
+  `MermaidEdgeTapCallback`. `MermaidDiagram` and `MermaidView` use them for
+  `errorBuilder`, `onNodeTap` and `onEdgeTap`; the function types do not
+  change.
+- `MermaidDiagram` paints the scene background once, with `ScenePainter`.
+  Before, a second box painted it again, so a translucent theme background
+  showed darker than its alpha. Opaque and transparent backgrounds do not
+  change.
 
 ## 0.6.0
 

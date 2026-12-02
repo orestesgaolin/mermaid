@@ -4,7 +4,7 @@
 /// pan/zoom viewer with on-canvas controls.
 library;
 
-export 'src/flutter_text_measurer.dart';
+export 'src/flutter_text_measurer.dart' hide parseCssFontFamily;
 export 'src/material_theme.dart';
 export 'src/mermaid_diagram.dart';
 export 'src/mermaid_view.dart';

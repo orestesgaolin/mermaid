@@ -111,6 +111,7 @@ class _MermaidViewControllerBinding {
 /// discrete pan, zoom, reset and a fullscreen popup. Wrap it in a bounded box
 /// (it fills its parent).
 class MermaidView extends StatefulWidget {
+  /// Creates an interactive viewer for [source].
   const MermaidView({
     super.key,
     required this.source,
@@ -163,13 +164,13 @@ class MermaidView extends StatefulWidget {
   final core.MermaidLayout layout;
 
   /// See [MermaidDiagram.errorBuilder].
-  final Widget Function(BuildContext context, Object error)? errorBuilder;
+  final MermaidErrorWidgetBuilder? errorBuilder;
 
   /// See [MermaidDiagram.keepLastGoodSceneOnError].
   final bool keepLastGoodSceneOnError;
 
   /// See [MermaidDiagram.onNodeTap].
-  final void Function(String id, String? link)? onNodeTap;
+  final MermaidNodeTapCallback? onNodeTap;
 
   /// See [MermaidDiagram.onNodeHover].
   final ValueChanged<String?>? onNodeHover;
@@ -184,7 +185,7 @@ class MermaidView extends StatefulWidget {
   final bool semanticNodes;
 
   /// See [MermaidDiagram.onEdgeTap].
-  final void Function(String fromId, String toId, int linkIndex)? onEdgeTap;
+  final MermaidEdgeTapCallback? onEdgeTap;
 
   /// See [MermaidDiagram.onSceneChanged].
   final ValueChanged<core.RenderScene>? onSceneChanged;
@@ -195,9 +196,13 @@ class MermaidView extends StatefulWidget {
   /// See [MermaidDiagram.linkPaintOverrides].
   final Map<int, core.FlowLinkPaintOverride> linkPaintOverrides;
 
-  /// Zoom bounds and the factor applied per zoom-button press.
+  /// Smallest scale the user can zoom out to.
   final double minScale;
+
+  /// Largest scale the user can zoom in to.
   final double maxScale;
+
+  /// Factor applied to the scale per zoom-button press.
   final double zoomStep;
 
   /// Pixels panned per arrow-button press (in viewport space).
@@ -502,7 +507,7 @@ class _MermaidViewState extends State<MermaidView>
             Positioned(
               top: 8,
               right: 8,
-              child: _CtlButton(
+              child: _ControlButton(
                 icon: Icons.close,
                 tooltip: 'Close',
                 onTap: () => Navigator.of(ctx).pop(),
@@ -588,7 +593,7 @@ class _MermaidViewState extends State<MermaidView>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _CtlButton(
+            _ControlButton(
               icon: _interactive ? Icons.open_with : Icons.lock_outline,
               tooltip: _interactive ? 'Lock pan & zoom' : 'Enable pan & zoom',
               active: _interactive,
@@ -596,7 +601,7 @@ class _MermaidViewState extends State<MermaidView>
             ),
             if (widget.allowFullscreen) ...[
               const SizedBox(width: 6),
-              _CtlButton(
+              _ControlButton(
                 icon: Icons.open_in_full,
                 tooltip: 'Open in popup',
                 onTap: widget.onRequestFullscreen ?? _openFullscreen,
@@ -615,13 +620,13 @@ class _MermaidViewState extends State<MermaidView>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_up,
                   tooltip: 'Move view up',
                   onTap: () => _pan(0, widget.panStep),
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.add,
                   tooltip: 'Zoom in',
                   onTap: () => _zoom(widget.zoomStep),
@@ -632,19 +637,19 @@ class _MermaidViewState extends State<MermaidView>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_left,
                   tooltip: 'Move view left',
                   onTap: () => _pan(widget.panStep, 0),
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.center_focus_strong,
                   tooltip: 'Reset / centre',
                   onTap: _fit,
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_right,
                   tooltip: 'Move view right',
                   onTap: () => _pan(-widget.panStep, 0),
@@ -655,13 +660,13 @@ class _MermaidViewState extends State<MermaidView>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_down,
                   tooltip: 'Move view down',
                   onTap: () => _pan(0, -widget.panStep),
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.remove,
                   tooltip: 'Zoom out',
                   onTap: () => _zoom(1 / widget.zoomStep),
@@ -676,8 +681,8 @@ class _MermaidViewState extends State<MermaidView>
 }
 
 /// A small rounded control button used by [MermaidView].
-class _CtlButton extends StatelessWidget {
-  const _CtlButton({
+class _ControlButton extends StatelessWidget {
+  const _ControlButton({
     required this.icon,
     required this.onTap,
     this.tooltip,

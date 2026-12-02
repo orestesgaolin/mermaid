@@ -65,13 +65,13 @@ String _bundledFamily(String name) => switch (name.toLowerCase()) {
 };
 
 /// Maps a CSS numeric weight (100..900) to a [FontWeight].
-FontWeight fontWeightFromCss(int weight) {
+FontWeight _fontWeightFromCss(int weight) {
   final index = (weight ~/ 100).clamp(1, 9) - 1;
   return FontWeight.values[index];
 }
 
 /// Line-height factor shared by measurement and painting.
-const double kMermaidTextHeightFactor = 1.2;
+const double _textHeightFactor = 1.2;
 
 /// Builds the Flutter [TextStyle] for a [core.TextStyleSpec]. Both
 /// [FlutterTextMeasurer] and the scene painter use this so measured and
@@ -96,15 +96,16 @@ TextStyle textStyleFromSpec(core.TextStyleSpec spec, {Color? color}) {
     fontFamily: families.family,
     fontFamilyFallback: fallback,
     fontSize: spec.fontSize,
-    fontWeight: fontWeightFromCss(spec.fontWeight),
+    fontWeight: _fontWeightFromCss(spec.fontWeight),
     fontStyle: spec.italic ? FontStyle.italic : FontStyle.normal,
-    height: spec.lineHeight ?? kMermaidTextHeightFactor,
+    height: spec.lineHeight ?? _textHeightFactor,
   );
 }
 
 /// Exact text measurement via [TextPainter], matching how `ScenePainter`
 /// paints text (same style mapping, ltr, no text scaling).
 class FlutterTextMeasurer implements core.TextMeasurer {
+  /// Creates a measurer. It has no state, so one instance can be shared.
   const FlutterTextMeasurer();
 
   @override

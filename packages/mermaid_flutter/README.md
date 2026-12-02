@@ -118,8 +118,9 @@ MermaidView(
 )
 ```
 
-Changing `source` or `theme` still performs a complete render. The demo app
-combines these overrides with node focus, edge metadata, and fit controls.
+Changing `source`, `theme`, `appearance` or `layout` still performs a
+complete render. The demo app combines these overrides with node focus, edge
+metadata, and fit controls.
 
 Desktop and web applications can expose node hover state without adding a
 widget per node. Hover uses the same scene bounds and paint-order precedence as

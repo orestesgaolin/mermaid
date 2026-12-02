@@ -3,6 +3,7 @@
 /// mermaid_core; this only maps IR primitives to dart:ui.
 library;
 
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -10,9 +11,18 @@ import 'package:mermaid_core/mermaid_core.dart' as core;
 
 import 'flutter_text_measurer.dart';
 
+/// Paints a [core.RenderScene] onto a canvas at scene scale.
+///
+/// The painter fills the canvas with the scene background (when it is not
+/// transparent) and then paints the scene nodes in order. Give the canvas the
+/// scene size, for example `CustomPaint(size: Size(w, h))`. It repaints only
+/// when it gets a different scene instance ([shouldRepaint] compares by
+/// identity), so build a new scene for every change.
 class ScenePainter extends CustomPainter {
+  /// Creates a painter for [scene].
   const ScenePainter(this.scene);
 
+  /// The scene to paint.
   final core.RenderScene scene;
 
   @override
@@ -98,7 +108,7 @@ class ScenePainter extends CustomPainter {
         stroke.width > 0) {
       final dash = stroke.dash;
       final strokePath = (dash != null && dash.isNotEmpty)
-          ? dashPath(path, dash)
+          ? _dashPath(path, dash)
           : path;
       final paint = Paint()
         ..style = PaintingStyle.stroke
@@ -151,7 +161,7 @@ class ScenePainter extends CustomPainter {
       canvas
         ..save()
         ..translate(cx, cy)
-        ..rotate(text.rotation * 3.141592653589793 / 180)
+        ..rotate(text.rotation * math.pi / 180)
         ..translate(-cx, -cy);
       painter.paint(canvas, Offset(text.bounds.left, text.bounds.top));
       canvas.restore();
@@ -215,7 +225,7 @@ class ScenePainter extends CustomPainter {
 
 /// Converts [source] into a dashed path following an SVG-style dash array
 /// (on, off, on, off, ...) using path metrics.
-Path dashPath(Path source, List<double> pattern) {
+Path _dashPath(Path source, List<double> pattern) {
   final effective = pattern.where((d) => d > 0).toList();
   if (effective.isEmpty) return source;
   final dest = Path();

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mermaid_core/mermaid_core.dart' as core;
 import 'package:mermaid_flutter/mermaid_flutter.dart';
+import 'package:mermaid_flutter/src/flutter_text_measurer.dart'
+    show parseCssFontFamily;
 
 /// A small hand-built scene exercising every node kind the painter supports:
 /// a rounded rect with text, a polygon, and a dashed cubic path.
