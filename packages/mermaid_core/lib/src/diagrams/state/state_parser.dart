@@ -65,12 +65,19 @@ class _StateParser {
 
   StateDiagram parse() {
     title = frontTitle;
-    final lines = text.split('\n');
+    final lines = [
+      for (final raw in text.split('\n'))
+        () {
+          final line = raw.trim();
+          final comment = line.indexOf('%%');
+          return comment >= 0 ? line.substring(0, comment).trim() : line;
+        }(),
+    ];
+    _lines = lines;
     var seenHeader = false;
     for (var i = 0; i < lines.length; i++) {
-      var line = lines[i].trim();
-      final comment = line.indexOf('%%');
-      if (comment >= 0) line = line.substring(0, comment).trim();
+      _lineIndex = i;
+      final line = lines[i];
       if (line.isEmpty) continue;
       if (!seenHeader) {
         if (!_stateHeader.hasMatch(line)) {
@@ -129,22 +136,16 @@ class _StateParser {
           line: n,
         );
       }
-      final closed = _scope.removeLast();
-      final groups = _regions.remove(closed);
-      if (groups != null && groups.length > 1) {
-        states[closed] = states[closed]!.copyWith(
-          regions: [
-            for (final g in groups)
-              if (g.isNotEmpty) g,
-          ],
-        );
-      }
+      if (states[_scope.last]!.isRegion) _closeRegion();
+      _scope.removeLast();
       return;
     }
 
-    // Concurrency separator inside a composite: start a new region group.
-    if (line == '--' && _scope.length > 1) {
-      _regions[_scope.last]?.add(<String>[]);
+    // Concurrency separator: the composite's next region starts.
+    if (line == '--' && _scope.length > 1 && states[_scope.last]!.isRegion) {
+      final composite = states[_scope.last]!.parent!;
+      _closeRegion();
+      _openRegion(composite);
       return;
     }
 
@@ -296,7 +297,75 @@ class _StateParser {
     states[id] = states[id]!.copyWith(kind: StateKind.composite);
     if (!compositeOrder.contains(id)) compositeOrder.add(id);
     _scope.add(id);
-    _regions[id] = [<String>[]];
+    if (_bodyHasSeparator()) _openRegion(id);
+  }
+
+  /// Cleaned source lines and the index of the line being parsed, for the
+  /// look-ahead of [_bodyHasSeparator].
+  List<String> _lines = const [];
+  var _lineIndex = 0;
+
+  /// Regions opened so far per composite, for their ids.
+  final _regionCount = <String, int>{};
+
+  /// Whether the composite body that opens on the current line has a `--`
+  /// separator of its own (not one of a nested composite or inside a note).
+  bool _bodyHasSeparator() {
+    var depth = 0;
+    var inNote = false;
+    for (var i = _lineIndex + 1; i < _lines.length; i++) {
+      final line = _lines[i];
+      if (inNote) {
+        if (line == 'end note') inNote = false;
+        continue;
+      }
+      final note = _noteLine.firstMatch(line);
+      if (note != null) {
+        inNote = note.group(3) == null;
+        continue;
+      }
+      if (line == '}') {
+        if (depth == 0) return false;
+        depth--;
+      } else if (line.endsWith('{')) {
+        depth++;
+      } else if (line == '--' && depth == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Concurrency regions, as upstream `docTranslator` builds them: when a
+  /// composite body has `--`, each part becomes a child state of type
+  /// `divider` with its own document, so `[*]`, `direction` and states
+  /// written in a part belong to that region. A region is a composite with
+  /// [StateNode.isRegion] set and no label.
+  void _openRegion(String composite) {
+    final index = _regionCount[composite] ?? 0;
+    _regionCount[composite] = index + 1;
+    final id = '__region_${composite}_$index';
+    states[id] = StateNode(
+      id: id,
+      label: LabelText.empty,
+      kind: StateKind.composite,
+      parent: composite,
+      isRegion: true,
+    );
+    _attachToScope(id);
+    _scope.add(id);
+  }
+
+  /// Closes the current region; a region without states is dropped (an empty
+  /// last part makes no region upstream).
+  void _closeRegion() {
+    final id = _scope.removeLast();
+    if (states[id]!.children.isNotEmpty) return;
+    states.remove(id);
+    final parent = states[_scope.last]!;
+    states[parent.id] = parent.copyWith(
+      children: parent.children.where((child) => child != id).toList(),
+    );
   }
 
   /// `[*]` is a per-scope start (as source) or end (as target) pseudo-state;
@@ -379,24 +448,13 @@ class _StateParser {
       if (parent != null) {
         states[oldParent] = parent.copyWith(
           children: parent.children.where((child) => child != id).toList(),
-          regions: [
-            for (final region in parent.regions)
-              region.where((child) => child != id).toList(),
-          ],
         );
-      }
-      for (final region in _regions[oldParent] ?? const <List<String>>[]) {
-        region.removeWhere((child) => child == id);
       }
     }
 
     states[id] = node.reparent(newParent);
     _attachToScope(id);
   }
-
-  /// Region groups per open composite scope; finalized into the node's
-  /// `regions` on close (only kept when more than one group exists).
-  final _regions = <String, List<List<String>>>{};
 
   void _attachToScope(String id) {
     final scope = _scope.last;
@@ -405,8 +463,6 @@ class _StateParser {
     if (!parent.children.contains(id)) {
       states[scope] = parent.copyWith(children: [...parent.children, id]);
     }
-    final groups = _regions[scope];
-    if (groups != null && !groups.last.contains(id)) groups.last.add(id);
   }
 
   /// `<br>` becomes a line break and the other tags are reduced to the

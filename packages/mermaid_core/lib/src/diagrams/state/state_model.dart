@@ -62,7 +62,7 @@ class StateNode {
     this.parent,
     this.cssClasses = const [],
     this.styles = const {},
-    this.regions = const [],
+    this.isRegion = false,
   });
 
   final String id;
@@ -80,9 +80,11 @@ class StateNode {
   final List<String> cssClasses;
   final Map<String, String> styles;
 
-  /// Concurrency regions (groups of child ids split by `--`). Empty unless the
-  /// composite contains a `--` separator.
-  final List<List<String>> regions;
+  /// A concurrency region: one part of a composite body split by `--`
+  /// (upstream `divider` state). It is a [StateKind.composite] without a
+  /// label whose parent is the divided composite; that composite's children
+  /// are then only its regions.
+  final bool isRegion;
 
   StateNode copyWith({
     LabelText? label,
@@ -91,30 +93,28 @@ class StateNode {
     String? parent,
     List<String>? cssClasses,
     Map<String, String>? styles,
-    List<List<String>>? regions,
-  }) =>
-      StateNode(
-        id: id,
-        label: label ?? this.label,
-        kind: kind ?? this.kind,
-        children: children ?? this.children,
-        parent: parent ?? this.parent,
-        cssClasses: cssClasses ?? this.cssClasses,
-        styles: styles ?? this.styles,
-        regions: regions ?? this.regions,
-      );
+  }) => StateNode(
+    id: id,
+    label: label ?? this.label,
+    kind: kind ?? this.kind,
+    children: children ?? this.children,
+    parent: parent ?? this.parent,
+    cssClasses: cssClasses ?? this.cssClasses,
+    styles: styles ?? this.styles,
+    isRegion: isRegion,
+  );
 
   /// Returns this state with a new composite owner, including the root scope.
   StateNode reparent(String? parent) => StateNode(
-        id: id,
-        label: label,
-        kind: kind,
-        children: children,
-        parent: parent,
-        cssClasses: cssClasses,
-        styles: styles,
-        regions: regions,
-      );
+    id: id,
+    label: label,
+    kind: kind,
+    children: children,
+    parent: parent,
+    cssClasses: cssClasses,
+    styles: styles,
+    isRegion: isRegion,
+  );
 }
 
 class StateTransition {

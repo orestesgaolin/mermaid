@@ -119,7 +119,7 @@ Map<String, int?> _compositeSlots(StateDiagram d, MermaidTheme theme) {
     void walk(String id) {
       final s = d.states[id];
       if (s == null) return;
-      if (s.kind == StateKind.composite) order.add(id);
+      if (s.kind == StateKind.composite && !s.isRegion) order.add(id);
       for (final child in s.children) {
         walk(child);
       }
@@ -133,7 +133,10 @@ Map<String, int?> _compositeSlots(StateDiagram d, MermaidTheme theme) {
   var next = 0;
   for (final id in order) {
     final s = d.states[id];
-    if (s == null || s.kind != StateKind.composite || slots.containsKey(id)) {
+    if (s == null ||
+        s.kind != StateKind.composite ||
+        s.isRegion ||
+        slots.containsKey(id)) {
       continue;
     }
     final slot = next++;
@@ -336,7 +339,7 @@ _StateLayout _scopeLayout(
             for (final e in diagram.states.entries)
               if (!removed.contains(e.key))
                 e.key: extracted.containsKey(e.key)
-                    ? e.value.copyWith(children: const [], regions: const [])
+                    ? e.value.copyWith(children: const [])
                     : e.value,
           },
           transitions: [
@@ -626,7 +629,9 @@ class _StateLayout {
         clusterOptions: _elkClusterOptions(effectiveElkOptions),
         clusterLabels: {
           for (final s in diagram.states.values)
-            if (s.kind == StateKind.composite && !_isEmptyComposite(s))
+            if (s.kind == StateKind.composite &&
+                !s.isRegion &&
+                !_isEmptyComposite(s))
               s.id: (s.label.text, labels.measure(s.label, baseStyle)),
           for (final i in noteBoxes.keys)
             _noteGroupId(i): (
@@ -686,14 +691,17 @@ class _StateLayout {
       final pos = descendantBounds(id);
       if (pos == null) return null;
       final state = diagram.states[id]!;
-      final titleSize = labels.measure(state.label, baseStyle);
+      // A region has no title band.
+      final titleSize = state.isRegion
+          ? Size.zero
+          : labels.measure(state.label, baseStyle);
       final members = Rect.fromLTRB(
         math.min(
               pos.left,
               pos.center.x - titleSize.width / 2 - _clusterPadding,
             ) -
             _clusterPadding,
-        pos.top - _clusterPadding - titleSize.height - 6,
+        pos.top - _clusterPadding - (state.isRegion ? 0 : titleSize.height + 6),
         math.max(
               pos.right,
               pos.center.x + titleSize.width / 2 + _clusterPadding,
@@ -725,6 +733,11 @@ class _StateLayout {
       if (s.kind != StateKind.composite || _isEmptyComposite(s)) continue;
       final rect = compositeBounds(s.id);
       if (rect == null) continue;
+      if (s.isRegion) {
+        clusterRects[s.id] = rect;
+        clusterNodes.add(_buildRegion(s, rect));
+        continue;
+      }
       final titleSize = labels.measure(s.label, baseStyle);
       clusterRects[s.id] = rect;
       final titleY = rect.top + 4;
@@ -822,63 +835,6 @@ class _StateLayout {
             ],
           ),
         );
-      }
-
-      // Concurrency regions: dashed dividers in the gaps between region
-      // groups. Under neo they take the composite's colour and upstream's
-      // `rect.divider` stroke (2 px, dashed 10,10).
-      final dividerStroke = neoColors != null
-          ? Stroke(
-              color: neoColors.border,
-              width: theme.strokeWidth,
-              dash: const [10, 10],
-            )
-          : Stroke(color: theme.nodeBorder, width: 1, dash: const [4, 3]);
-      if (s.regions.length > 1) {
-        Rect? regionBounds(List<String> ids) {
-          Rect? b;
-          for (final id in ids) {
-            final r = placed[id]?.rect;
-            if (r != null) b = b == null ? r : b.union(r);
-          }
-          return b;
-        }
-
-        final bands = <Rect>[];
-        for (final g in s.regions) {
-          final b = regionBounds(g);
-          if (b != null) bands.add(b);
-        }
-        for (var i = 1; i < bands.length; i++) {
-          final a = bands[i - 1], b = bands[i];
-          // Orient the divider by how dagre actually placed the two regions:
-          // a horizontal x-gap ⇒ vertical divider, else a horizontal one.
-          final xGap = b.left - a.right;
-          final yGap = b.top - a.bottom;
-          if (xGap >= yGap) {
-            final x = (a.right + b.left) / 2;
-            clusterNodes.add(
-              SceneShape(
-                geometry: PathGeometry([
-                  MoveTo(Point(x, titleY + titleSize.height + 4)),
-                  LineTo(Point(x, rect.bottom)),
-                ]),
-                stroke: dividerStroke,
-              ),
-            );
-          } else {
-            final y = (a.bottom + b.top) / 2;
-            clusterNodes.add(
-              SceneShape(
-                geometry: PathGeometry([
-                  MoveTo(Point(rect.left, y)),
-                  LineTo(Point(rect.right, y)),
-                ]),
-                stroke: dividerStroke,
-              ),
-            );
-          }
-        }
       }
     }
 
@@ -1280,6 +1236,44 @@ class _StateLayout {
     );
   }
 
+  /// Concurrency region [s] (upstream `divider` cluster): a square box with
+  /// a dashed 10,10 outline. Under neo it takes the palette colours of its
+  /// composite (border and tinted fill, 2 px); classic fills it with the
+  /// alternate background and outlines it with the node border.
+  SceneGroup _buildRegion(StateNode s, Rect rect) {
+    final slot = slots[s.parent];
+    final Color fill;
+    final Stroke stroke;
+    if (_neo) {
+      fill =
+          (slot == null ? null : paletteBackground(theme, slot)) ??
+          theme.compositeTitleBackground ??
+          _altBackground();
+      stroke = Stroke(
+        color:
+            (slot == null ? null : paletteBorder(theme, slot)) ??
+            theme.compositeBorder ??
+            theme.nodeBorder,
+        width: theme.strokeWidth,
+        dash: const [10, 10],
+      );
+    } else {
+      fill = _altBackground();
+      stroke = Stroke(color: theme.nodeBorder, dash: const [10, 10]);
+    }
+    return SceneGroup(
+      id: s.id,
+      role: SceneGroupRole.cluster,
+      children: [
+        SceneShape(
+          geometry: RectGeometry(rect),
+          fill: Fill(fill),
+          stroke: stroke,
+        ),
+      ],
+    );
+  }
+
   /// Outline, title band, body and title colours of composite [s] under the
   /// neo look (upstream `state/styles.js`): its palette slot when it has
   /// one, else the uncoloured composite (white band, dark outline). A
@@ -1326,7 +1320,12 @@ class _StateLayout {
   Color _compositeBodyColor(StateNode state) {
     final depth = _depth(state);
     if (depth.isEven) return theme.background;
+    return _altBackground();
+  }
 
+  /// Upstream `altBackground` (`#efefef`-like): the background moved 6 %
+  /// towards black, or towards white on a dark background.
+  Color _altBackground() {
     // Mermaid alternates nested composite bodies with altBackground. The core
     // theme does not expose that token yet, so derive its default 6% contrast
     // from the active background instead of hard-coding a light-only colour.

@@ -84,7 +84,11 @@ void main() {
       expect(_rect(outer).bottom - _rect(inner).bottom, closeTo(4, 1e-6));
     });
 
-    test('concurrency regions share the colour of their composite', () {
+    // mermaid.js 12.4.1: each part of a body split by `--` is its own
+    // dashed box (`rect.divider`) in the composite's palette colour, with
+    // its own start state inside it.
+    test('concurrency regions are dashed boxes in the colour of their '
+        'composite, each holding its own start state', () {
       final scene = _layout('''
   state A {
     a1
@@ -95,12 +99,42 @@ void main() {
     [*] --> b2
   }
 ''');
-      final divider = flattenScene(
-        scene.nodes,
-      ).whereType<SceneShape>().where((s) => s.stroke?.dash != null).single;
-      expect(divider.stroke!.color, _redux.borderColorArray[1]);
-      expect(divider.stroke!.dash, [10, 10]);
-      expect(divider.stroke!.width, 2);
+      final regions = flattenScene(scene.nodes)
+          .whereType<SceneGroup>()
+          .where((g) => g.id?.startsWith('__region_B_') ?? false)
+          .toList();
+      expect(regions, hasLength(2));
+      final body = _composite(scene, 'B').$2;
+      for (final (i, region) in regions.indexed) {
+        final box = _shapes(region).single;
+        expect(box.stroke!.color, _redux.borderColorArray[1]);
+        expect(box.stroke!.dash, [10, 10]);
+        expect(box.stroke!.width, 2);
+        expect(box.fill!.color, _redux.bkgColorArray[1]);
+        final rect = _rect(box);
+        expect(_rect(body).contains(rect.center), isTrue);
+        for (final id in ['__start_${region.id}', 'b${i + 1}']) {
+          final state = flattenScene(
+            _group(scene, id).children,
+          ).whereType<SceneShape>().first;
+          final center = switch (state.geometry) {
+            CircleGeometry(:final center) => center,
+            RectGeometry(:final rect) => rect.center,
+            _ => throw StateError('unexpected shape'),
+          };
+          expect(rect.contains(center), isTrue, reason: id);
+        }
+      }
+      final r0 = _rect(_shapes(regions[0]).single);
+      final r1 = _rect(_shapes(regions[1]).single);
+      expect(
+        r0.right < r1.left ||
+            r1.right < r0.left ||
+            r0.bottom < r1.top ||
+            r1.bottom < r0.top,
+        isTrue,
+        reason: 'regions do not overlap',
+      );
     });
 
     test('a styled composite spends its slot and keeps its own colours', () {
