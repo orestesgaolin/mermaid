@@ -301,8 +301,11 @@ class _SequenceLayout {
     // a destroyed participant's lifeline ends.
     final createTop = <String, double>{};
     final destroyY = <String, double>{};
+    // Upstream `sequenceRenderer.ts`: the index starts at 1 and every
+    // message advances it, numbered or not, so `autonumber` switched on
+    // mid-diagram continues the count. `autonumber N [S]` restarts at N.
     var sourceAutonumber = false;
-    var autoValue = 0;
+    var autoValue = 1;
     var autoStep = 1;
 
     void includeInFrames(double x1, double x2) {
@@ -315,15 +318,18 @@ class _SequenceLayout {
       switch (event) {
         case SeqAutonumber():
           sourceAutonumber = event.on;
-          if (event.on) {
-            autoStep = event.step ?? 1;
-            autoValue = event.start != null ? event.start! - autoStep : 0;
+          // `msg.message.start || sequenceIndex`: 0 keeps the current value.
+          if (event.start case final start? when start != 0) {
+            autoValue = start;
           }
+          // `autonumber N` sets the step to 1; a bare `autonumber` keeps it.
+          final step = event.step ?? (event.start != null ? 1 : null);
+          if (step != null && step != 0) autoStep = step;
 
         case SeqMessage():
           final showNumber = sourceAutonumber || config.showSequenceNumbers;
-          autoValue += showNumber ? autoStep : 0;
           final number = showNumber ? autoValue : null;
+          autoValue += autoStep;
           if (event.from == event.to) {
             _selfMessage(event, number, includeInFrames);
           } else {

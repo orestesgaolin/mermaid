@@ -574,4 +574,28 @@ end
       expect(badge.fill!.color, redux.signalColor);
     });
   });
+
+  group('mermaid.js parity fixes', () {
+    RenderScene render(String body) => Mermaid(
+      measurer: const ApproximateTextMeasurer(),
+    ).render('sequenceDiagram\n$body');
+
+    List<String> badges(RenderScene s) => [
+      for (final g in groups(s, 'msg_'))
+        for (final t in flattenScene(g.children).whereType<SceneText>())
+          if (int.tryParse(t.text) != null) t.text,
+    ];
+
+    for (final (name, draw) in [('classic', layout), ('neo', render)]) {
+      test('$name: autonumber switched on later counts every earlier '
+          'message', () {
+        final s = draw(
+          'A->>B: one\nB->>A: two\nautonumber\nA->>B: three\n'
+          'autonumber off\nB->>A: four\nautonumber\nA->>B: five\n'
+          'autonumber 100\nB->>A: six\nA->>B: seven',
+        );
+        expect(badges(s), ['3', '5', '100', '101']);
+      });
+    }
+  });
 }
