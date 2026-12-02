@@ -41,8 +41,8 @@ Dart ELK by default. Set `config.layout: dagre` to select Dagre explicitly.
 
 ## Performance
 
-The [ELK performance charts](packages/elk/README.md#performance) cover native
-Mermaid source-to-SVG rendering on an Apple M5 Pro and layout on a Galaxy S23.
+The [ELK performance charts](packages/elk/README.md#performance) cover native layout on 550 official
+models and Mermaid source-to-SVG rendering on an Apple M5 Pro.
 The [earlier renderer comparison](tool/bench/RESULTS.md) measured the previous
 default on the shared Mermaid.js and Pele corpus.
 

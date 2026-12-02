@@ -86,7 +86,7 @@ def figure(title, subtitle, headings, panels, output, logarithmic=True):
                 ax.text(x, y, number(val), transform=ax.get_yaxis_transform(),
                         va="center", ha="right", fontsize=10, color=color)
     axes[-1, 0].set_xlabel("Median milliseconds" + (" · logarithmic scale" if logarithmic else " per pass"), color=INK, size=10, labelpad=8)
-    fig.savefig(OUTPUT / output, dpi=160, facecolor="white")
+    fig.savefig(output, dpi=160, facecolor="white")
     plt.close(fig)
 
 
@@ -101,7 +101,7 @@ def host():
         assert all(len(v) == 96 for v in values)
         rows.append((label, *(median(v) / 1000 for v in values)))
     figure("Mermaid source to SVG", "Apple M5 Pro · native Dart AOT · lower is faster",
-           ("Dagre", "ELK"), [("", rows)], "mermaid-render.png")
+           ("Dagre", "ELK"), [("", rows)], OUTPUT / "mermaid-render.png")
 
 
 def corpus():
@@ -118,7 +118,7 @@ def corpus():
             row.append(median(totals) / 1e6)
         rows.append((label, *row))
     figure("Layout time on the official ELK corpus", "Apple M5 Pro · 550 Ptolemy models · lower is faster",
-           ("Java ELK", "Dart ELK"), [("", rows)], "elk-corpus.png", logarithmic=False)
+           ("Java ELK", "Dart ELK"), [("", rows)], OUTPUT / "elk-corpus.png", logarithmic=False)
 
 
 def phone():
@@ -134,7 +134,7 @@ def phone():
             rows.append((label, *(median(v) / 1000 for v in values)))
         panels.append((title, rows))
     figure("Dart layout on Galaxy S23", "Android arm64 release · same inputs and preset · lower is faster",
-           ("Previous", "Generated"), panels, "elk-phone.png")
+           ("Previous", "Generated"), panels, PHONE / "elk-phone.png")
 
 
 if __name__ == "__main__":

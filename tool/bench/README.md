@@ -11,6 +11,8 @@ $ tool/bench/run.sh --skip-mermaid   # without mermaid.js (much faster)
 `run.sh` needs Node and runs `npm ci` in `js/` on first use. Playwright's
 Chromium must be installed (`npx playwright install chromium` in `js/`).
 
+[Crossing minimization optimization measurements](results/elk-sweep.md) compare the generated engine before and after the sweep changes on the M5 Pro and Galaxy S23.
+
 ## Native Mermaid layout comparison
 
 From the repository root, compile the renderer once and run it in four fresh
@@ -58,7 +60,8 @@ uses the median of those sums. [Recorded corpus measurements](results/elk-corpus
 From the repository root, run `python3 tool/bench/tool/plot_layouts.py` with
 Matplotlib installed. The recorded figures used Matplotlib 3.11.2. The script
 reads the checked-in phone, corpus and source-to-SVG samples and writes the
-three README images under `packages/elk/doc/benchmarks`.
+two current charts under `packages/elk/doc/benchmarks` and the phone chart next
+to the [migration benchmark](../experiments/elk_java_to_dart/performance/README.md).
 
 ## What is measured
 

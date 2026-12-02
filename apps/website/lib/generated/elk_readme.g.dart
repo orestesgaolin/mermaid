@@ -12,57 +12,6 @@ spacing, model-order constraints, and orthogonal edge routing.</p>
 layout synchronously in Dart. Java, Maven and Python are development tools.
 The public JSON tests compare complete layouts with the Java release.
 The typed Dart API also exposes Mermaid-specific defaults and extensions.</p>
-<h2 id="performance">Performance</h2>
-<h3 id="dart-and-upstream-java-on-the-same-550-models">Dart and upstream Java on the same 550 models</h3>
-<p>The Dart port took <strong>915 ms</strong> of layout time for all 550 official Ptolemy
-models. Java ELK 0.12.2 took <strong>659 ms</strong> on the same Apple M5 Pro. These are
-medians for a complete pass over the corpus.</p>
-<p><img src="images/elk-benchmarks/elk-corpus.png" alt="Median milliseconds to lay out the official Ptolemy models on Apple M5 Pro. Flat models took 465 ms in Dart and 337 ms in Java. Nested models took 452 ms in Dart and 307 ms in Java." /></p>
-<p><strong>Method.</strong> Both backends received the same 294 flat and 256 nested graphs from
-the upstream orthogonal-router test configuration. Each layout started with a
-freshly imported graph. The timer covered the public layout call and stopped
-before checking its output. Every measured layout reproduced the reference
-width and height within 0.000001. The separate correctness suite checks the
-full geometry. On macOS arm64, native Dart 3.13.3 AOT and OpenJDK 25.0.4
-ran in four sequential processes in Dart, Java, Java, Dart order. Each process
-warmed up on two complete corpus passes, then timed five. Each chart row is
-the median of ten pass totals per backend. JSON import, file access, and
-process startup are outside the timer.</p>
-<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-corpus-m5-pro.ndjson">Corpus samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#upstream-elk-corpus">Reproduce the corpus benchmark</a></p>
-<h3 id="generated-and-previous-dart-backends-on-galaxy-s23">Generated and previous Dart backends on Galaxy S23</h3>
-<p>With Mermaid’s default ordering, generated ELK was faster on six of seven
-graphs. The 100-node graph with extra forward links fell from <strong>47.3 to
-28.2 ms</strong>. The wider 100-node graph rose from <strong>58.1 to 64.0 ms</strong>. Forcing
-model order changed the trade-off. Four graphs became faster, while the
-forward-link graph rose from <strong>30.3 to 69.2 ms</strong>.</p>
-<p><img src="images/elk-benchmarks/elk-phone.png" alt="Median layout time in milliseconds for seven Galaxy S23 workloads, each with default and forced node ordering. The generated engine was faster on six default-order cases and four forced-order cases." /></p>
-<p><strong>Method.</strong> One arm64 release APK contained the previous Dart backend
-(<code>fd086a9</code>) and the generated backend (<code>89ff33f</code>). A Galaxy S23 (SM-S911B,
-Android 16, Flutter 3.47.4, Dart 3.13.3) timed only the synchronous layout
-call. Both backends received the same measured nodes, labels, and explicit
-Mermaid preset. Each case used two fresh processes, four warm-up pairs and
-12 timed pairs per process. Engine order alternated. The second process
-reversed the starting engine, and the second pass reversed the workload order.
-Each value is the median of 24 measurements. Reported thermal status stayed at
-zero. Both engines produced repeatable results. Only the chain produced
-identical geometry across backends in both ordering modes.</p>
-<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/performance/galaxy-s23.json">Phone samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/performance/README.md">Workloads and reproduction</a></p>
-<h3 id="mermaid-source-to-svg-on-apple-m5-pro">Mermaid source to SVG on Apple M5 Pro</h3>
-<p>With the default ELK engine, the small decision, grouped flowchart, and state
-diagram each rendered in about 0.1 ms. Shape and edge count matter at larger
-sizes. A 500-node tree took 10.7 ms with ELK and 3.6 ms with Dagre. The
-500-node mesh with 200 additional labelled edges took 109.5 ms and 33.8 ms.</p>
-<p><img src="images/elk-benchmarks/mermaid-render.png" alt="Median time in milliseconds to render eight Mermaid diagrams to SVG with Dagre and ELK on an Apple M5 Pro." /></p>
-<p><strong>Method.</strong> One native AOT executable on macOS 26.6.2 (arm64, Dart 3.13.3)
-rendered identical Mermaid source with an explicit engine selection. Timing
-started before parsing and ended when the SVG string was ready. Both engines
-used the same approximate text measurer. Each of four fresh processes ran six
-warm-up pairs and 24 timed pairs per diagram. The first engine alternated, and
-two processes visited the diagrams in reverse order. The chart shows the median
-of 96 observations per engine and diagram. Each engine produced repeatable SVG.
-Browser painting, Flutter rasterization, and application startup are outside
-this measurement.</p>
-<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-mermaid-m5-pro.ndjson">Desktop samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#native-mermaid-layout-comparison">Reproduce the desktop benchmark</a></p>
 <h2 id="use">Use</h2>
 <pre><code class="language-dart">import 'package:elk/elk.dart';
 
@@ -144,6 +93,42 @@ included child graphs to override the flow direction. JSON uses ELK’s
 direction across the included hierarchy. Independently laid-out child graphs
 can override their direction. A separated boundary retains cross-boundary
 edge IDs with empty sections.</p>
+<h2 id="performance">Performance</h2>
+<h3 id="dart-and-upstream-java-on-the-same-550-models">Dart and upstream Java on the same 550 models</h3>
+<p>The Dart port took <strong>825 ms</strong> of layout time for all 550 official Ptolemy
+models. Java ELK 0.12.2 took <strong>595 ms</strong> on the same Apple M5 Pro. These are
+medians for a complete pass over the corpus.</p>
+<p><img src="images/elk-benchmarks/elk-corpus.png" alt="Median milliseconds to lay out the official Ptolemy models on Apple M5 Pro. Flat models took 416 ms in Dart and 303 ms in Java. Nested models took 406 ms in Dart and 291 ms in Java." /></p>
+<p><strong>Method.</strong> Both backends received the same 294 flat and 256 nested graphs from
+the upstream orthogonal-router test configuration. Each layout started with a
+freshly imported graph. The timer covered the public layout call and stopped
+before checking its output. Every measured layout reproduced the reference
+width and height within 0.000001. The separate correctness suite checks the
+full geometry. On macOS arm64, native Dart 3.13.3 AOT and OpenJDK 25.0.4
+ran in four sequential processes in Dart, Java, Java, Dart order. Each process
+warmed up on two complete corpus passes, then timed five. Each chart row is
+the median of ten pass totals per backend. JSON import, file access, and
+process startup are outside the timer.</p>
+<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-corpus-m5-pro.ndjson">Corpus samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#upstream-elk-corpus">Reproduce the corpus benchmark</a></p>
+<h3 id="mermaid-source-to-svg-on-apple-m5-pro">Mermaid source to SVG on Apple M5 Pro</h3>
+<p>With the default ELK engine, the small decision, grouped flowchart, and state
+diagram each rendered in about 0.1 ms. Shape and edge count matter at larger
+sizes. A 500-node tree took 10.3 ms with ELK and 3.5 ms with Dagre. The
+500-node mesh with 200 additional labelled edges took 90.9 ms and 32.5 ms.</p>
+<p><img src="images/elk-benchmarks/mermaid-render.png" alt="Median time in milliseconds to render eight Mermaid diagrams to SVG with Dagre and ELK on an Apple M5 Pro." /></p>
+<p><strong>Method.</strong> One native AOT executable on macOS 26.6.2 (arm64, Dart 3.13.3)
+rendered identical Mermaid source with an explicit engine selection. Timing
+started before parsing and ended when the SVG string was ready. Both engines
+used the same approximate text measurer. Each of four fresh processes ran six
+warm-up pairs and 24 timed pairs per diagram. The first engine alternated, and
+two processes visited the diagrams in reverse order. The chart shows the median
+of 96 observations per engine and diagram. Each engine produced repeatable SVG.
+Browser painting, Flutter rasterization, and application startup are outside
+this measurement.</p>
+<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-mermaid-m5-pro.ndjson">Desktop samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#native-mermaid-layout-comparison">Reproduce the desktop benchmark</a></p>
+<p>When the package switched to generated Dart, layout became faster on six of
+seven Galaxy S23 workloads with default ordering.
+<a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/performance/README.md">Migration benchmark and phone results</a></p>
 <h2 id="validation">Validation</h2>
 <p>In a source checkout, the comparison tool under <code>packages/elk/tool/validation</code> runs the same graph set through
 this package and elkjs and writes side-by-side SVG output:</p>

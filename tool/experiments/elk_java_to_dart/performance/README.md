@@ -1,4 +1,23 @@
-# Android layout benchmark
+# Dart ELK migration benchmark on Galaxy S23
+
+The generated layout stages from Java ELK 0.12.2 replaced the earlier Dart
+implementation. We compared the previous backend (`fd086a9`) and the generated
+backend (`89ff33f`) in the same Android release APK.
+[How the Dart port is generated and checked against upstream](../README.md)
+
+With default ordering, six of seven workloads became faster. The 100-node graph
+with extra forward links went from 47.3 to 28.2 ms. The wide 100-node graph went
+from 58.1 to 64.0 ms. With forced ordering, four workloads became faster and the
+forward-link graph went from 30.3 to 69.2 ms.
+
+![Median layout time in milliseconds for seven Galaxy S23 workloads using both backends and ordering modes.](elk-phone.png)
+
+The phone was a Galaxy S23 (SM-S911B) running Android 16, Flutter 3.47.4 and
+Dart 3.13.3. Reported thermal status stayed at zero. Each backend produced
+repeatable geometry. Only the chain produced identical geometry across backends
+in both ordering modes. [Raw timing and device data](galaxy-s23.json)
+
+## Reproduce the comparison
 
 The runner builds two revisions of `packages/elk/lib` into one temporary arm64 Flutter release APK. It executes layout in a background Flutter engine on a connected Android device. The device needs USB debugging and an authorized adb connection. The host needs Python 3, Git, Flutter, the Android SDK and both Git revisions in its checkout.
 
