@@ -558,7 +558,12 @@ class _Engine {
                   hierarchyMode == _HierarchyMode.includeChildren &&
                   childHierarchy == _HierarchyMode.includeChildren
               ? localDirection
-              : n.layoutOptions?.directionOverride ?? localDirection,
+              // ELK does not inherit elk.direction: a separate graph without
+              // one uses RIGHT (LGraphUtil.getDirection, default aspect ratio).
+              : n.layoutOptions?.directionOverride ??
+                    (childHierarchy == _HierarchyMode.separateChildren
+                        ? ElkDirection.right
+                        : localDirection),
           childHierarchy,
           n.layoutOptions ?? options,
         );
@@ -1932,6 +1937,10 @@ class _Engine {
             (unsplitNodeCount ?? lg.layerlessNodes.length) <
                 scope.greedySwitchThreshold)) {
       _greedySwitchGraphs[lg] = scope.greedySwitchType;
+    }
+    // ELK's GraphConfigurator gives every graph its own Random(randomSeed).
+    if (lg.getProperty(cycleBreakingRandom) == null) {
+      lg.setProperty(cycleBreakingRandom, JavaRandom(1));
     }
     _runProcessors(_preCrossminProcessors(lg), lg);
   }
