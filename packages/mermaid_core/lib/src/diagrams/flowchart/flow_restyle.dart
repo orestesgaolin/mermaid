@@ -137,6 +137,7 @@ RenderScene applyFlowchartPaintOverrides(
       :final stroke,
       :final blendMode,
       :final paintRole,
+      :final shadow,
     ) =>
       SceneShape(
         geometry: geometry,
@@ -144,6 +145,7 @@ RenderScene applyFlowchartPaintOverrides(
         stroke: _shapeStroke(stroke, paintRole, nodeOverride, linkOverride),
         blendMode: blendMode,
         paintRole: paintRole,
+        shadow: shadow,
       ),
     SceneText(
       :final text,

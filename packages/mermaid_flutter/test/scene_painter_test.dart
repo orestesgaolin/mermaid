@@ -68,6 +68,50 @@ core.RenderScene buildTestScene() {
 }
 
 void main() {
+  testWidgets('paints a shape shadow offset and blurred beneath it', (
+    tester,
+  ) async {
+    Future<ui.Image> paint(core.SceneShadow? shadow) async {
+      final scene = core.RenderScene(
+        size: const core.Size(60, 60),
+        nodes: [
+          core.SceneShape(
+            geometry: core.RectGeometry(core.Rect.fromLTWH(10, 10, 30, 30)),
+            fill: const core.Fill(core.Color(0xffffffff)),
+            shadow: shadow,
+          ),
+        ],
+      );
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawColor(Colors.white, BlendMode.src);
+      ScenePainter(scene).paint(canvas, const Size(60, 60));
+      return recorder.endRecording().toImage(60, 60);
+    }
+
+    Future<int> red(ui.Image image, int x, int y) async {
+      final bytes = (await image.toByteData())!;
+      return bytes.getUint8((y * image.width + x) * 4);
+    }
+
+    final plain = await tester.runAsync(() => paint(null));
+    final shaded = await tester.runAsync(
+      () => paint(
+        const core.SceneShadow(
+          color: core.Color(0xff000000),
+          dx: 4,
+          dy: 4,
+          blur: 1,
+        ),
+      ),
+    );
+    // Just right of and below the box: white without a shadow, dark with.
+    expect(await tester.runAsync(() => red(plain!, 42, 42)), 255);
+    expect(await tester.runAsync(() => red(shaded!, 42, 42)), lessThan(128));
+    // The box itself stays white on top of its shadow.
+    expect(await tester.runAsync(() => red(shaded!, 25, 25)), 255);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('ScenePainter', () {

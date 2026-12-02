@@ -182,6 +182,7 @@ SceneNode translateSceneNode(SceneNode node, double dx, double dy) =>
         :final stroke,
         :final blendMode,
         :final paintRole,
+        :final shadow,
       ) =>
         SceneShape(
           geometry: translateGeometry(geometry, dx, dy),
@@ -189,6 +190,7 @@ SceneNode translateSceneNode(SceneNode node, double dx, double dy) =>
           stroke: _translateStroke(stroke, dx, dy),
           blendMode: blendMode,
           paintRole: paintRole,
+          shadow: shadow,
         ),
       SceneText(
         :final text,
