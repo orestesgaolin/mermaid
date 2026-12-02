@@ -261,25 +261,36 @@ List<String> _wrapLabelLine(
 }
 
 /// Wraps [text] like the HTML labels of mermaid.js 12 (`max-width` on a
-/// `<div>`): lines break only at the browser's break opportunities (see
-/// [_cssLineSegments]), and a word longer than [wrappingWidth] stays whole
-/// on its own line and widens the label. One deliberate difference: such a
-/// word still breaks after its underscores (`snake_case` identifiers), as
-/// the classic wrap does, so identifiers do not stretch a node.
+/// `<div>` shown as a table): lines break only at the browser's break
+/// opportunities (see [_cssLineSegments]). A word longer than
+/// [wrappingWidth] stays whole, `snake_case` identifiers included, and
+/// widens the label: the table cannot be narrower than its widest word, so
+/// every line then fills up to that width.
 _WrappedLabel _wrapLabelAtSpaces(
   String text,
   TextStyleSpec style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
-  List<String> fill(Iterable<String> segments) {
-    final lines = <String>[];
+  final hardLines = [
+    for (final line in text.split('\n')) _cssLineSegments(line),
+  ];
+  var width = wrappingWidth;
+  for (final segments in hardLines) {
+    for (final segment in segments) {
+      width = math.max(
+        width,
+        measurer.measure(segment.trimRight(), style).width,
+      );
+    }
+  }
+  final lines = <String>[];
+  for (final segments in hardLines) {
     var line = '';
     for (final segment in segments) {
       final candidate = line + segment;
       if (line.isEmpty ||
-          measurer.measure(candidate.trimRight(), style).width <=
-              wrappingWidth) {
+          measurer.measure(candidate.trimRight(), style).width <= width) {
         line = candidate;
       } else {
         lines.add(line.trimRight());
@@ -287,17 +298,6 @@ _WrappedLabel _wrapLabelAtSpaces(
       }
     }
     lines.add(line.trimRight());
-    return lines;
-  }
-
-  final lines = <String>[];
-  for (final hardLine in text.split('\n')) {
-    for (final line in fill(_cssLineSegments(hardLine))) {
-      final tooWide =
-          line.contains('_') &&
-          measurer.measure(line, style).width > wrappingWidth;
-      lines.addAll(tooWide ? fill(_underscoreSegments(line)) : [line]);
-    }
   }
   final resolved = lines.join('\n');
   return _WrappedLabel(resolved, measurer.measure(resolved, style));
@@ -333,12 +333,6 @@ List<String> _cssLineSegments(String line) {
   if (current.isNotEmpty) segments.add(current.toString());
   return segments;
 }
-
-/// Splits [line] after each underscore that is followed by more text.
-List<String> _underscoreSegments(String line) => [
-  for (final match in RegExp(r'[^_]*_+(?=.)|[^_]+$|_+$').allMatches(line))
-    match[0]!,
-];
 
 /// Shortest label fragment a hard break may leave on its own line.
 const int _minimumFragment = 4;

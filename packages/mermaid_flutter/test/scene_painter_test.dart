@@ -356,7 +356,12 @@ void main() {
     testWidgets('flowchart identifier breaks are explicit before painting', (
       tester,
     ) async {
-      const source = '''flowchart TD
+      // The classic look breaks a too-wide identifier after its underscores.
+      const source = '''---
+config:
+  look: classic
+---
+flowchart TD
   br_recommendation_summary["br_recommendation_summary"]''';
       final scene = core.Mermaid(measurer: measurer).render(source);
       final node = scene.nodes.whereType<core.SceneGroup>().singleWhere(
@@ -371,6 +376,53 @@ void main() {
       expect(lines.last.length, greaterThan(1));
       expect(lines.any((line) => line.endsWith('_')), isTrue);
       expect(node.semanticLabel, 'br_recommendation_summary');
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: CustomPaint(
+            painter: ScenePainter(scene),
+            size: Size(scene.size.width, scene.size.height),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('neo flowchart keeps a too-wide identifier whole', (
+      tester,
+    ) async {
+      // mermaid.js 12 (a browser) has no break opportunity at `_`: the word
+      // stays on one line and widens the node, and the prose of the same
+      // label fills lines up to that width.
+      const source = '''flowchart TD
+  id["br_recommendation_summary and some more words"]''';
+      final scene = core.Mermaid(measurer: measurer).render(source);
+      final node = scene.nodes.whereType<core.SceneGroup>().singleWhere(
+        (group) => group.id == 'id',
+      );
+      final label = node.children.whereType<core.SceneText>().single;
+      final body =
+          (node.children
+                      .whereType<core.SceneShape>()
+                      .firstWhere((shape) => shape.fill != null)
+                      .geometry
+                  as core.RectGeometry)
+              .rect;
+
+      final lines = label.text.split('\n');
+      expect(lines.first, 'br_recommendation_summary');
+      final wordWidth = measurer.measure(lines.first, label.style).width;
+      expect(wordWidth, greaterThan(120), reason: 'wider than wrappingWidth');
+      for (final line in lines) {
+        expect(
+          measurer.measure(line, label.style).width,
+          lessThanOrEqualTo(wordWidth),
+        );
+      }
+      // `and some more words` fits the widened line width, so it is one line.
+      expect(lines, ['br_recommendation_summary', 'and some more words']);
+      expect(body.width, greaterThan(wordWidth));
 
       await tester.pumpWidget(
         Directionality(

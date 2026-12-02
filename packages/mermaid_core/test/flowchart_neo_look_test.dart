@@ -339,6 +339,14 @@ void main() {
       _group(wide, 'A').children,
     ).whereType<SceneText>().single;
     expect(wideText.text, r'[DBServer\SharedDbInstance]');
+    // So does an identifier: a browser has no break opportunity at `_`, and
+    // the other words of the label fill lines up to the widened width.
+    const id = 'this_is_a_very_long_identifier';
+    final ident = _render('flowchart TD\n  A["short words then $id end"]\n');
+    final identLines = _walk(
+      _group(ident, 'A').children,
+    ).whereType<SceneText>().single.text.split('\n');
+    expect(identLines, ['short words then', id, 'end']);
     // An explicit flowchart.wrappingWidth replaces the 120 default.
     final configured = _render(
       '%%{init: {"flowchart": {"wrappingWidth": 400}}}%%\n'
