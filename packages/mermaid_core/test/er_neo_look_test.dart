@@ -91,14 +91,11 @@ void main() {
 
   test('entities cast the drop shadow below the outline', () {
     final scene = _neo(_customer);
-    final shapes = shapesOf(_entity(scene, 'ORDER').children).toList();
-    final shadow = shapes.first;
-    final box = _rect(_outline(scene, 'ORDER'));
-    expect(shadow.geometry, isA<PolygonGeometry>());
-    expect(shadow.fill!.color.alpha, lessThan(0x20));
-    final points = (shadow.geometry as PolygonGeometry).points;
-    // The stroked box (1 px outside the outline) moved by (4, 4).
-    expect(points.first, Point(box.left - 1 + 4, box.top - 1 + 4));
+    // mermaid.js 12.4.1: the entity box carries `#<id>-drop-shadow`, a hard
+    // copy moved (+4, +4) at 6% opacity.
+    final shadow = _outline(scene, 'ORDER').shadow!;
+    expect((shadow.dx, shadow.dy, shadow.blur), (4.0, 4.0, 0.0));
+    expect(shadow.color.alpha, lessThan(0x20));
   });
 
   test('style and classDef win over the palette, the slot stays', () {

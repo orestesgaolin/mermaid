@@ -49,8 +49,9 @@ class ScenePainter extends CustomPainter {
   void _paintShape(Canvas canvas, core.SceneShape shape) {
     final path = _pathFromGeometry(shape.geometry);
 
-    // Drop shadow beneath the shape (SVG feDropShadow: the outline filled
-    // with the shadow colour, offset, then blurred; stdDeviation = sigma).
+    // Drop shadow beneath the shape (SVG feDropShadow: a copy of the
+    // painted shape, fill and stroke, in the shadow colour, offset, then
+    // blurred; stdDeviation = sigma).
     final shadow = shape.shadow;
     if (shadow != null && shadow.color.alpha != 0) {
       final paint = Paint()..color = Color(shadow.color.value);
@@ -59,9 +60,18 @@ class ScenePainter extends CustomPainter {
       }
       canvas
         ..save()
-        ..translate(shadow.dx, shadow.dy)
-        ..drawPath(path, paint)
-        ..restore();
+        ..translate(shadow.dx, shadow.dy);
+      if (shape.fill != null) canvas.drawPath(path, paint);
+      final outline = shape.stroke;
+      if (outline != null && outline.width > 0) {
+        canvas.drawPath(
+          path,
+          paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = outline.width,
+        );
+      }
+      canvas.restore();
     }
 
     final fill = shape.fill;

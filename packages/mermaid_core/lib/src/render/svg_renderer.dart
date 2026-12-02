@@ -425,14 +425,10 @@ void _writeNode(_SvgWriter b, SceneNode node, _IdGen ids) {
       :final blendMode,
       :final shadow,
     ):
-      if (shadow != null) {
-        // The filter definition must be complete before the group opens.
-        final filterId = _writeShadow(b, shadow, ids);
-        b
-          ..write('<g filter="url(#')
-          ..write(filterId)
-          ..write(')">');
-      }
+      // The filter definition is written before the shape that uses it, and
+      // the shape references it through its own `filter` attribute (no
+      // wrapping group, so a node group keeps its children flat).
+      final filterId = shadow == null ? null : _writeShadow(b, shadow, ids);
       // Gradients are defined just before the shape that paints with them.
       final fillGradient = fill?.gradient;
       final fillId = fillGradient == null
@@ -513,9 +509,14 @@ void _writeNode(_SvgWriter b, SceneNode node, _IdGen ids) {
           }
           b.writeCharCode(_quote);
       }
+      if (filterId != null) {
+        b
+          ..write(' filter="url(#')
+          ..write(filterId)
+          ..write(')"');
+      }
       _writePaint(b, fill, stroke, fillId, strokeId, blendMode);
       b.write('/>');
-      if (shadow != null) b.write('</g>');
 
     case SceneText(
       :final text,

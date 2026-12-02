@@ -585,22 +585,11 @@ class _ErLayout {
     final headerSize = labels.measure(b.entity.label, headerStyle);
     final shadow = neoNodeShadow(theme);
     final children = <SceneNode>[
-      // The drop shadow as a plain polygon under the outline: a hard copy
-      // of the stroked box moved by the shadow offset (no blur), so the
-      // entity group holds no filter group and no second rectangle.
-      if (shadow != null)
-        SceneShape(
-          geometry: PolygonGeometry(
-            _corners(
-              rect.inflate(stroke.width / 2).translate(shadow.dx, shadow.dy),
-            ),
-          ),
-          fill: Fill(shadow.color),
-        ),
       SceneShape(
         geometry: RectGeometry(rect),
         fill: Fill(fill),
         stroke: stroke,
+        shadow: shadow,
       ),
       ...labels.paint(
         b.entity.label,
@@ -690,13 +679,6 @@ class _ErLayout {
       children: children,
     );
   }
-
-  static List<Point> _corners(Rect r) => [
-    Point(r.left, r.top),
-    Point(r.right, r.top),
-    Point(r.right, r.bottom),
-    Point(r.left, r.bottom),
-  ];
 
   SceneGroup _buildEntity(_EntityBox b) {
     if (_neo) return _buildNeoEntity(b);
