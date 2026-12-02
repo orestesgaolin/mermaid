@@ -38,7 +38,7 @@ import '../test/support/workspace.dart';
 /// `tool/parity_review/build_report.dart` (different package, so the literal
 /// cannot be shared) — the capture page and the report must compare against
 /// one and the same upstream build.
-const _mermaidJsVersion = '11.17.2';
+const _mermaidJsVersion = '12.4.1';
 
 /// System fonts the review corpus needs, keyed by the family the renderer
 /// asks for. Without these the PNGs are rasterized with Ahem test glyphs and
@@ -210,7 +210,10 @@ String _capturePage(List<Map<String, Object?>> manifest) {
 <main id="cases"></main>
 <script type="module">
 import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@$_mermaidJsVersion/dist/mermaid.esm.min.mjs';
-mermaid.initialize({ startOnLoad: false, theme: 'default' });
+// mermaid.js 12 picks its theme per diagram type; load the Recursive
+// font it uses (mermaid-cli embeds the same faces).
+document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/recursive@5.3.0/index.css">');
+mermaid.initialize({ startOnLoad: false });
 const cases = $cases;
 const main = document.querySelector('#cases');
 const results = [];

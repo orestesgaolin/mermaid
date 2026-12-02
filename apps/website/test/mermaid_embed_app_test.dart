@@ -17,7 +17,8 @@ void main() {
     );
 
     final lightView = tester.widget<MermaidView>(find.byType(MermaidView));
-    expect(lightView.theme, core.MermaidTheme.defaultTheme);
+    // Native light mode follows mermaid.js 12's per-diagram defaults.
+    expect(lightView.theme, isNull);
     expect(
       tester
           .widget<FilterChip>(

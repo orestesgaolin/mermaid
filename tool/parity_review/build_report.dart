@@ -15,7 +15,7 @@ import 'dart:io';
 /// `apps/demo/tool/parity_review_test.dart` (different package, so the literal
 /// cannot be shared) — the capture page and this report must compare against
 /// one and the same upstream build.
-const _mermaidJsVersion = '11.17.2';
+const _mermaidJsVersion = '12.4.1';
 
 void main() {
   final root = _workspaceRoot();
@@ -394,7 +394,10 @@ if (targets.length) {
   try {
     const module = await import('https://cdn.jsdelivr.net/npm/mermaid@$_mermaidJsVersion/dist/mermaid.esm.min.mjs');
     const mermaid = module.default;
-    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+    // mermaid.js 12 picks its theme per diagram type; load the Recursive
+    // font it uses (mermaid-cli embeds the same faces).
+    document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/recursive@5.3.0/index.css">');
+    mermaid.initialize({ startOnLoad: false });
     for (let index = 0; index < targets.length; index++) {
       const target = targets[index];
       const id = target.dataset.caseId;
