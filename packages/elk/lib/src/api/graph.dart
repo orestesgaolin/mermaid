@@ -21,13 +21,23 @@ class ElkLabel {
     this.side = ElkLabelSide.above,
     this.inline = false,
     this.centerPlacement,
+    this.preservedPosition,
   });
 
-  factory ElkLabel.fromJson(Map<String, dynamic> m) {
+  factory ElkLabel.fromJson(Map<String, dynamic> m, {bool edgeLabel = false}) {
     final options = (m['layoutOptions'] as Map?) ?? const {};
     Object? option(String key) =>
         options['org.eclipse.elk.$key'] ?? options['elk.$key'] ?? options[key];
     return ElkLabel(
+      preservedPosition:
+          edgeLabel &&
+              ((m['text'] ?? '').toString().isEmpty ||
+                  option('noLayout').toString().toLowerCase() == 'true')
+          ? (
+              (m['x'] as num?)?.toDouble() ?? 0,
+              (m['y'] as num?)?.toDouble() ?? 0,
+            )
+          : null,
       text: (m['text'] ?? '').toString(),
       width: (m['width'] as num?)?.toDouble() ?? 0,
       height: (m['height'] as num?)?.toDouble() ?? 0,
@@ -47,6 +57,9 @@ class ElkLabel {
           : ElkLabelSide.above,
     );
   }
+
+  /// Rectangle origin retained by ELK for JSON edge labels excluded from layout.
+  final (double, double)? preservedPosition;
 
   final String text;
   final double width;
@@ -332,7 +345,8 @@ class ElkEdge {
     labels: [
       if (m['labels'] is List)
         for (final l in m['labels'] as List)
-          if (l is Map) ElkLabel.fromJson(l.cast<String, dynamic>()),
+          if (l is Map)
+            ElkLabel.fromJson(l.cast<String, dynamic>(), edgeLabel: true),
     ],
   );
 

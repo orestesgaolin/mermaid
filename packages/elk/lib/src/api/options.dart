@@ -150,6 +150,7 @@ class ElkLayoutOptions {
     this.spacingLabelLabel = 0,
     this.spacingEdgeLabel = 2,
     this.spacingNodeLabel = 5,
+    this.nodeLabelPadding,
     this.spacingPortLabel = 1,
     this.spacingPortsSurroundingTop = 0,
     this.spacingPortsSurroundingBottom = 0,
@@ -219,6 +220,10 @@ class ElkLayoutOptions {
   final double spacingLabelLabel;
   final double spacingEdgeLabel;
   final double spacingNodeLabel;
+
+  /// Inside label insets. Typed graphs may use their existing label spacing.
+  final ElkPadding? nodeLabelPadding;
+
   final double spacingPortLabel;
   final double spacingPortsSurroundingTop;
   final double spacingPortsSurroundingBottom;
@@ -392,6 +397,9 @@ class ElkLayoutOptions {
       forceNodeModelOrder: asBool(
         layeredOption('crossingMinimization.forceNodeModelOrder'),
       ),
+      nodeLabelPadding: option('nodeLabels.padding') == null
+          ? const ElkPadding(top: 5, bottom: 5, left: 5, right: 5)
+          : ElkPadding._fromJson(option('nodeLabels.padding')),
       spacingLabelLabel: asNum(option('spacing.labelLabel')) ?? 0,
       spacingEdgeLabel: asNum(option('spacing.edgeLabel')) ?? 2 * scale,
       spacingNodeLabel:
@@ -464,6 +472,7 @@ class ElkLayoutOptions {
     double? spacingLabelLabel,
     double? spacingEdgeLabel,
     double? spacingNodeLabel,
+    ElkPadding? nodeLabelPadding,
     double? spacingPortLabel,
     double? spacingPortsSurroundingTop,
     double? spacingPortsSurroundingBottom,
@@ -512,6 +521,7 @@ class ElkLayoutOptions {
       spacingLabelLabel: spacingLabelLabel ?? this.spacingLabelLabel,
       spacingEdgeLabel: spacingEdgeLabel ?? this.spacingEdgeLabel,
       spacingNodeLabel: spacingNodeLabel ?? this.spacingNodeLabel,
+      nodeLabelPadding: nodeLabelPadding ?? this.nodeLabelPadding,
       spacingPortLabel: spacingPortLabel ?? this.spacingPortLabel,
       spacingPortsSurroundingTop:
           spacingPortsSurroundingTop ?? this.spacingPortsSurroundingTop,

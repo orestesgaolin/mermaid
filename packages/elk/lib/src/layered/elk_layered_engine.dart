@@ -91,10 +91,11 @@ ElkResult layeredLayout(ElkGraph graph) {
   engine.layoutHierarchy(root);
 
   // Extract the root graph into the result tree.
-  return padRootResult(
-    expansion.restore(engine.extractRoot(root)),
+  final padded = padRootResult(
+    engine.extractRoot(root),
     graph.layoutOptions.padding,
   );
+  return expansion.restore(engine.restoreUnplacedEdgeLabels(padded));
 }
 
 /// Maps a declared [ElkPortSide] (in output space) to the internal [PortSide]
@@ -281,6 +282,8 @@ class _Engine {
 
   /// Accumulated root-absolute polyline for each cross-hierarchy segment.
   final Map<LEdge, List<ElkPoint>> _crossSegmentPoints = {};
+
+  final _edgesWithUnplacedLabels = <String, (ElkEdge, LGraph)>{};
 
   /// Positioned labels carried by cross-hierarchy segments.
   final Map<LEdge, List<(int, ElkPositionedLabel)>> _crossSegmentLabels = {};
@@ -592,7 +595,9 @@ class _Engine {
           }
           if (h > 0)
             _compoundBand[ln] =
-                h - options.spacingLabelLabel + options.spacingNodeLabel;
+                h -
+                options.spacingLabelLabel +
+                (options.nodeLabelPadding?.top ?? options.spacingNodeLabel);
         }
       } else {
         // Internal RIGHT space: transpose swaps width/height.
@@ -696,6 +701,9 @@ class _Engine {
     // facing their far endpoint instead of cutting through the cluster.
     final childRank = _coarseChildRanks(nodes, byId, portNodeById, ownedHere);
     for (final e in ownedHere) {
+      if (e.labels.any((label) => label.preservedPosition != null)) {
+        _edgesWithUnplacedLabels[e.id] = (e, lg);
+      }
       // Resolve source: may be a port id (use its node) or a node id directly.
       final sn = _resolveDirectChild(byId, portNodeById, nodes, e.source);
       final tn = _resolveDirectChild(byId, portNodeById, nodes, e.target);
@@ -758,6 +766,7 @@ class _Engine {
               _crossSegmentEdges.add(segment);
             }
             for (final label in e.labels) {
+              if (label.preservedPosition != null) continue;
               final segment = switch (label.placement) {
                 ElkEdgeLabelPlacement.center =>
                   boundaryIsSource ? chain.first : chain.last,
@@ -878,6 +887,7 @@ class _Engine {
           segment.setProperty(labelEdgeThickness, e.thickness);
         }
         for (final label in e.labels) {
+          if (label.preservedPosition != null) continue;
           final segment = switch (label.placement) {
             ElkEdgeLabelPlacement.center => le,
             ElkEdgeLabelPlacement.tail => chain.first,
@@ -1209,9 +1219,11 @@ class _Engine {
 
   void _attachLabels(LEdge le, ElkEdge e, bool localTranspose) {
     le.setProperty(labelEdgeThickness, e.thickness);
-    le.labels.addAll(
-      e.labels.map((label) => _makeLabel(label, localTranspose)),
-    );
+    for (final label in e.labels) {
+      if (label.preservedPosition == null) {
+        le.labels.add(_makeLabel(label, localTranspose));
+      }
+    }
   }
 
   /// Maps an endpoint id to the direct child of this level that contains it
@@ -2153,6 +2165,40 @@ class _Engine {
     return ElkResult(width: gw, height: gh, children: nodes, edges: _edges);
   }
 
+  /// The Java importer skips empty or NO_LAYOUT edge labels. The exporter
+  /// leaves their input rectangles in place, relative to the edge container.
+  ElkResult restoreUnplacedEdgeLabels(ElkResult result) {
+    if (_edgesWithUnplacedLabels.isEmpty) return result;
+    final nodes = result.nodesById;
+    for (var i = 0; i < result.edges.length; i++) {
+      final positioned = result.edges[i];
+      final record = _edgesWithUnplacedLabels[positioned.id];
+      if (record == null) continue;
+      final (edge, owner) = record;
+      final origin = nodes[owner.parentNode?.identifier];
+      final laidOut = positioned.labels.iterator;
+      result.edges[i] = ElkPositionedEdge(
+        id: positioned.id,
+        sections: positioned.sections,
+        junctionPoints: positioned.junctionPoints,
+        labels: [
+          for (final label in edge.labels)
+            if (label.preservedPosition case (final x, final y))
+              ElkPositionedLabel(
+                text: label.text,
+                x: (origin?.x ?? 0) + x,
+                y: (origin?.y ?? 0) + y,
+                width: label.width,
+                height: label.height,
+              )
+            else if (laidOut.moveNext())
+              laidOut.current,
+        ],
+      );
+    }
+    return result;
+  }
+
   /// Extracts a single node (recursing into its nested graph if compound).
   ///
   /// [parentOut] maps a point in this node's *own graph's* internal space to
@@ -2274,6 +2320,8 @@ class _Engine {
     double height, {
     bool compound = false,
   }) {
+    final options = _scopeOptions[node.graph]!;
+    final padding = options.nodeLabelPadding;
     final total =
         node.labels.fold(0.0, (v, l) => v + (transpose ? l.size.x : l.size.y)) +
         (node.labels.length > 1
@@ -2283,10 +2331,11 @@ class _Engine {
     var y = switch (placement) {
       ElkNodeLabelPlacement.outsideTopLeft => -options.spacingNodeLabel - total,
       ElkNodeLabelPlacement.topLeft => 0.0,
-      ElkNodeLabelPlacement.topCenter => options.spacingNodeLabel,
+      ElkNodeLabelPlacement.topCenter =>
+        padding?.top ?? options.spacingNodeLabel,
       ElkNodeLabelPlacement.center => (height - total) / 2,
       ElkNodeLabelPlacement.bottomCenter =>
-        height - total - options.spacingNodeLabel,
+        height - total - (padding?.bottom ?? options.spacingNodeLabel),
     };
     return [
       for (final label in node.labels)
@@ -2299,7 +2348,8 @@ class _Engine {
                 (placement == ElkNodeLabelPlacement.topLeft ||
                     placement == ElkNodeLabelPlacement.outsideTopLeft)
                 ? 0
-                : (width - w) / 2,
+                : (width - w + (padding?.left ?? 0) - (padding?.right ?? 0)) /
+                      2,
             y: y,
             width: w,
             height: h,
