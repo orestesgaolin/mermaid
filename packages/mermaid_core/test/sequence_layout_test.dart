@@ -619,6 +619,24 @@ end
         expect(start.x, closeTo(ax, 0.5));
         expect(loop.right, greaterThan(ax + 30));
       });
+
+      test('$name: single-side notes are at least the participant width', () {
+        final s = draw(
+          'participant A\nparticipant B\nA->>B: hi\n'
+          'Note right of B: ok\nNote left of A: hm\nNote over B: x',
+        );
+        final actorWidth = groupBounds(
+          groups(s, 'actor_B').firstWhere((g) => g.id == 'actor_B'),
+        ).width;
+        final widths = [
+          for (final g in groups(s, 'note'))
+            geometryBounds(shapesOf(g.children).first.geometry).width,
+        ];
+        expect(widths, hasLength(3));
+        for (final w in widths) {
+          expect(w, closeTo(actorWidth, 1));
+        }
+      });
     }
 
     test('participant types draw their own glyph, labelled with the id', () {

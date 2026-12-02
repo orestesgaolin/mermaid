@@ -1460,9 +1460,26 @@ class _SequenceLayout {
           )
         : _ResolvedText(note.text, measurer.measure(note.text, noteStyle));
     final textSize = text.size;
-    final w = wraps ? _actorMinWidth : textSize.width + 2 * _noteMargin;
-    final h = textSize.height + 2 * _noteMargin;
     final col = columns[note.target]!;
+    // Upstream `buildNoteModel`: a note beside or over one participant is at
+    // least as wide as the participant (`width`, 150 by default).
+    final w = switch (note.placement) {
+      NotePlacement.rightOf when wraps => math.max(
+        _actorMinWidth,
+        textSize.width,
+      ),
+      NotePlacement.rightOf || NotePlacement.leftOf => math.max(
+        wraps ? _actorMinWidth : col.boxWidth,
+        textSize.width + 2 * _noteMargin,
+      ),
+      NotePlacement.over when note.target2 == null => math.max(
+        math.max(col.boxWidth, _actorMinWidth),
+        wraps ? 0.0 : textSize.width + 2 * _noteMargin,
+      ),
+      NotePlacement.over =>
+        wraps ? _actorMinWidth : textSize.width + 2 * _noteMargin,
+    };
+    final h = textSize.height + 2 * _noteMargin;
     double left;
     double width = w;
     switch (note.placement) {
