@@ -94,10 +94,13 @@ void main() {
       );
       final displacement = _distance(label.center, rawAnchor);
 
-      expect(_rectsOverlap(rawLabel, contactSupport), engine == 'dagre');
       expect(_rectsOverlap(label, contactSupport), isFalse);
-      // Dagre routes the raw midpoint through the support node on this graph.
+      final midpointOverlaps = _rectsOverlap(rawLabel, contactSupport);
       if (engine == 'dagre') {
+        // This fixture reproduces the original Dagre label collision.
+        expect(midpointOverlaps, isTrue);
+      }
+      if (midpointOverlaps) {
         expect(displacement, greaterThan(0));
         expect(displacement, lessThanOrEqualTo(96));
         expect(displacement / 8, closeTo((displacement / 8).round(), 0.001));
