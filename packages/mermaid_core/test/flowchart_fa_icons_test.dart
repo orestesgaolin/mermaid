@@ -4,7 +4,6 @@
 library;
 
 import 'package:mermaid_core/mermaid_core.dart';
-import 'package:mermaid_core/src/icons/icon_registry.dart';
 import 'package:test/test.dart';
 
 import 'support/scene.dart';

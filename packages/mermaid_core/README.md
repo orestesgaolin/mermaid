@@ -123,6 +123,20 @@ Node ids and link indices that are not present in the scene are ignored. Text,
 topology, spacing, interpolation, and font-metric changes still require a full
 render.
 
+## Icons
+
+Register an iconify-style pack to draw `prefix:name` icons, as with
+mermaid.js `registerIconPacks`. Flowchart node labels also read the legacy
+Font Awesome form `fa:fa-car`, which looks up the icon `fa:car`. The
+package does not ship Font Awesome glyphs; without a registered `fa` pack
+these icons are left out.
+
+```dart
+registerIconPack(const IconPack(prefix: 'fa', icons: {
+  'car': IconDef('<path d="..."/>', width: 512, height: 512),
+}));
+```
+
 ## CSS colors
 
 Diagram styles, theme variables, and color configuration accept CSS named
