@@ -15,6 +15,7 @@ import '../../ir/scene_utils.dart';
 import '../../text/markdown_label.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
+import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
 import '../flowchart/flow_model.dart' show FlowDirection;
@@ -75,12 +76,27 @@ RenderScene layoutClassDiagram(
 }
 
 class _Box {
-  _Box(this.node, this.width, this.height, this.lines);
+  _Box(
+    this.node,
+    this.width,
+    this.height,
+    this.lines, {
+    this.colorIndex = 0,
+    this.dividers = const [],
+  });
 
   final ClassNode node;
   final double width;
   final double height;
   final List<_BoxLine> lines;
+
+  /// Palette slot of the class (its declaration order, upstream
+  /// `classDb.ts` `colorIndex`).
+  final int colorIndex;
+
+  /// Divider offsets from the box top in the `neo` look, where they do not
+  /// follow the member lines (upstream `classBox.ts`).
+  final List<double> dividers;
   Point center = Point.zero;
 
   Rect rectAt(Point c) => Rect.fromCenter(c, width, height);
@@ -115,10 +131,13 @@ class _BoxLine {
 
 class _ClassLayout {
   _ClassLayout(this.diagram, this.measurer, this.theme, this.config)
-    : baseStyle = TextStyleSpec(
-        fontFamily: theme.fontFamily,
-        fontSize: _classFontSize,
-      );
+    : baseStyle = theme.look == MermaidLook.neo
+          // mermaid.js 12 renders HTML labels at the theme font size.
+          ? themeTextStyle(theme)
+          : TextStyleSpec(
+              fontFamily: theme.fontFamily,
+              fontSize: _classFontSize,
+            );
 
   final ClassDiagram diagram;
   final TextMeasurer measurer;
@@ -131,6 +150,9 @@ class _ClassLayout {
   late final labels = RichLabels(measurer);
 
   double get _padding => config.padding;
+
+  /// The mermaid.js 12 `neo` look (palette boxes, drop shadows, 2 px lines).
+  bool get _neo => theme.look == MermaidLook.neo;
   double get _nodeSpacing => config.nodeSpacing;
   double get _rankSpacing => config.rankSpacing;
 
@@ -155,18 +177,21 @@ class _ClassLayout {
   }
 
   RenderScene run() {
+    var colorIndex = 0;
     for (final node in diagram.classes.values) {
-      boxes[node.id] = _measureBox(node);
+      boxes[node.id] = _neo
+          ? _measureNeoBox(node, colorIndex++)
+          : _measureBox(node);
     }
     // Notes participate in layout as extra nodes.
     final noteBoxes = <int, _Box>{};
     for (var i = 0; i < diagram.notes.length; i++) {
       final n = diagram.notes[i];
-      final size = labels.measure(n.text, baseStyle, maxWidth: 200);
+      final size = labels.measure(n.text, baseStyle, maxWidth: _noteMaxWidth);
       noteBoxes[i] = _Box(
         ClassNode(id: '__note$i', label: LabelText(n.text.text)),
-        size.width + 2 * _padding,
-        size.height + 2 * _padding,
+        size.width + 2 * _notePadding,
+        size.height + 2 * _notePadding,
         [],
       );
     }
@@ -335,13 +360,18 @@ class _ClassLayout {
             SceneShape(
               geometry: RectGeometry(rect),
               fill: Fill(theme.clusterBkg),
-              stroke: Stroke(color: theme.clusterBorder),
+              // mermaid.js 12: `[data-look="neo"].cluster rect` takes the
+              // node border colour and the drop shadow.
+              stroke: Stroke(
+                color: _neo ? theme.nodeBorder : theme.clusterBorder,
+              ),
+              shadow: neoNodeShadow(theme),
             ),
             ...labels.paint(
               ns.label,
               bounds: Rect.fromLTWH(
                 rect.center.x - titleSize.width / 2,
-                rect.top + 4,
+                rect.top + (_neo ? 0 : 4),
                 titleSize.width,
                 titleSize.height,
               ),
@@ -409,25 +439,41 @@ class _ClassLayout {
       final endTip = points.last;
       final endDir = direction(points[points.length - 2], endTip);
       // Pull the line back behind solid markers.
-      if (_markerInset(r.endFrom) > 0) {
-        points[0] = startTip - startDir * _markerInset(r.endFrom);
+      final startInset = _neo
+          ? _neoMarkerOffset(r.endFrom)
+          : _markerInset(r.endFrom);
+      final endInset = _neo ? _neoMarkerOffset(r.endTo) : _markerInset(r.endTo);
+      if (startInset > 0) {
+        points[0] = startTip - startDir * startInset;
       }
-      if (_markerInset(r.endTo) > 0) {
-        points[points.length - 1] = endTip - endDir * _markerInset(r.endTo);
+      if (endInset > 0) {
+        points[points.length - 1] = endTip - endDir * endInset;
       }
       final path = PathGeometry(curveBasis(points));
       children.add(
         SceneShape(
           geometry: path,
-          stroke: Stroke(
-            color: theme.lineColor,
-            width: 1.5,
-            dash: r.dotted ? const [3, 3] : null,
-          ),
+          stroke: _neo
+              // mermaid.js 12 `neo` edges: 2 px, dashes become 2 on / 2 off.
+              ? Stroke(
+                  color: theme.lineColor,
+                  width: theme.strokeWidth,
+                  dash: r.dotted ? const [2, 2] : null,
+                )
+              : Stroke(
+                  color: theme.lineColor,
+                  width: 1.5,
+                  dash: r.dotted ? const [3, 3] : null,
+                ),
         ),
       );
-      children.addAll(_marker(r.endFrom, startTip, startDir));
-      children.addAll(_marker(r.endTo, endTip, endDir));
+      if (_neo) {
+        children.addAll(_neoMarker(r.endFrom, startTip, startDir, start: true));
+        children.addAll(_neoMarker(r.endTo, endTip, endDir, start: false));
+      } else {
+        children.addAll(_marker(r.endFrom, startTip, startDir));
+        children.addAll(_marker(r.endTo, endTip, endDir));
+      }
       edgeNodes.add(
         SceneGroup(
           id: 'rel_${r.from}_${r.to}_$i',
@@ -447,18 +493,33 @@ class _ClassLayout {
             id: 'rellabel_$i',
             role: SceneGroupRole.edgeLabel,
             children: [
-              SceneShape(
-                geometry: RectGeometry(
-                  Rect.fromCenter(c, labelSize.width + 4, labelSize.height + 4),
-                  rx: 2,
-                  ry: 2,
+              if (_neo)
+                // mermaid.js 12: `.labelBkg { background: mainBkg }` behind
+                // the text block only.
+                SceneShape(
+                  geometry: RectGeometry(
+                    Rect.fromCenter(c, labelSize.width, labelSize.height),
+                  ),
+                  fill: Fill(theme.mainBkg),
+                )
+              else
+                SceneShape(
+                  geometry: RectGeometry(
+                    Rect.fromCenter(
+                      c,
+                      labelSize.width + 4,
+                      labelSize.height + 4,
+                    ),
+                    rx: 2,
+                    ry: 2,
+                  ),
+                  // Mermaid 11's unified renderer uses the generic edge-label
+                  // background rather than the legacy translucent
+                  // `.classLabel` box. Opaque (the theme colour carries its
+                  // own alpha) so the relation line does not show through
+                  // the label.
+                  fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
                 ),
-                // Mermaid 11's unified renderer uses the generic edge-label
-                // background rather than the legacy translucent `.classLabel` box.
-                // Opaque (the theme colour carries its own alpha) so the relation
-                // line does not show through the label.
-                fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
-              ),
               ...labels.paint(
                 r.label!,
                 bounds: Rect.fromCenter(c, labelSize.width, labelSize.height),
@@ -470,7 +531,10 @@ class _ClassLayout {
           ),
         );
       }
-      final cardStyle = baseStyle.copyWith(fontSize: _cardinalityFontSize);
+      // mermaid.js 12 `.edgeTerminals` labels: 11 px in the class text colour.
+      final cardStyle = baseStyle.copyWith(
+        fontSize: _neo ? 11 : _cardinalityFontSize,
+      );
       void cardinality(LabelText? card, Point tip, Point dir) {
         if (card == null || card.isEmpty) return;
         final size = labels.measure(card, cardStyle);
@@ -480,7 +544,7 @@ class _ClassLayout {
             card,
             bounds: Rect.fromCenter(pos, size.width, size.height),
             style: cardStyle,
-            color: Color.black,
+            color: _neo ? theme.textColor : Color.black,
           ),
         );
       }
@@ -502,7 +566,7 @@ class _ClassLayout {
             geometry: PathGeometry([MoveTo(p1), LineTo(p2)]),
             stroke: Stroke(
               color: theme.lineColor,
-              width: 1,
+              width: _neo ? theme.strokeWidth : 1,
               dash: const [2, 2],
             ),
           ),
@@ -518,15 +582,20 @@ class _ClassLayout {
               geometry: RectGeometry(rect),
               // Upstream classDb sets `fill: noteBkgColor; stroke: noteBorderColor`.
               fill: Fill(theme.noteBkgColor),
-              stroke: Stroke(color: theme.noteBorderColor),
+              stroke: Stroke(
+                color: theme.noteBorderColor,
+                width: _neo ? theme.strokeWidth : 1,
+              ),
+              shadow: neoNodeShadow(theme),
             ),
             ...labels.paint(
               diagram.notes[i].text,
-              bounds: rect.inflate(-_padding),
+              bounds: rect.inflate(-_notePadding),
               style: baseStyle,
               // Upstream `.noteLabel .nodeLabel { color: noteTextColor }`.
               color: theme.noteTextColor,
-              maxWidth: 200,
+              maxWidth: _noteMaxWidth,
+              align: _neo ? TextAlignH.left : TextAlignH.center,
             ),
           ],
         ),
@@ -576,7 +645,174 @@ class _ClassLayout {
     );
   }
 
+  /// Note padding and label wrap width: mermaid.js 12 draws class notes with
+  /// a 6 px padding and wraps them at 120 px.
+  double get _notePadding => _neo ? 6 : _padding;
+  double get _noteMaxWidth => _neo ? 120 : 200;
+
   // --- boxes -------------------------------------------------------------------
+
+  /// A class box measured as mermaid.js 12 `classBox.ts` / `shapeUtil.ts`
+  /// `textHelper` place it with HTML labels: annotation, bold name, members
+  /// and methods as stacked groups, the box `2 * padding` wider than the
+  /// text, and the dividers at the group boundaries.
+  _Box _measureNeoBox(ClassNode node, int colorIndex) {
+    final gap = _padding;
+    final titleStyle = baseStyle.copyWith(fontWeight: 700);
+    // Labels are centred on their first line, so every group starts half a
+    // line above its origin.
+    final halfLine = measurer.measure('X', baseStyle).height / 2;
+
+    Size measure(String text, TextStyleSpec style, {LabelText? label}) =>
+        label != null
+        ? labels.measure(label, style, maxWidth: 300)
+        : measurer.measure(text, style, maxWidth: 300);
+
+    final annotation = node.annotations.isEmpty
+        ? null
+        : '«${node.annotations.first}»';
+    final annotationSize = annotation == null
+        ? Size.zero
+        : measure(annotation, baseStyle);
+    final titleSize = measure(node.label.text, titleStyle, label: node.label);
+    TextStyleSpec memberStyle(ClassMember m) =>
+        m.isAbstract ? baseStyle.copyWith(italic: true) : baseStyle;
+    final memberSizes = [
+      for (final m in node.attributes) measure(m.text, memberStyle(m)),
+    ];
+    final methodSizes = [
+      for (final m in node.methods) measure(m.text, memberStyle(m)),
+    ];
+
+    final a = annotationSize.height;
+    final t = titleSize.height;
+    final m = memberSizes.fold(0.0, (sum, s) => sum + s.height);
+    final n = methodSizes.fold(0.0, (sum, s) => sum + s.height);
+    final hasMembers = node.attributes.isNotEmpty;
+    final hasMethods = node.methods.isNotEmpty;
+    final neither = !hasMembers && !hasMethods;
+    final renderExtraBox = neither && !config.hideEmptyMembersBox;
+    // `textHelper` reserves half a gap for an empty members group.
+    final membersForMethods = m > 0 ? m : gap / 2;
+
+    // Group origins relative to the annotation origin.
+    final membersOrigin = a + t + gap * 2;
+    final methodsOrigin = a + t + membersForMethods + gap * 4;
+
+    final textHeight = hasMethods
+        ? methodsOrigin + n
+        : hasMembers
+        ? membersOrigin + m
+        : a + t;
+    final h =
+        textHeight +
+        (neither
+            ? gap
+            : hasMembers && !hasMethods
+            ? gap * 2
+            : 0);
+    final height =
+        h +
+        2 * _padding +
+        (renderExtraBox
+            ? 2 * _padding
+            : neither
+            ? -_padding
+            : 0);
+
+    // Text group offset from the box centre.
+    final double shift;
+    if (neither && config.hideEmptyMembersBox) {
+      shift = annotation != null ? -gap : 0;
+    } else {
+      shift =
+          -h / 2 +
+          _padding -
+          (renderExtraBox
+              ? _padding
+              : neither
+              ? -_padding / 2
+              : 0);
+    }
+    double top(double origin) => height / 2 + shift + origin - halfLine;
+
+    final lines = <_BoxLine>[];
+    if (annotation != null) {
+      lines.add(
+        _BoxLine(annotation, baseStyle, annotationSize, top(0), centered: true),
+      );
+    }
+    lines.add(
+      _BoxLine(
+        node.label.text,
+        titleStyle,
+        titleSize,
+        top(a),
+        centered: true,
+        label: node.label,
+      ),
+    );
+    var y = top(membersOrigin);
+    for (var i = 0; i < node.attributes.length; i++) {
+      final member = node.attributes[i];
+      lines.add(
+        _BoxLine(
+          member.text,
+          memberStyle(member),
+          memberSizes[i],
+          y,
+          underline: member.isStatic,
+        ),
+      );
+      y += memberSizes[i].height;
+    }
+    y = height / 2 - h / 2 + _padding + methodsOrigin - halfLine;
+    for (var i = 0; i < node.methods.length; i++) {
+      final method = node.methods[i];
+      lines.add(
+        _BoxLine(
+          method.text,
+          memberStyle(method),
+          methodSizes[i],
+          y,
+          underline: method.isStatic,
+        ),
+      );
+      y += methodSizes[i].height;
+    }
+
+    // Dividers use the group heights, less half a padding each for the
+    // extra empty compartment (upstream `classBox.ts`).
+    final dividers = <double>[];
+    if (!neither || renderExtraBox) {
+      final trim = renderExtraBox ? _padding / 2 : 0.0;
+      final groupA = a - trim;
+      final groupT = t - trim;
+      final groupM = m - trim;
+      final base = height / 2 - h / 2 + _padding;
+      dividers
+        ..add(base + groupA + groupT)
+        ..add(base + groupA + groupT + groupM + gap * 2);
+    }
+
+    // Name and annotation are centred, members start at the left padding:
+    // the text block spans from half the widest centred line to the right
+    // of the widest member.
+    final centred = math.max(annotationSize.width, titleSize.width) / 2;
+    final widest = [
+      centred,
+      for (final s in memberSizes) s.width,
+      for (final s in methodSizes) s.width,
+    ].reduce(math.max);
+    return _Box(
+      node,
+      centred + widest + 2 * _padding,
+      height,
+      lines,
+      colorIndex: colorIndex,
+      dividers: dividers,
+    );
+  }
 
   _Box _measureBox(ClassNode node) {
     final titleStyle = baseStyle.copyWith(fontWeight: 700);
@@ -675,6 +911,7 @@ class _ClassLayout {
   }
 
   SceneGroup _buildBox(_Box b) {
+    if (_neo) return _buildNeoBox(b);
     final rect = b.rectAt(b.center);
     var fill = theme.mainBkg;
     var stroke = theme.nodeBorder;
@@ -758,7 +995,171 @@ class _ClassLayout {
     );
   }
 
+  /// A class box in the mermaid.js 12 `neo` look: the palette slot of the
+  /// class fills the box and colours its border and dividers, `classDef` and
+  /// `style` declarations win over it (they are inline styles upstream), and
+  /// the box casts the drop shadow while the dividers do not.
+  SceneGroup _buildNeoBox(_Box b) {
+    final rect = b.rectAt(b.center);
+    var fill = paletteBackground(theme, b.colorIndex) ?? theme.mainBkg;
+    var stroke = paletteBorder(theme, b.colorIndex) ?? theme.nodeBorder;
+    var strokeWidth = theme.strokeWidth;
+    void applyStyles(Map<String, String>? styles) {
+      if (styles == null) return;
+      fill = Color.tryParse(styles['fill'] ?? '') ?? fill;
+      stroke = Color.tryParse(styles['stroke'] ?? '') ?? stroke;
+      strokeWidth = _cssWidth(styles['stroke-width']) ?? strokeWidth;
+    }
+
+    applyStyles(diagram.classDefs['default']);
+    for (final c in b.node.cssClasses) {
+      applyStyles(diagram.classDefs[c]);
+    }
+    applyStyles(b.node.styles);
+
+    final children = <SceneNode>[
+      SceneShape(
+        geometry: RectGeometry(rect),
+        fill: Fill(fill),
+        stroke: Stroke(color: stroke, width: strokeWidth),
+        shadow: neoNodeShadow(theme),
+      ),
+      for (final dy in b.dividers)
+        SceneShape(
+          geometry: PathGeometry([
+            MoveTo(Point(rect.left, rect.top + dy)),
+            LineTo(Point(rect.right, rect.top + dy)),
+          ]),
+          stroke: Stroke(color: stroke, width: strokeWidth),
+        ),
+    ];
+    for (final line in b.lines) {
+      final bounds = Rect.fromLTWH(
+        line.centered
+            ? rect.center.x - line.size.width / 2
+            : rect.left + _padding,
+        rect.top + line.dy,
+        line.size.width,
+        line.size.height,
+      );
+      if (line.label case final label? when label.isStyled) {
+        children.addAll(
+          labels.paint(
+            label,
+            bounds: bounds,
+            style: line.style,
+            color: theme.textColor,
+            maxWidth: 300,
+          ),
+        );
+        continue;
+      }
+      children.add(
+        SceneText(
+          text: line.text,
+          bounds: bounds,
+          style: line.style,
+          color: theme.textColor,
+          align: line.centered ? TextAlignH.center : TextAlignH.left,
+          underline: line.underline,
+        ),
+      );
+    }
+    return SceneGroup(
+      id: b.node.id,
+      semanticLabel: b.node.label.text,
+      children: children,
+    );
+  }
+
+  static double? _cssWidth(String? value) =>
+      value == null ? null : double.tryParse(value.replaceAll('px', '').trim());
+
   // --- markers -------------------------------------------------------------------
+
+  /// How far mermaid.js 12 shortens a relation line at a marker
+  /// (`utils/lineWithOffset.ts` `markerOffsets`).
+  double _neoMarkerOffset(RelationEnd end) => switch (end) {
+    RelationEnd.extension ||
+    RelationEnd.composition ||
+    RelationEnd.aggregation => 17.25,
+    RelationEnd.arrow => 6,
+    RelationEnd.lollipop => 13.5,
+    RelationEnd.none => 0,
+  };
+
+  /// The `-margin` relation markers of mermaid.js 12 (`rendering-elements/
+  /// markers.js`), placed where the browser draws them: each marker point
+  /// is given as (distance out from the class border, offset across the
+  /// line). [tip] is on the class border and [dir] points into the class.
+  /// Start and end markers have different reference points upstream, so
+  /// they sit at slightly different distances.
+  List<SceneNode> _neoMarker(
+    RelationEnd end,
+    Point tip,
+    Point dir, {
+    required bool start,
+  }) {
+    final perp = Point(-dir.y, dir.x);
+    Point at(double out, double across) => tip - dir * out + perp * across;
+    final hollow = Stroke(color: theme.lineColor, width: theme.strokeWidth);
+    final solid = Fill(theme.lineColor);
+    switch (end) {
+      case RelationEnd.none:
+        return const [];
+      case RelationEnd.extension:
+        final (point, base) = start ? (9.25, 17.25) : (8.25, 16.25);
+        return [
+          SceneShape(
+            geometry: PolygonGeometry([
+              at(point, 0),
+              at(base, 6),
+              at(base, -6),
+            ]),
+            stroke: hollow,
+          ),
+        ];
+      case RelationEnd.composition || RelationEnd.aggregation:
+        // Diamond `M 18,7 L9,13 L1,7 L9,1 Z`; reference x 15 at the start,
+        // 3.5 (composition) or 1 (aggregation) at the end.
+        final composition = end == RelationEnd.composition;
+        final double near = start ? 3.25 : (composition ? 2.75 : 0.25);
+        // The wide corners (x 9) are 8 from the x 1 point and 9 from x 18.
+        final wide = near + (start ? 8 : 9);
+        return [
+          SceneShape(
+            geometry: PolygonGeometry([
+              at(near, 0),
+              at(wide, 6),
+              at(near + 17, 0),
+              at(wide, -6),
+            ]),
+            fill: composition ? solid : null,
+            stroke: composition ? null : hollow,
+          ),
+        ];
+      case RelationEnd.arrow:
+        // Dependency: a filled, notched arrow head.
+        final (point, notch, back) = start
+            ? (3.0, 7.0, 11.0)
+            : (4.0, 8.0, 13.0);
+        return [
+          SceneShape(
+            geometry: PolygonGeometry([
+              at(point, 0),
+              at(back, 6),
+              at(notch, 0),
+              at(back, -6),
+            ]),
+            fill: solid,
+          ),
+        ];
+      case RelationEnd.lollipop:
+        return [
+          SceneShape(geometry: CircleGeometry(at(7.5, 0), 6), stroke: hollow),
+        ];
+    }
+  }
 
   double _markerInset(RelationEnd end) => switch (end) {
     RelationEnd.extension => _markerSize - 1,
