@@ -177,8 +177,8 @@ limits.
 
 Diagrams follow the mermaid.js 12 defaults per diagram type: flowchart,
 class, ER, requirement, sequence, state and venn diagrams use the
-`redux-color` theme and the `neo` look, and flowchart, class, ER,
-requirement and state diagrams are laid out with ELK. The package bundles
+`redux-color` theme and the `neo` look, and flowchart and state diagrams
+are laid out with ELK. The package bundles
 the Recursive font this theme uses (SIL Open Font License 1.1).
 
 To keep the mermaid.js 11 output, set `appearance` and `layout`:

@@ -45,7 +45,8 @@ Diagrams follow the defaults of mermaid.js 12:
 
 | Diagram types | Theme | Look | Layout |
 |---|---|---|---|
-| flowchart, class, ER, requirement, state | `redux-color` | `neo` | ELK |
+| flowchart, state | `redux-color` | `neo` | ELK |
+| class, ER, requirement | `redux-color` | `neo` | dagre (mermaid.js 12 uses ELK; not yet supported here) |
 | sequence, venn | `redux-color` | `neo` | own |
 | all other types | `default` | `classic` | own |
 

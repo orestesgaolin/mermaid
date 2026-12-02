@@ -5,8 +5,9 @@
   the `redux-color` theme and the `neo` look (white nodes, dark 2 px
   borders, drop shadows, the Recursive font, a 12-colour palette for
   subgraphs, classes, entities, participants and composite states).
-  Flowchart, class, ER, requirement and state diagrams use ELK unless
-  `layout` is set. All other types keep the `default` theme and `classic`
+  Flowchart and state diagrams use ELK unless `layout` is set. (mermaid.js
+  12 also lays out class, ER and requirement diagrams with ELK; those stay
+  on dagre here for now.) All other types keep the `default` theme and `classic`
   look.
 - **Breaking:** `Mermaid.theme` is nullable. Null follows the per-type
   defaults; a theme applies to every diagram type, like
