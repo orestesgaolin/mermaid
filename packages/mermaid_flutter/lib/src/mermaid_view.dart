@@ -115,7 +115,9 @@ class MermaidView extends StatefulWidget {
     super.key,
     required this.source,
     this.controller,
-    this.theme = core.MermaidTheme.defaultTheme,
+    this.theme,
+    this.appearance = core.MermaidAppearance.standard,
+    this.layout = core.MermaidLayout.standard,
     this.errorBuilder,
     this.keepLastGoodSceneOnError = true,
     this.onNodeTap,
@@ -147,8 +149,18 @@ class MermaidView extends StatefulWidget {
   /// behavior. One controller can be attached to only one view at a time.
   final MermaidViewController? controller;
 
-  /// Resolved mermaid theme used for layout and painting.
-  final core.MermaidTheme theme;
+  /// Theme every diagram starts from (like `mermaid.initialize({theme})`).
+  /// Null follows mermaid.js 12 per diagram type (see [appearance]); a
+  /// `theme`/`themeVariables` in the source is applied on top either way.
+  final core.MermaidTheme? theme;
+
+  /// Appearance for diagrams whose source sets no `theme`/`look`.
+  /// [core.MermaidAppearance.classic] keeps the mermaid.js 11 look.
+  final core.MermaidAppearance appearance;
+
+  /// Layout engine for diagrams whose source sets no `layout`.
+  /// [core.MermaidLayout.dagre] keeps the mermaid.js 11 layouts.
+  final core.MermaidLayout layout;
 
   /// See [MermaidDiagram.errorBuilder].
   final Widget Function(BuildContext context, Object error)? errorBuilder;
@@ -292,7 +304,10 @@ class _MermaidViewState extends State<MermaidView>
       widget.controller?._attach(_controllerBinding);
       _syncTransformation();
     }
-    if (oldWidget.source != widget.source || oldWidget.theme != widget.theme) {
+    if (oldWidget.source != widget.source ||
+        oldWidget.theme != widget.theme ||
+        oldWidget.appearance != widget.appearance ||
+        oldWidget.layout != widget.layout) {
       final wasApplyingFit = _applyingFit;
       _animation.stop();
       _nodeBounds = null;
@@ -537,6 +552,8 @@ class _MermaidViewState extends State<MermaidView>
                       key: _childKey,
                       source: widget.source,
                       theme: widget.theme,
+                      appearance: widget.appearance,
+                      layout: widget.layout,
                       errorBuilder: widget.errorBuilder,
                       keepLastGoodSceneOnError: widget.keepLastGoodSceneOnError,
                       onNodeTap: widget.onNodeTap,

@@ -6,7 +6,13 @@ import 'package:mermaid_core/mermaid_core.dart';
 import 'package:test/test.dart';
 
 const _measurer = ApproximateTextMeasurer();
-const _renderer = Mermaid(measurer: _measurer);
+// These cases were checked against mermaid.js 11 label metrics (trebuchet,
+// 16 px); pin the classic appearance so the redux-color font does not move
+// the wrap points.
+const _renderer = Mermaid(
+  measurer: _measurer,
+  appearance: MermaidAppearance.classic,
+);
 
 const _issue79 = '''
 flowchart TD

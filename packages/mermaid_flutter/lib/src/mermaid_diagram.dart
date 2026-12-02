@@ -19,7 +19,7 @@ import 'scene_painter.dart';
 /// so an inline closure re-renders on every widget rebuild.
 @visibleForTesting
 typedef MermaidSceneRenderer =
-    core.RenderScene Function(String source, core.MermaidTheme theme);
+    core.RenderScene Function(String source, core.MermaidTheme? theme);
 
 /// Builds the tooltip shown for a hovered Mermaid node.
 typedef MermaidNodeTooltipBuilder =
@@ -37,7 +37,9 @@ class MermaidDiagram extends StatefulWidget {
   const MermaidDiagram({
     super.key,
     required this.source,
-    this.theme = core.MermaidTheme.defaultTheme,
+    this.theme,
+    this.appearance = core.MermaidAppearance.standard,
+    this.layout = core.MermaidLayout.standard,
     this.errorBuilder,
     this.keepLastGoodSceneOnError = true,
     this.onNodeTap,
@@ -111,8 +113,18 @@ class MermaidDiagram extends StatefulWidget {
   /// Mermaid diagram source text.
   final String source;
 
-  /// Resolved mermaid theme used for layout and painting.
-  final core.MermaidTheme theme;
+  /// Theme every diagram starts from (like `mermaid.initialize({theme})`).
+  /// Null follows mermaid.js 12 per diagram type (see [appearance]); a
+  /// `theme`/`themeVariables` in the source is applied on top either way.
+  final core.MermaidTheme? theme;
+
+  /// Appearance for diagrams whose source sets no `theme`/`look`.
+  /// [core.MermaidAppearance.classic] keeps the mermaid.js 11 look.
+  final core.MermaidAppearance appearance;
+
+  /// Layout engine for diagrams whose source sets no `layout`.
+  /// [core.MermaidLayout.dagre] keeps the mermaid.js 11 layouts.
+  final core.MermaidLayout layout;
 
   /// Builds the widget shown when rendering fails and no previous good
   /// scene exists (or [keepLastGoodSceneOnError] is false). Receives the
@@ -130,6 +142,8 @@ class MermaidDiagram extends StatefulWidget {
 class _MermaidDiagramState extends State<MermaidDiagram> {
   String? _builtSource;
   core.MermaidTheme? _builtTheme;
+  core.MermaidAppearance? _builtAppearance;
+  core.MermaidLayout? _builtLayout;
   core.RenderScene? _scene;
   core.RenderScene? _baseScene;
   Object? _error;
@@ -157,6 +171,8 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
     final sceneChanged =
         oldWidget.source != widget.source ||
         oldWidget.theme != widget.theme ||
+        oldWidget.appearance != widget.appearance ||
+        oldWidget.layout != widget.layout ||
         oldWidget.sceneRenderer != widget.sceneRenderer;
     if (_hoveredNodeId != null && sceneChanged) {
       _hoveredNodeId = null;
@@ -219,10 +235,14 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
     final rebuildBase =
         _builtSource != widget.source ||
         _builtTheme != widget.theme ||
+        _builtAppearance != widget.appearance ||
+        _builtLayout != widget.layout ||
         _builtRenderer != renderer;
     if (rebuildBase) {
       _builtSource = widget.source;
       _builtTheme = widget.theme;
+      _builtAppearance = widget.appearance;
+      _builtLayout = widget.layout;
       _builtRenderer = renderer;
       _sceneGeneration++;
       try {
@@ -231,6 +251,8 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
             core.Mermaid(
               measurer: const FlutterTextMeasurer(),
               theme: widget.theme,
+              appearance: widget.appearance,
+              layout: widget.layout,
             ).render(widget.source);
         _error = null;
       } catch (error) {

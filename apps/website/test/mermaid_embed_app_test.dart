@@ -48,10 +48,10 @@ void main() {
     );
     expect(materialDarkView.theme, isNot(core.MermaidTheme.darkTheme));
     expect(
-      materialDarkView.theme.background.value,
+      materialDarkView.theme!.background.value,
       const Color(0xff101214).toARGB32(),
     );
-    expect(materialDarkView.theme.primaryColor.value, 0xff174a7e);
+    expect(materialDarkView.theme!.primaryColor.value, 0xff174a7e);
     expect(find.byTooltip('Use native Mermaid theme'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('material-theme-toggle')));

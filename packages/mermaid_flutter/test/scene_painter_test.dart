@@ -289,7 +289,8 @@ void main() {
                 .rect;
         final text = node.children.whereType<core.SceneText>().single.bounds;
         final label = node.children.whereType<core.SceneText>().single;
-        final measured = measurer.measure(label.text, style);
+        // Measure with the style the label paints with, whatever the theme.
+        final measured = measurer.measure(label.text, label.style);
         expect(
           text.width,
           greaterThanOrEqualTo(measured.width),

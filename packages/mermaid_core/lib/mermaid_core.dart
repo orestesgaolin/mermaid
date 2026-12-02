@@ -3,6 +3,7 @@
 library;
 
 export 'src/color.dart';
+export 'src/defaults.dart';
 export 'src/detect.dart';
 export 'src/directives.dart';
 export 'src/diagrams/c4/c4.dart';

@@ -41,6 +41,17 @@ bool _sameValues(List<Object> a, List<Object> b) {
   return true;
 }
 
+/// Visual look of a diagram (upstream `look`).
+enum MermaidLook {
+  /// The mermaid.js 11 look.
+  classic,
+
+  /// The mermaid.js 12 default for flowchart, class, ER, requirement,
+  /// sequence, state and venn diagrams: 2 px dark borders, rounded corners
+  /// and drop shadows.
+  neo,
+}
+
 class MermaidTheme {
   const MermaidTheme({
     required this.background,
@@ -216,6 +227,12 @@ class MermaidTheme {
     this.relationLabelBackground = const Color(0xcce8e8e8),
     this.relationLabelColor = const Color(0xff000000),
     this.xyChartPlotColorPalette = _defaultXyChartPlotColorPalette,
+    this.look = MermaidLook.classic,
+    this.strokeWidth = 1,
+    this.nodeRadius = 0,
+    this.nodeShadow = false,
+    this.borderColorArray = const [],
+    this.bkgColorArray = const [],
   });
 
   final Color background;
@@ -408,6 +425,32 @@ class MermaidTheme {
   /// xychart plot (bar/line) ordinal palette; upstream `xyChart.plotColorPalette`.
   final List<Color> xyChartPlotColorPalette;
 
+  /// The visual look (upstream `look`): [MermaidLook.neo] is the mermaid.js
+  /// 12 default for flowchart, class, ER, requirement, sequence, state and
+  /// venn diagrams. `handDrawn` is applied to the finished scene and is not
+  /// part of the theme.
+  final MermaidLook look;
+
+  /// Node border width (upstream `strokeWidth`; `redux-color` uses 2).
+  final double strokeWidth;
+
+  /// Node corner radius under [MermaidLook.neo] (upstream `radius`). 0 keeps
+  /// each diagram's own radius.
+  final double nodeRadius;
+
+  /// Whether nodes cast a drop shadow (upstream `nodeShadow`).
+  final bool nodeShadow;
+
+  /// Per-item border and background palettes (upstream `borderColorArray` /
+  /// `bkgColorArray`): `redux-color` gives each subgraph, class, entity,
+  /// actor, composite state and venn set the next colour. Empty for the
+  /// classic themes.
+  final List<Color> borderColorArray;
+  final List<Color> bkgColorArray;
+
+  /// Whether this theme colours items from [borderColorArray].
+  bool get hasItemPalette => borderColorArray.isNotEmpty;
+
   // --- Convenience list views over the indexed palette fields. ---
   List<Color> get cScale => [cScale0, cScale1, cScale2, cScale3, cScale4, cScale5, cScale6, cScale7, cScale8, cScale9, cScale10, cScale11];
   List<Color> get cScaleInv => [cScaleInv0, cScaleInv1, cScaleInv2, cScaleInv3, cScaleInv4, cScaleInv5, cScaleInv6, cScaleInv7, cScaleInv8, cScaleInv9, cScaleInv10, cScaleInv11];
@@ -444,6 +487,7 @@ class MermaidTheme {
     Color? edgeLabelBackground,
     String? fontFamily,
     double? fontSize,
+    MermaidLook? look,
   }) =>
       MermaidTheme(
         background: background ?? this.background,
@@ -615,6 +659,12 @@ class MermaidTheme {
         relationLabelBackground: relationLabelBackground,
         relationLabelColor: relationLabelColor,
         xyChartPlotColorPalette: xyChartPlotColorPalette,
+        look: look ?? this.look,
+        strokeWidth: strokeWidth,
+        nodeRadius: nodeRadius,
+        nodeShadow: nodeShadow,
+        borderColorArray: borderColorArray,
+        bkgColorArray: bkgColorArray,
       );
 
   List<Object> get _equalityValues => [
@@ -697,6 +747,13 @@ class MermaidTheme {
         relationLabelBackground,
         relationLabelColor,
         ...xyChartPlotColorPalette,
+        look,
+        strokeWidth,
+        nodeRadius,
+        nodeShadow,
+        borderColorArray.length,
+        ...borderColorArray,
+        ...bkgColorArray,
       ];
 
   /// Two themes are equal when every palette value matches, not just the base
@@ -1080,6 +1137,66 @@ class MermaidTheme {
   );
 
   /// Values from upstream theme-neutral.js.
+  /// mermaid.js 12 `redux-color` (theme-redux-color.js), the default theme
+  /// for flowchart, class, ER, requirement, sequence, state and venn
+  /// diagrams. White nodes with dark ink borders, the Recursive font, and a
+  /// 12-colour per-item palette (Tailwind 400 borders, 50 fills).
+  static const MermaidTheme reduxColorTheme = MermaidTheme(
+    background: Color(0xffffffff),
+    primaryColor: Color(0xffcccccc),
+    primaryTextColor: Color(0xff28253d),
+    primaryBorderColor: Color(0xff28253d),
+    secondaryColor: Color(0xffcccccc),
+    // updateColors: lineColor / arrowheadColor = invert(background).
+    lineColor: Color(0xff000000),
+    arrowheadColor: Color(0xff000000),
+    textColor: Color(0xff28253d),
+    nodeBorder: Color(0xff28253d),
+    mainBkg: Color(0xffffffff),
+    clusterBkg: Color(0xfff9f9fb),
+    clusterBorder: Color(0xffbdbccc),
+    titleColor: Color(0xff28253d),
+    // Provisional until checked against rendered output.
+    edgeLabelBackground: Color(0xffffffff),
+    fontFamily: '"Recursive Variable", arial, sans-serif',
+    fontSize: 14,
+    noteBkgColor: Color(0xfffff5ad),
+    noteTextColor: Color(0xff28253d),
+    noteBorderColor: Color(0xfffacc15),
+    look: MermaidLook.neo,
+    strokeWidth: 2,
+    nodeRadius: 12,
+    nodeShadow: true,
+    borderColorArray: [
+      Color(0xffe879f9), // fuchsia-400
+      Color(0xff2dd4bf), // teal-400
+      Color(0xfffb923c), // orange-400
+      Color(0xff22d3ee), // cyan-400
+      Color(0xff4ade80), // green-400
+      Color(0xffa78bfa), // violet-400
+      Color(0xfff87171), // red-400
+      Color(0xfffacc15), // yellow-400
+      Color(0xff818cf8), // indigo-400
+      Color(0xffa3e635), // lime-400
+      Color(0xff38bdf8), // sky-400
+      Color(0xfffb7185), // rose-400
+    ],
+    bkgColorArray: [
+      Color(0xfffdf4ff), // fuchsia-50
+      Color(0xfff0fdfa), // teal-50
+      Color(0xfffff7ed), // orange-50
+      Color(0xffecfeff), // cyan-50
+      Color(0xfff0fdf4), // green-50
+      Color(0xfff5f3ff), // violet-50
+      Color(0xfffef2f2), // red-50
+      Color(0xfffefce8), // yellow-50
+      Color(0xffeef2ff), // indigo-50
+      Color(0xfff7fee7), // lime-50
+      Color(0xfff0f9ff), // sky-50
+      Color(0xfffff1f2), // rose-50
+    ],
+  );
+
   static const MermaidTheme neutralTheme = MermaidTheme(
     background: Color(0xffffffff),
     primaryColor: Color(0xffeeeeee),
@@ -1256,6 +1373,7 @@ class MermaidTheme {
         'dark' => darkTheme,
         'forest' => forestTheme,
         'neutral' => neutralTheme,
+        'redux-color' => reduxColorTheme,
         _ => defaultTheme,
       };
 }
