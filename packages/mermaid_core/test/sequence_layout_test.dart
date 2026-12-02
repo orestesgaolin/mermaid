@@ -5,6 +5,7 @@ import 'support/scene.dart';
 
 import 'support/fixtures.dart';
 
+import 'package:mermaid_core/mermaid_core.dart' show Mermaid;
 import 'package:mermaid_core/src/diagrams/sequence/sequence_layout.dart';
 import 'package:mermaid_core/src/diagrams/sequence/sequence_parser.dart';
 import 'package:mermaid_core/src/geometry.dart';
@@ -401,5 +402,176 @@ end
       ).whereType<SceneShape>().any((n) => n.geometry is CircleGeometry),
       isTrue,
     );
+  });
+
+  group('mermaid.js 12 neo look (redux-color)', () {
+    const redux = MermaidTheme.reduxColorTheme;
+    // The default `Mermaid` renderer resolves sequence diagrams to
+    // redux-color + neo, as mermaid.js 12 does.
+    RenderScene render(String body) => Mermaid(
+      measurer: const ApproximateTextMeasurer(),
+    ).render('sequenceDiagram\n$body');
+
+    SceneShape actorRect(RenderScene s, String id) => groups(s, 'actor_$id')
+        .firstWhere((g) => g.id == 'actor_$id')
+        .children
+        .whereType<SceneShape>()
+        .single;
+
+    test('participants take palette slots in order, actors included', () {
+      final s = render(
+        'actor U\nparticipant A\nparticipant B\nU->>A: hi\nA->>B: yo',
+      );
+      // `actor U` takes slot 0, so A is slot 1 and B slot 2.
+      final a = actorRect(s, 'A');
+      final b = actorRect(s, 'B');
+      expect(a.stroke!.color, redux.borderColorArray[1]);
+      expect(a.fill!.color, redux.bkgColorArray[1]);
+      expect(b.stroke!.color, redux.borderColorArray[2]);
+      expect(b.fill!.color, redux.bkgColorArray[2]);
+      // The stick figure of U is drawn in slot 0's border colour.
+      final figure = shapesOf(
+        groups(s, 'actor_U').firstWhere((g) => g.id == 'actor_U').children,
+      ).where((n) => n.stroke != null);
+      expect(figure.map((n) => n.stroke!.color).toSet(), {
+        redux.borderColorArray[0],
+      });
+    });
+
+    test('participant box is 74 tall, rx 6, 2px border, with shadow', () {
+      final s = render('participant A\nparticipant B\nA->>B: x');
+      final box = actorRect(s, 'A');
+      final geometry = box.geometry as RectGeometry;
+      expect(geometry.rect.height, 74);
+      expect(geometry.rx, 6);
+      expect(box.stroke!.width, 2);
+      expect(box.shadow, isNotNull);
+      expect(box.shadow!.dx, 4);
+      expect(box.shadow!.dy, 4);
+    });
+
+    test('a two-line participant label grows every actor row', () {
+      final s = render('participant A as One<br/>Two\nparticipant B\nA->>B: x');
+      // 44 glyph band + 12 gaps + two 18px lines.
+      expect((actorRect(s, 'B').geometry as RectGeometry).rect.height, 92);
+    });
+
+    test('stick figure fits the 44px glyph band above its label', () {
+      final s = render('actor U\nparticipant A\nU->>A: x');
+      final group = groups(s, 'actor_U').firstWhere((g) => g.id == 'actor_U');
+      final head = shapesOf(
+        group.children,
+      ).map((n) => n.geometry).whereType<CircleGeometry>().single;
+      final top = (actorRect(s, 'A').geometry as RectGeometry).rect.top;
+      expect(head.radius, closeTo(10.15, 0.01));
+      expect(head.center.y - top, closeTo(10.15, 0.01));
+      final label = textsOf(group.children).single;
+      expect(label.bounds.center.y - top, closeTo(59, 0.5));
+    });
+
+    test('activation bars take the palette of their participant', () {
+      final s = render('participant A\nparticipant B\nA->>+B: x\nB-->>-A: y');
+      final bar = shapesOf(s.nodes).firstWhere((n) {
+        final g = n.geometry;
+        return g is RectGeometry && g.rect.width == 10;
+      });
+      expect(bar.stroke!.color, redux.borderColorArray[1]);
+      expect(bar.fill!.color, redux.bkgColorArray[1]);
+      expect(bar.shadow, isNull);
+    });
+
+    test('message lines stop 3px short and dotted lines dash 3,3', () {
+      final s = render('participant A\nparticipant B\nA->>B: x\nB-->>A: y');
+      final lifelineX = {
+        for (final id in ['A', 'B'])
+          id: groupBounds(
+            groups(s, 'actor_$id').firstWhere((g) => g.id == 'actor_$id'),
+          ).center.x,
+      };
+      SceneShape line(String id) => shapesOf(
+        groups(s, id).single.children,
+      ).firstWhere((n) => n.geometry is PathGeometry);
+      double endX(SceneShape shape) =>
+          ((shape.geometry as PathGeometry).commands.last as LineTo).p.x;
+      expect(endX(line('msg_A_B')), closeTo(lifelineX['B']! - 3, 0.01));
+      expect(endX(line('msg_B_A')), closeTo(lifelineX['A']! + 3, 0.01));
+      expect(line('msg_B_A').stroke!.dash, [3, 3]);
+      // Arrowheads follow signalColor, not the black lineColor.
+      final head = shapesOf(
+        groups(s, 'msg_A_B').single.children,
+      ).firstWhere((n) => n.geometry is PolygonGeometry);
+      expect(head.fill!.color, redux.signalColor);
+      expect(head.fill!.color, isNot(redux.lineColor));
+    });
+
+    test('lifelines are 2px wide', () {
+      final s = render('participant A\nparticipant B\nA->>B: x');
+      final lifelines = shapesOf(s.nodes).where((n) {
+        final g = n.geometry;
+        return g is PathGeometry &&
+            g.commands.length == 2 &&
+            n.stroke?.color == redux.actorLineColor &&
+            (g.commands[0] as MoveTo).p.x == (g.commands[1] as LineTo).p.x;
+      });
+      expect(lifelines, hasLength(2));
+      expect(lifelines.map((n) => n.stroke!.width).toSet(), {2});
+    });
+
+    test('loop label tab is 35 tall with a centred weight-400 keyword', () {
+      final s = render(
+        'participant A\nparticipant B\nloop Every minute\nA->>B: x\nend',
+      );
+      final labels = groups(s, 'framelabel_loop').single.children;
+      final tab = labels.whereType<SceneShape>().single;
+      final tabBounds = geometryBounds(tab.geometry);
+      expect(tabBounds.height, 35);
+      expect(tab.shadow, isNull);
+      final keyword = labels.whereType<SceneText>().firstWhere(
+        (t) => t.text == 'loop',
+      );
+      expect(keyword.style.fontWeight, 400);
+      expect(keyword.bounds.center.x, closeTo(tabBounds.center.x, 0.01));
+    });
+
+    test('alt section titles have no background chip', () {
+      final s = render(
+        'participant A\nparticipant B\nalt ok\nA->>B: x\nelse fail\nB->>A: y\nend',
+      );
+      final labels = groups(s, 'framelabel_alt').single.children;
+      expect(
+        labels.whereType<SceneText>().map((t) => t.text),
+        contains('[fail]'),
+      );
+      // Only the label tab is a shape.
+      expect(labels.whereType<SceneShape>(), hasLength(1));
+    });
+
+    test('sequence text is 16px Recursive, notes weight 400', () {
+      final s = render(
+        'participant A\nparticipant B\nA->>B: hello\nNote right of B: n',
+      );
+      final texts = textsOf(
+        s.nodes,
+      ).where((t) => t.text == 'hello' || t.text == 'n' || t.text == 'A');
+      // `A` twice: the top and the mirrored bottom box.
+      expect(texts, hasLength(4));
+      for (final t in texts) {
+        expect(t.style.fontSize, 16);
+        expect(t.style.fontFamily, redux.fontFamily);
+        expect(t.style.fontWeight, 400);
+      }
+      final note = shapesOf(groups(s, 'note').single.children).single;
+      expect(note.shadow, isNull);
+      expect(note.stroke!.color, redux.noteBorderColor);
+    });
+
+    test('autonumber badge is an r=12 circle in signalColor', () {
+      final s = render('autonumber\nparticipant A\nparticipant B\nA->>B: x');
+      final badge = shapesOf(
+        groups(s, 'msg_A_B').single.children,
+      ).where((n) => n.geometry is CircleGeometry).single;
+      expect((badge.geometry as CircleGeometry).radius, 12);
+      expect(badge.fill!.color, redux.signalColor);
+    });
   });
 }
