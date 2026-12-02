@@ -355,6 +355,16 @@ const int _minimumFragment = 4;
 double _clusterTitleOffset(double fontSize, Size titleSize) =>
     math.max(0, (fontSize * 1.5 - titleSize.height) / 2);
 
+/// [rect] made at least [minWidth] wide about its centre.
+Rect _widenedToTitle(Rect rect, double minWidth) => rect.width >= minWidth
+    ? rect
+    : Rect.fromLTWH(
+        rect.center.x - minWidth / 2,
+        rect.top,
+        minWidth,
+        rect.height,
+      );
+
 bool _preferredLabelBreak(String rune) =>
     rune == '_' || rune == '-' || _isLabelWhitespace(rune);
 
@@ -894,13 +904,20 @@ _Fragment _layoutGraph(
       if (!removedSubgraphs.contains(i))
         sgs[i].id: ?layoutHtmlLabel(sgs[i].title, clusterTitleStyle, measurer),
   };
+  // mermaid.js 12 gives ELK the title box 2px shorter than measured
+  // (`getMeasuredLabelData`: `labelBBox.height - 2`), so with ELK's 5px label
+  // spacing and the 24px padding a one-line title band is 48px, not 50px.
+  Size elkTitleSize(Size measured) =>
+      neo ? Size(measured.width, math.max(0, measured.height - 2)) : measured;
   final clusterLabels = <String, (String, Size)>{
     for (var i = 0; i < sgs.length; i++)
       if (!removedSubgraphs.contains(i) && sgs[i].title.isNotEmpty)
         sgs[i].id: (
           sgs[i].title.text,
-          clusterTitleRich[sgs[i].id]?.size ??
-              measurer.measure(sgs[i].title.text, clusterTitleStyle),
+          elkTitleSize(
+            clusterTitleRich[sgs[i].id]?.size ??
+                measurer.measure(sgs[i].title.text, clusterTitleStyle),
+          ),
         ),
   };
   if (useElk) {
@@ -1088,6 +1105,12 @@ _Fragment _layoutGraph(
         // mermaid.js 12 draws the `neo` cluster at ELK's own bounds (24px
         // padding round the members, observed `fc-sub`).
         ? pos.inflate(neo ? 0 : _clusterPadding)
+        : neo
+        // mermaid.js 12 draws the `neo` cluster at dagre's compound bounds
+        // (rankSep / 2 above and below the members, the border nodes' inset
+        // at the sides) with the title inside the top band, widened to the
+        // title + 8 when that is wider (cluster `rect`).
+        ? _widenedToTitle(pos, titleSize.width + _clusterPadding)
         : Rect.fromLTRB(
             pos.left - _clusterPadding,
             visibleClusterTops[sg.id] ??
