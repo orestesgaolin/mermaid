@@ -1,3 +1,16 @@
+## 0.6.0
+
+- Require `mermaid_core` 0.6.0. **Breaking:** state diagram and mindmap
+  layouts change (see the `mermaid_core` changelog): composite states that no
+  transition crosses are laid out as one box, and mindmaps use a
+  force-directed layout without overlaps. The widgets and their parameters did
+  not change.
+- Fixes found with 57 real-world diagrams, among them a flowchart crash on
+  edges to a subgraph nested in a `direction` subgraph, `style`/`class` on
+  subgraphs, gantt charts in seconds, and architecture icons with `:`.
+- `themeVariables.background` no longer recolours the canvas behind the
+  diagram.
+
 ## 0.5.0
 
 - Require `mermaid_core` 0.5.0. **Breaking:** the output of ELK layouts
