@@ -263,16 +263,30 @@ class _OrdinalScale {
   }
 }
 
-/// Thousands-grouped integer/decimal formatting (d3 default `,`).
+/// d3-format `,`: a format without a type is `~g` with precision 12, so the
+/// value prints like JS `toPrecision(12)` with insignificant zeros removed
+/// (`1e+20`, `1234.5`), and the integer part is grouped by thousands.
 String _fmt(double v) {
-  final isInt = v == v.roundToDouble();
-  if (isInt) return _group(v.round().toString());
-  // Keep up to a few decimals, group the integer part.
-  var s = v.toString();
-  final dot = s.indexOf('.');
-  if (dot < 0) return _group(s);
-  return '${_group(s.substring(0, dot))}${s.substring(dot)}';
+  if (!v.isFinite) return v.toString();
+  final s = v.toStringAsPrecision(12);
+  final e = s.indexOf('e');
+  var mantissa = e < 0 ? s : s.substring(0, e);
+  final exponent = e < 0 ? '' : s.substring(e);
+  final dot = mantissa.indexOf('.');
+  if (dot >= 0) {
+    mantissa = mantissa.replaceFirst(_trailingZeros, '');
+    if (mantissa.endsWith('.')) {
+      mantissa = mantissa.substring(0, mantissa.length - 1);
+    }
+  }
+  final intEnd = mantissa.contains('.')
+      ? mantissa.indexOf('.')
+      : mantissa.length;
+  return '${_group(mantissa.substring(0, intEnd))}'
+      '${mantissa.substring(intEnd)}$exponent';
 }
+
+final _trailingZeros = RegExp(r'0+$');
 
 String _formatValue(double value, String pattern) {
   final currency = pattern.startsWith(r'$');

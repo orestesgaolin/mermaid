@@ -60,6 +60,11 @@
 - Requirement diagrams follow `direction TB|BT|LR|RL` (ELK and dagre), as
   in mermaid.js; before, the line was ignored and the layout was always top
   to bottom. `RequirementDiagram.direction` holds the parsed value.
+- Pie legends print values like mermaid.js (JS `String(number)`), so
+  `100000000000000000000` no longer shows as `9223372036854775807`.
+  Treemap values with the default `,` format follow d3-format: 12
+  significant digits (`0.1 + 0.2` shows `0.3`) and exponent form for large
+  values (`1e+20`).
 - **Breaking:** `MermaidParseException` no longer has the `column` and
   `source` parameters and fields. No parser set them; `line` stays.
 

@@ -328,9 +328,14 @@ RenderScene layoutPieChart(
   );
 }
 
-// Upstream legend renders raw JS `d.value`; integers print without a decimal,
-// fractions keep their digits. Mirror that here.
-String _fmt(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toString();
+// Upstream legend renders raw JS `d.value` (`String(number)`). Dart's
+// `double.toString` prints the same digits and switches to exponent form at
+// the same limits (`1e+21`, `1e-7`), but adds `.0` to integral values.
+String _fmt(double v) {
+  if (v == 0) return '0';
+  final s = v.toString();
+  return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+}
 
 Point _polar(Point c, double r, double a) =>
     Point(c.x + r * math.cos(a), c.y + r * math.sin(a));
