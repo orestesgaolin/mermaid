@@ -67,17 +67,24 @@ final _anyArrow = RegExp(r'(<<-->>|<<->>|-->>|->>|--[x)>]|-[x)>])');
 final _createDecl = RegExp(r'^create\s+(participant|actor)\s+(.+)$');
 final _destroyDecl = RegExp(r'^destroy\s+(.+)$');
 final _activationDecl = RegExp(r'^(de)?activate\s+(.+)$');
-final _noteDecl = RegExp(r'^[Nn]ote\s+(right of|left of|over)\s+([^:]+):\s*(.*)$');
-final _blockStart = RegExp(r'^(loop|opt|alt|par|critical|break|rect)\b\s*(.*)$');
+final _noteDecl = RegExp(
+  r'^[Nn]ote\s+(right of|left of|over)\s+([^:]+):\s*(.*)$',
+);
+final _blockStart = RegExp(
+  r'^(loop|opt|alt|par|critical|break|rect)\b\s*(.*)$',
+);
 final _blockDivider = RegExp(r'^(else|and|option)\b\s*(.*)$');
 final _boxStart = RegExp(r'^box\b\s*(.*)$');
-final _boxColor = RegExp(r'^(rgba?\([^)]*\)|#[0-9a-fA-F]+|transparent|[Aa]qua|[Ll]ightgreen|[Ll]ightblue|[Ll]ightyellow)\s+');
+final _boxColor = RegExp(
+  r'^(rgba?\([^)]*\)|#[0-9a-fA-F]+|transparent|[Aa]qua|[Ll]ightgreen|[Ll]ightblue|[Ll]ightyellow)\s+',
+);
 final _autonumber = RegExp(r'^autonumber\b\s*(.*)$');
 final _number = RegExp(r'\d+');
 final _titleDecl = RegExp(r'^title\s*:?\s+(.*)$');
 final _accessibility = RegExp(r'^acc(Title|Descr)\s*[:{]');
 final _linkMetadata = RegExp(r'^(links?|properties|details)\s+');
 final _alias = RegExp(r'^(.+?)\s+as\s+(.+)$');
+final _participantMetadata = RegExp(r'^(.+?)\s*@\{(.*)\}$');
 final _wrapDirective = RegExp(r'^:?(wrap|nowrap):');
 
 class _SequenceParser {
@@ -101,7 +108,8 @@ class _SequenceParser {
   final _boxes = <SeqBox>[];
 
   /// Stack of open boxes being filled (label, color, members).
-  final _openBoxStack = <({String label, String? color, List<String> members})>[];
+  final _openBoxStack =
+      <({String label, String? color, List<String> members})>[];
 
   SequenceDiagram parse() {
     title = frontTitle;
@@ -117,8 +125,10 @@ class _SequenceParser {
       if (line.isEmpty) continue;
       if (!seenHeader) {
         if (!_header.hasMatch(line)) {
-          throw MermaidParseException('expected "sequenceDiagram" header',
-              line: i + 1);
+          throw MermaidParseException(
+            'expected "sequenceDiagram" header',
+            line: i + 1,
+          );
         }
         seenHeader = true;
         continue;
@@ -129,8 +139,7 @@ class _SequenceParser {
       throw const MermaidParseException('empty sequence diagram source');
     }
     if (_blockStack.isNotEmpty) {
-      throw MermaidParseException(
-          'unclosed "${_blockStack.last.name}" block');
+      throw MermaidParseException('unclosed "${_blockStack.last.name}" block');
     }
     return SequenceDiagram(
       participants: participants,
@@ -149,7 +158,7 @@ class _SequenceParser {
         ? _participantDecl.firstMatch(line)
         : null;
     if (m != null && !line.contains(_anyArrow)) {
-      _declareParticipant(m.group(2)!.trim(), isActor: m.group(1) == 'actor');
+      _declareParticipant(m.group(2)!.trim(), keyword: m.group(1)!);
       return;
     }
 
@@ -157,8 +166,7 @@ class _SequenceParser {
     // to begin at this point.
     m = line.startsWith('create') ? _createDecl.firstMatch(line) : null;
     if (m != null) {
-      final id =
-          _declareParticipant(m.group(2)!.trim(), isActor: m.group(1) == 'actor');
+      final id = _declareParticipant(m.group(2)!.trim(), keyword: m.group(1)!);
       events.add(SeqCreate(id));
       return;
     }
@@ -190,20 +198,24 @@ class _SequenceParser {
       final targets = m.group(2)!.split(',').map((s) => s.trim()).toList();
       if (placement != NotePlacement.over && targets.length > 1) {
         throw MermaidParseException(
-            'only "Note over" may span two participants', line: n);
+          'only "Note over" may span two participants',
+          line: n,
+        );
       }
       for (final t in targets) {
         _ensureParticipant(t);
       }
       final content = _parseWrappedText(m.group(3)!);
-      events.add(SeqNote(
-        placement: placement,
-        target: targets[0],
-        target2: targets.length > 1 ? targets[1] : null,
-        text: content.text,
-        wrap: content.wrap,
-        wrapSpecified: content.wrapSpecified,
-      ));
+      events.add(
+        SeqNote(
+          placement: placement,
+          target: targets[0],
+          target2: targets.length > 1 ? targets[1] : null,
+          text: content.text,
+          wrap: content.wrap,
+          wrapSpecified: content.wrapSpecified,
+        ),
+      );
       return;
     }
 
@@ -222,9 +234,11 @@ class _SequenceParser {
       };
       final rest = _normalizeText(m.group(2)!);
       _blockStack.add(kind);
-      events.add(kind == SeqBlockKind.rect
-          ? SeqBlockStart(kind, '', color: rest.isEmpty ? null : rest)
-          : SeqBlockStart(kind, rest));
+      events.add(
+        kind == SeqBlockKind.rect
+            ? SeqBlockStart(kind, '', color: rest.isEmpty ? null : rest)
+            : SeqBlockStart(kind, rest),
+      );
       return;
     }
 
@@ -240,7 +254,9 @@ class _SequenceParser {
       };
       if (_blockStack.isEmpty || _blockStack.last != expected) {
         throw MermaidParseException(
-            '"$keyword" outside of ${expected.name} block', line: n);
+          '"$keyword" outside of ${expected.name} block',
+          line: n,
+        );
       }
       events.add(SeqBlockDivider(_normalizeText(m.group(2)!)));
       return;
@@ -255,7 +271,11 @@ class _SequenceParser {
         color = cm.group(1);
         rest = rest.substring(cm.end).trim();
       }
-      _openBoxStack.add((label: _normalizeText(rest), color: color, members: []));
+      _openBoxStack.add((
+        label: _normalizeText(rest),
+        color: color,
+        members: [],
+      ));
       return;
     }
 
@@ -263,7 +283,9 @@ class _SequenceParser {
       if (_openBoxStack.isNotEmpty) {
         final b = _openBoxStack.removeLast();
         if (b.members.isNotEmpty) {
-          _boxes.add(SeqBox(label: b.label, members: b.members, color: b.color));
+          _boxes.add(
+            SeqBox(label: b.label, members: b.members, color: b.color),
+          );
         }
         return;
       }
@@ -282,11 +304,13 @@ class _SequenceParser {
         events.add(const SeqAutonumber(on: false));
       } else {
         final nums = _number.allMatches(rest).toList();
-        events.add(SeqAutonumber(
-          on: true,
-          start: nums.isNotEmpty ? int.parse(nums[0].group(0)!) : null,
-          step: nums.length > 1 ? int.parse(nums[1].group(0)!) : null,
-        ));
+        events.add(
+          SeqAutonumber(
+            on: true,
+            start: nums.isNotEmpty ? int.parse(nums[0].group(0)!) : null,
+            step: nums.length > 1 ? int.parse(nums[1].group(0)!) : null,
+          ),
+        );
       }
       return;
     }
@@ -335,20 +359,24 @@ class _SequenceParser {
         msg = '';
       }
       if (to.isEmpty || _hasActorTerminator(to)) {
-        throw MermaidParseException('expected participant after arrow',
-            line: n);
+        throw MermaidParseException(
+          'expected participant after arrow',
+          line: n,
+        );
       }
       _ensureParticipant(from);
       _ensureParticipant(to);
       final content = _parseWrappedText(msg);
-      events.add(SeqMessage(
-        from: from,
-        to: to,
-        arrow: arrow,
-        text: content.text,
-        wrap: content.wrap,
-        wrapSpecified: content.wrapSpecified,
-      ));
+      events.add(
+        SeqMessage(
+          from: from,
+          to: to,
+          arrow: arrow,
+          text: content.text,
+          wrap: content.wrap,
+          wrapSpecified: content.wrapSpecified,
+        ),
+      );
       // `A->>+B` activates the receiver, `B-->>-A` deactivates the sender
       // (upstream signal rules).
       if (suffix == '+') _activation(to, active: true, lineNo: n);
@@ -364,31 +392,110 @@ class _SequenceParser {
     if (depth < 0) {
       // Mirrors upstream's "Trying to inactivate an inactive participant".
       throw MermaidParseException(
-          'trying to deactivate inactive participant "$id"', line: lineNo);
+        'trying to deactivate inactive participant "$id"',
+        line: lineNo,
+      );
     }
     _activationDepth[id] = depth;
     events.add(SeqActivation(id, active: active));
   }
 
-  String _declareParticipant(String decl, {required bool isActor}) {
+  /// Declares a participant from `participant ...` / `actor ...`: an id,
+  /// an optional `@{ ... }` metadata object right after it (upstream
+  /// `actor_with_config`) and an optional `as` alias.
+  String _declareParticipant(String decl, {required String keyword}) {
     final asMatch = _alias.firstMatch(decl);
-    final id = (asMatch != null ? asMatch.group(1)! : decl).trim();
-    final label =
-        _normalizeText((asMatch != null ? asMatch.group(2)! : decl).trim());
+    var id = (asMatch != null ? asMatch.group(1)! : decl).trim();
+    String? alias = asMatch?.group(2);
+    SeqParticipantType? metadataType;
+    final metadataMatch = _participantMetadata.firstMatch(id);
+    if (metadataMatch != null) {
+      id = metadataMatch.group(1)!.trim();
+      final metadata = _parseMetadata(metadataMatch.group(2)!);
+      // An unknown type falls back to the keyword's shape.
+      metadataType = SeqParticipantType.byName(metadata['type'] ?? '');
+      alias ??= metadata['alias'];
+    }
+    final label = _normalizeText((alias ?? id).trim());
     final existing = participants[id];
+    final keywordType = keyword == 'actor'
+        ? SeqParticipantType.actor
+        : SeqParticipantType.participant;
     participants[id] = SeqParticipant(
       id: id,
       label: label,
-      isActor: isActor || (existing?.isActor ?? false),
+      type:
+          metadataType ??
+          (keywordType == SeqParticipantType.actor
+              ? keywordType
+              : existing?.type ?? keywordType),
     );
     _addToOpenBox(id);
     return id;
   }
 
+  /// Reads the flat `key: value` pairs of a participant metadata object
+  /// (the YAML flow mapping between `@{` and `}`). Keys and values may be
+  /// quoted with `"` or `'`.
+  Map<String, String> _parseMetadata(String body) {
+    final pairs = <String>[];
+    var current = StringBuffer();
+    String? quote;
+    for (final ch in body.split('')) {
+      if (quote != null) {
+        if (ch == quote) quote = null;
+        current.write(ch);
+      } else if (ch == '"' || ch == "'") {
+        quote = ch;
+        current.write(ch);
+      } else if (ch == ',' || ch == '\n') {
+        pairs.add(current.toString());
+        current = StringBuffer();
+      } else {
+        current.write(ch);
+      }
+    }
+    pairs.add(current.toString());
+    String unquote(String v) {
+      final t = v.trim();
+      if (t.length >= 2 &&
+          (t.startsWith('"') && t.endsWith('"') ||
+              t.startsWith("'") && t.endsWith("'"))) {
+        return t.substring(1, t.length - 1);
+      }
+      return t;
+    }
+
+    final out = <String, String>{};
+    for (final pair in pairs) {
+      // The key ends at the first `:` outside quotes.
+      var colon = -1;
+      String? q;
+      for (var i = 0; i < pair.length; i++) {
+        final ch = pair[i];
+        if (q != null) {
+          if (ch == q) q = null;
+        } else if (ch == '"' || ch == "'") {
+          q = ch;
+        } else if (ch == ':') {
+          colon = i;
+          break;
+        }
+      }
+      if (colon < 0) continue;
+      out[unquote(pair.substring(0, colon))] = unquote(
+        pair.substring(colon + 1),
+      );
+    }
+    return out;
+  }
+
   String _ensureParticipant(String id) {
     final isNew = !participants.containsKey(id);
     participants.putIfAbsent(
-        id, () => SeqParticipant(id: id, label: _normalizeText(id)));
+      id,
+      () => SeqParticipant(id: id, label: _normalizeText(id)),
+    );
     if (isNew) _addToOpenBox(id);
     return id;
   }
@@ -405,9 +512,7 @@ class _SequenceParser {
       out = out.substring(1, out.length - 1);
     }
     if (!out.contains('<')) return out.trim();
-    return out
-        .replaceAll(htmlLineBreak, '\n')
-        .trim();
+    return out.replaceAll(htmlLineBreak, '\n').trim();
   }
 
   ({String text, bool wrap, bool wrapSpecified}) _parseWrappedText(

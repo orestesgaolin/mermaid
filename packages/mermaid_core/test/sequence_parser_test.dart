@@ -22,18 +22,52 @@ void main() {
       final d = parse('participant A as Alice in Wonderland\nA->B: hi');
       expect(d.participants['A']!.label, 'Alice in Wonderland');
     });
+    test('participant type metadata object', () {
+      final d = parse(
+        'participant DB@{ "type": "database" }\n'
+        'participant Q @{ type: queue, alias: "My Queue" }\n'
+        'participant S@{"type":"collections"} as Store\n'
+        'actor C@{ "type": "control" }\n'
+        'participant X@{ "type": "bogus" }\n'
+        'participant Y as Why@{ "type": "entity" }\n'
+        'DB->>Q: hi',
+      );
+      expect(d.participants.keys, ['DB', 'Q', 'S', 'C', 'X', 'Y']);
+      expect(d.participants['DB']!.type, SeqParticipantType.database);
+      expect(d.participants['DB']!.label, 'DB');
+      expect(d.participants['Q']!.type, SeqParticipantType.queue);
+      expect(d.participants['Q']!.label, 'My Queue');
+      expect(d.participants['S']!.type, SeqParticipantType.collections);
+      expect(d.participants['S']!.label, 'Store');
+      // The metadata type wins over the keyword.
+      expect(d.participants['C']!.type, SeqParticipantType.control);
+      expect(d.participants['X']!.type, SeqParticipantType.participant);
+      // After `as`, the metadata is part of the alias, as in mermaid.js.
+      expect(d.participants['Y']!.type, SeqParticipantType.participant);
+      expect(d.participants['Y']!.label, 'Why@{ "type": "entity" }');
+    });
+    test('create participant with a type', () {
+      final d = parse(
+        'A->>B: hi\ncreate participant E@{ "type": "entity" }\nB->>E: new',
+      );
+      expect(d.participants.keys, ['A', 'B', 'E']);
+      expect(d.participants['E']!.type, SeqParticipantType.entity);
+    });
     test('actor keyword', () {
       final d = parse('actor Alice\nAlice->Bob: hi');
       expect(d.participants['Alice']!.isActor, isTrue);
       expect(d.participants['Bob']!.isActor, isFalse);
     });
     test('create participant registers', () {
-      final d = parse('Alice->Bob: hi\ncreate participant Carl\nAlice->Carl: hi');
+      final d = parse(
+        'Alice->Bob: hi\ncreate participant Carl\nAlice->Carl: hi',
+      );
       expect(d.participants.keys, contains('Carl'));
     });
     test('box groups are tolerated', () {
       final d = parse(
-          'box Group A\nparticipant A\nparticipant B\nend\nA->B: hi');
+        'box Group A\nparticipant A\nparticipant B\nend\nA->B: hi',
+      );
       expect(d.participants.keys, ['A', 'B']);
       expect(d.events.whereType<SeqMessage>().length, 1);
     });
@@ -93,8 +127,10 @@ void main() {
     });
     test('statement order preserved', () {
       final d = parse('A->>B: one\nB-->>A: two\nA-xC: three');
-      final texts =
-          d.events.whereType<SeqMessage>().map((m) => m.text).toList();
+      final texts = d.events
+          .whereType<SeqMessage>()
+          .map((m) => m.text)
+          .toList();
       expect(texts, ['one', 'two', 'three']);
     });
   });
@@ -125,8 +161,10 @@ void main() {
       expect(d.events.whereType<SeqActivation>().length, 4);
     });
     test('deactivating inactive participant throws', () {
-      expect(() => parse('A->>B: go\ndeactivate B'),
-          throwsA(isA<MermaidParseException>()));
+      expect(
+        () => parse('A->>B: go\ndeactivate B'),
+        throwsA(isA<MermaidParseException>()),
+      );
     });
   });
 
@@ -177,34 +215,46 @@ void main() {
       expect(d.events.whereType<SeqBlockDivider>().single.label, 'two');
     });
     test('critical/option', () {
-      final d = parse('critical connect\nA->>B: a\noption timeout\nA->>B: b\nend');
+      final d = parse(
+        'critical connect\nA->>B: a\noption timeout\nA->>B: b\nend',
+      );
       expect((d.events.first as SeqBlockStart).kind, SeqBlockKind.critical);
     });
     test('opt and break', () {
-      expect((parse('opt maybe\nA->>B: a\nend').events.first as SeqBlockStart)
-          .kind, SeqBlockKind.opt);
-      expect((parse('break oops\nA->>B: a\nend').events.first as SeqBlockStart)
-          .kind, SeqBlockKind.breakBlock);
+      expect(
+        (parse('opt maybe\nA->>B: a\nend').events.first as SeqBlockStart).kind,
+        SeqBlockKind.opt,
+      );
+      expect(
+        (parse('break oops\nA->>B: a\nend').events.first as SeqBlockStart).kind,
+        SeqBlockKind.breakBlock,
+      );
     });
     test('rect with color', () {
-      final start = parse('rect rgb(200, 220, 255)\nA->>B: a\nend')
-          .events.first as SeqBlockStart;
+      final start =
+          parse('rect rgb(200, 220, 255)\nA->>B: a\nend').events.first
+              as SeqBlockStart;
       expect(start.kind, SeqBlockKind.rect);
       expect(start.color, 'rgb(200, 220, 255)');
     });
     test('nesting', () {
       final d = parse(
-          'loop outer\nalt x\nA->>B: a\nelse y\nA->>B: b\nend\nend');
+        'loop outer\nalt x\nA->>B: a\nelse y\nA->>B: b\nend\nend',
+      );
       expect(d.events.whereType<SeqBlockStart>().length, 2);
       expect(d.events.whereType<SeqBlockEnd>().length, 2);
     });
     test('else outside alt throws', () {
-      expect(() => parse('loop x\nelse y\nend'),
-          throwsA(isA<MermaidParseException>()));
+      expect(
+        () => parse('loop x\nelse y\nend'),
+        throwsA(isA<MermaidParseException>()),
+      );
     });
     test('unclosed block throws', () {
-      expect(() => parse('loop x\nA->>B: a'),
-          throwsA(isA<MermaidParseException>()));
+      expect(
+        () => parse('loop x\nA->>B: a'),
+        throwsA(isA<MermaidParseException>()),
+      );
     });
   });
 
@@ -229,7 +279,8 @@ Note over B:nowrap: a long unwrapped note
       expect(a.start, isNull);
     });
     test('autonumber with start and step', () {
-      final a = parse('autonumber 10 5\nA->>B: x').events.first as SeqAutonumber;
+      final a =
+          parse('autonumber 10 5\nA->>B: x').events.first as SeqAutonumber;
       expect(a.start, 10);
       expect(a.step, 5);
     });
@@ -242,7 +293,8 @@ Note over B:nowrap: a long unwrapped note
     });
     test('frontmatter title', () {
       final d = parseSequence(
-          '---\ntitle: Front Title\n---\nsequenceDiagram\nA->>B: x');
+        '---\ntitle: Front Title\n---\nsequenceDiagram\nA->>B: x',
+      );
       expect(d.title, 'Front Title');
     });
     test('comments ignored', () {
@@ -255,19 +307,23 @@ Note over B:nowrap: a long unwrapped note
     });
     test('init directive stripped', () {
       final d = parseSequence(
-          '%%{init: {"theme": "dark"}}%%\nsequenceDiagram\nA->>B: x');
+        '%%{init: {"theme": "dark"}}%%\nsequenceDiagram\nA->>B: x',
+      );
       expect(d.events.whereType<SeqMessage>().length, 1);
     });
     test('garbage statement throws with line number', () {
       expect(
         () => parse('A->>B: ok\nthis is nonsense'),
-        throwsA(isA<MermaidParseException>()
-            .having((e) => e.line, 'line', isNotNull)),
+        throwsA(
+          isA<MermaidParseException>().having((e) => e.line, 'line', isNotNull),
+        ),
       );
     });
     test('non-sequence source throws', () {
-      expect(() => parseSequence('graph TD\nA-->B'),
-          throwsA(isA<MermaidParseException>()));
+      expect(
+        () => parseSequence('graph TD\nA-->B'),
+        throwsA(isA<MermaidParseException>()),
+      );
     });
   });
 }
