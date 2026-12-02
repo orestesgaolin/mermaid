@@ -19,21 +19,6 @@ Graph feasibleTree(Graph g) {
 }
 
 int tightTree(Graph t, Graph g) {
-  // dfs(String v) {
-  //   for (var e in (g.nodeEdges(v) ?? [])) {
-  //     var edgeV = e.v;
-  //     var w = (v == edgeV) ? e.w : edgeV;
-  //     if (!t.hasNode(w)) {
-  //       var vv = slack(g, e);
-  //       if (vv.isNaN || vv.toInt() == 0) {
-  //         t.setNode(w, Props());
-  //         t.setEdge2(v, w, value: Props());
-  //         dfs(w);
-  //       }
-  //     }
-  //   }
-  // }
-
   dfs(String v) {
     List<String> stack = [v];
     while (stack.isNotEmpty) {
