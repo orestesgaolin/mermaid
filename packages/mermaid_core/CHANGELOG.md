@@ -1,4 +1,4 @@
-## Unreleased
+## 0.6.0
 
 Fixes found by comparing 57 real-world diagrams from public repositories with
 mermaid.js 11.17.2:
