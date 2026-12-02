@@ -98,6 +98,31 @@ void main() {
     });
   });
 
+  // Chrome `measureText` of the font mermaid-cli 12 embeds, at 14 px.
+  group('approximate Recursive metrics', () {
+    for (final (text, weight, chrome) in [
+      ('Hello World', 400, 81.059),
+      ('Shared Business Logic Server', 400, 204.257),
+      ('Vehicle', 700, 50.679),
+      ('Requirement name', 700, 129.498),
+    ]) {
+      test('"$text" at $weight', () {
+        final width = _measurer
+            .measure(
+              text,
+              TextStyleSpec(
+                fontFamily: MermaidTheme.reduxColorTheme.fontFamily,
+                fontSize: 14,
+                fontWeight: weight,
+              ),
+            )
+            .width;
+        // Integer advances summed without kerning, then rounded up.
+        expect(width, inInclusiveRange(chrome, chrome + 2));
+      });
+    }
+  });
+
   group('layout', () {
     String geometry(Mermaid m, String source) =>
         sceneGeometry(m.render(source));

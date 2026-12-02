@@ -24,7 +24,9 @@ class ApproximateTextMeasurer implements TextMeasurer {
 
   @override
   Size measure(String text, TextStyleSpec style, {double? maxWidth}) {
-    final boldFactor = style.fontWeight >= 600 ? 1.07 : 1.0;
+    // Recursive has measured tables for both weights it ships in.
+    final boldFactor =
+        style.fontWeight >= 600 && !_isRecursive(style.fontFamily) ? 1.07 : 1.0;
     // Most labels are one line without a width limit: measure them without
     // splitting.
     if (maxWidth == null && !_hasNewline(text)) {
@@ -75,7 +77,15 @@ class ApproximateTextMeasurer implements TextMeasurer {
             ? katexMainMetrics
             : null;
     var w = 0.0;
-    if (katex == null) {
+    if (_isRecursive(fam)) {
+      final table = style.fontWeight >= 600
+          ? _recursiveBoldAdvances
+          : _recursiveRegularAdvances;
+      for (var i = 0; i < line.length; i++) {
+        final unit = line.codeUnitAt(i);
+        w += unit >= 32 && unit < 127 ? table[unit - 32] : _advance(unit);
+      }
+    } else if (katex == null) {
       for (var i = 0; i < line.length; i++) {
         w += _advance(line.codeUnitAt(i));
       }
@@ -87,6 +97,16 @@ class ApproximateTextMeasurer implements TextMeasurer {
       }
     }
     return w * style.fontSize;
+  }
+
+  /// Whether [fontFamily] (a CSS family list) starts with Recursive, the
+  /// mermaid.js 12 `redux-color` font.
+  static bool _isRecursive(String fontFamily) {
+    final first = fontFamily.split(',').first.trim().toLowerCase();
+    return first == '"recursive variable"' ||
+        first == "'recursive variable'" ||
+        first == 'recursive variable' ||
+        first == 'recursive';
   }
 
   static bool _hasNewline(String text) {
@@ -112,6 +132,39 @@ class ApproximateTextMeasurer implements TextMeasurer {
     }
     return 0.6;
   }
+
+  // Recursive Sans Linear advances (em) for ASCII 32..126 at weights 400 and
+  // 700, read from the static instances mermaid_flutter bundles
+  // (@fontsource-variable/recursive 5.3.0, OFL-1.1).
+  static const List<double> _recursiveRegularAdvances = [
+    0.300, 0.350, 0.600, 0.600, 0.600, 0.600, 0.600, 0.350, // space ! " # $ % & '
+    0.400, 0.400, 0.600, 0.600, 0.350, 0.450, 0.350, 0.600, // ( ) * + , - . /
+    0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, // 0 1 2 3 4 5 6 7
+    0.600, 0.600, 0.350, 0.350, 0.600, 0.600, 0.600, 0.600, // 8 9 : ; < = > ?
+    1.050, 0.650, 0.600, 0.600, 0.650, 0.550, 0.550, 0.650, // @ A B C D E F G
+    0.650, 0.500, 0.500, 0.600, 0.550, 0.800, 0.650, 0.650, // H I J K L M N O
+    0.600, 0.650, 0.600, 0.600, 0.600, 0.650, 0.650, 0.950, // P Q R S T U V W
+    0.600, 0.650, 0.600, 0.450, 0.600, 0.450, 0.600, 0.600, // X Y Z [ \ ] ^ _
+    0.350, 0.600, 0.600, 0.500, 0.600, 0.600, 0.400, 0.600, // ` a b c d e f g
+    0.600, 0.350, 0.350, 0.600, 0.350, 0.850, 0.600, 0.600, // h i j k l m n o
+    0.600, 0.600, 0.450, 0.550, 0.500, 0.600, 0.600, 0.800, // p q r s t u v w
+    0.600, 0.600, 0.550, 0.550, 0.300, 0.550, 0.600, // x y z { | } ~
+  ];
+
+  static const List<double> _recursiveBoldAdvances = [
+    0.300, 0.350, 0.600, 0.600, 0.600, 0.600, 0.600, 0.350, // space ! " # $ % & '
+    0.400, 0.400, 0.600, 0.600, 0.350, 0.450, 0.350, 0.600, // ( ) * + , - . /
+    0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, // 0 1 2 3 4 5 6 7
+    0.600, 0.600, 0.350, 0.350, 0.600, 0.600, 0.600, 0.600, // 8 9 : ; < = > ?
+    1.050, 0.650, 0.600, 0.600, 0.650, 0.550, 0.550, 0.650, // @ A B C D E F G
+    0.650, 0.500, 0.500, 0.600, 0.550, 0.800, 0.650, 0.650, // H I J K L M N O
+    0.600, 0.650, 0.600, 0.600, 0.600, 0.650, 0.650, 0.950, // P Q R S T U V W
+    0.600, 0.650, 0.600, 0.450, 0.600, 0.450, 0.600, 0.600, // X Y Z [ \ ] ^ _
+    0.350, 0.600, 0.600, 0.500, 0.600, 0.600, 0.400, 0.600, // ` a b c d e f g
+    0.600, 0.350, 0.350, 0.600, 0.350, 0.850, 0.600, 0.600, // h i j k l m n o
+    0.600, 0.600, 0.450, 0.550, 0.500, 0.600, 0.600, 0.800, // p q r s t u v w
+    0.600, 0.600, 0.550, 0.550, 0.300, 0.550, 0.600, // x y z { | } ~
+  ];
 
   // Helvetica AFM advances (per mille of em) for ASCII 32..126, /1000.
   static const List<double> _asciiAdvances = [

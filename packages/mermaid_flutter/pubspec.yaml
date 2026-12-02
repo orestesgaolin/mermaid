@@ -44,3 +44,15 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+
+flutter:
+  # Recursive (Sans Linear), the mermaid.js 12 `redux-color` font. Static
+  # Latin and Latin Extended instances of @fontsource-variable/recursive
+  # 5.3.0, the files mermaid-cli embeds. SIL Open Font License 1.1, see
+  # fonts/OFL.txt.
+  fonts:
+    - family: Recursive
+      fonts:
+        - asset: fonts/Recursive-Regular.ttf
+        - asset: fonts/Recursive-Bold.ttf
+          weight: 700

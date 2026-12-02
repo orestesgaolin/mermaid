@@ -6,7 +6,13 @@ import 'package:mermaid_core/mermaid_core.dart';
 import 'package:test/test.dart';
 
 const _measurer = ApproximateTextMeasurer();
-const _renderer = Mermaid(measurer: _measurer);
+// Expected wraps were checked against mermaid.js 11 metrics (trebuchet,
+// 16 px); pin the classic appearance so the Recursive font does not move
+// them.
+const _renderer = Mermaid(
+  measurer: _measurer,
+  appearance: MermaidAppearance.classic,
+);
 
 SceneGroup? _find(List<SceneNode> nodes, String id) {
   for (final node in nodes) {
