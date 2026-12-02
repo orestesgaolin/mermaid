@@ -15,8 +15,9 @@ import 'class_model.dart';
 final _classHeader = RegExp(r'^classDiagram(-v2)?\b');
 final _annotationLine = RegExp(r'^<<\s*(.+?)\s*>>$');
 final _namespaceOpen = RegExp(r'^namespace\s+([^\s{\[]+)\s*(?:\["([^"]*)"\])?\s*\{$');
-final _classDecl = RegExp(r'^class\s+([^\s{:\[]+)\s*(\["([^"]*)"\])?\s*([^{]*?)\s*(\{)?\s*$');
-final _classCssShorthand = RegExp(r'^class\s+([^\s:]+):::(\S+)\s*$');
+final _classDecl = RegExp(r'^class\s+([^{:\[]+?)\s*(\["([^"]*)"\])?\s*(\{)?\s*$');
+final _classCssShorthand = RegExp(r'^class\s+([^:]+?):::(\S+)\s*$');
+final _whitespace = RegExp(r'\s+');
 final _directionLine = RegExp(r'^direction\s+(TB|TD|BT|LR|RL)\s*$');
 final _annotationFor = RegExp(r'^<<\s*(.+?)\s*>>\s+(\S+)\s*$');
 final _noteForClass = RegExp(r'^note\s+for\s+(\S+)\s+"([^"]*)"\s*$');
@@ -134,31 +135,41 @@ class _ClassParser {
       return;
     }
 
-    m = _classDecl.firstMatch(line);
-    if (m != null && !m.group(4)!.startsWith(':')) {
-      final id = _stripGenerics(m.group(1)!);
-      final node = _ensure(m.group(1)!);
-      if (m.group(3) != null) {
-        classes[id] = node.copyWith(label: _normalize(m.group(3)!));
-      } else if (m.group(4)!.isNotEmpty) {
-        // Trailing generic text: `class People List~List~Person~~` displays
-        // the full converted text as the label.
-        classes[id] = node.copyWith(
-            label: LabelText(
-                _convertGenerics('${m.group(1)!} ${m.group(4)!}'.trim())));
-      }
-      if (m.group(5) != null) _openClass = id;
-      if (_namespaceStack.isNotEmpty) _namespaceStack.last.$3.add(id);
-      return;
-    }
-
     // `class X:::cssClass`
     m = _classCssShorthand.firstMatch(line);
     if (m != null) {
-      final node = _ensure(m.group(1)!);
+      final node = _ensure(_joinClassName(m.group(1)!));
       classes[node.id] =
           node.copyWith(cssClasses: [...node.cssClasses, m.group(2)!]);
       if (_namespaceStack.isNotEmpty) _namespaceStack.last.$3.add(node.id);
+      return;
+    }
+
+    m = _classDecl.firstMatch(line);
+    if (m != null) {
+      final rawName = m.group(1)!;
+      final words = rawName.split(_whitespace);
+      final String id;
+      if (words.length > 1 && '~'.allMatches(rawName).length > 2) {
+        // `class People List~List~Person~~`: mermaid.js rejects nested
+        // generics after a space; keep the first word as the id and show
+        // the full converted text.
+        id = _stripGenerics(words.first);
+        final node = _ensure(words.first);
+        classes[id] = node.copyWith(
+            label: LabelText(_convertGenerics(words.join(' '))));
+      } else {
+        // mermaid.js skips whitespace between the tokens of a class name:
+        // `class C3 hot` declares the class `C3hot`.
+        final name = words.join();
+        id = _stripGenerics(name);
+        _ensure(name);
+      }
+      if (m.group(3) != null) {
+        classes[id] = classes[id]!.copyWith(label: _normalize(m.group(3)!));
+      }
+      if (m.group(4) != null) _openClass = id;
+      if (_namespaceStack.isNotEmpty) _namespaceStack.last.$3.add(id);
       return;
     }
 
@@ -287,11 +298,18 @@ class _ClassParser {
       '()' => RelationEnd.lollipop,
       _ => RelationEnd.none,
     };
-    final from = _ensure(m.group(1)!);
-    final to = _ensure(m.group(7)!);
+    // A lollipop end facing a plain end names an interface, not a class
+    // (upstream `classDb.ts` `addRelation`): only the other end is a class.
+    final fromInterface =
+        endFrom == RelationEnd.lollipop && endTo == RelationEnd.none;
+    final toInterface = !fromInterface &&
+        endTo == RelationEnd.lollipop &&
+        endFrom == RelationEnd.none;
+    final from = fromInterface ? m.group(1)! : _ensure(m.group(1)!).id;
+    final to = toInterface ? m.group(7)! : _ensure(m.group(7)!).id;
     relations.add(ClassRelation(
-      from: from.id,
-      to: to.id,
+      from: from,
+      to: to,
       endFrom: endFrom,
       endTo: endTo,
       dotted: m.group(4) == '..',
@@ -356,6 +374,10 @@ class _ClassParser {
     classes[node.id] =
         node.copyWith(annotations: [...node.annotations, annotation]);
   }
+
+  /// A class name as mermaid.js lexes it: whitespace between its tokens is
+  /// dropped.
+  String _joinClassName(String s) => s.trim().replaceAll(_whitespace, '');
 
   ClassNode _ensure(String rawId) {
     final id = _stripGenerics(rawId);

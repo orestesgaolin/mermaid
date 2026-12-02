@@ -12,12 +12,37 @@ import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
+import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import 'sequence_model.dart';
 
 // Hoisted so each pattern compiles once instead of on every call.
 final _leadingNumber = RegExp(r'^\s*(\d+(?:\.\d+)?)');
 final _whitespaceRun = RegExp(r'\s+');
+
+// mermaid.js 12 `neo` sequence constants (`sequence/actorBands.ts`,
+// `svgDraw.js`, `sequenceRenderer.ts`).
+const _neoFontSize = 16.0;
+
+/// Height of the band that holds an actor glyph (the stick figure) above
+/// its label (`GLYPH_BAND_HEIGHT`).
+const _neoGlyphBand = 44.0;
+
+/// `GLYPH_LABEL_GAP` + `LABEL_LIFELINE_GAP`.
+const _neoLabelGaps = 12.0;
+
+/// One line of 16px Recursive measures 18px in `calculateTextDimensions`.
+const _neoBandLineHeight = 18 / 16;
+const _neoActorRadius = 6.0;
+
+/// Message line ends pulled back toward the sender.
+const _neoMessageTrim = 3.0;
+
+/// Loop label tab height (`labelBoxHeight + 15`).
+const _neoLabelTabExtra = 15.0;
+
+/// Extra viewBox height below the bottom actors.
+const _neoBottomExtra = 30.0;
 
 /// Layout values resolved from `config.sequence`.
 class SequenceConfig {
@@ -165,11 +190,15 @@ RenderScene layoutSequence(
 }
 
 class _Column {
-  _Column(this.participant, this.boxWidth, this.labelSize);
+  _Column(this.participant, this.boxWidth, this.labelSize, this.slot);
 
   final SeqParticipant participant;
   final double boxWidth;
   final Size labelSize;
+
+  /// Palette slot: the position of the participant among the drawn ones
+  /// (upstream `actorKeys` index).
+  final int slot;
   double x = 0; // lifeline center
 }
 
@@ -201,7 +230,9 @@ class _SequenceLayout {
   _SequenceLayout(this.diagram, this.measurer, this.theme, this.config)
     : baseStyle = TextStyleSpec(
         fontFamily: theme.fontFamily,
-        fontSize: theme.fontSize,
+        // mermaid.js 12 sets every sequence text to 16px inline, whatever the
+        // root font size of the `redux-color` theme (14px) is.
+        fontSize: theme.look == MermaidLook.neo ? _neoFontSize : theme.fontSize,
       );
 
   final SequenceDiagram diagram;
@@ -230,7 +261,10 @@ class _SequenceLayout {
   double get _diagramMarginY => config.diagramMarginY;
   double get _actorMargin => config.actorMargin;
   double get _actorMinWidth => config.actorWidth;
-  double get _actorHeight => config.actorHeight;
+  late double _actorHeight = config.actorHeight;
+
+  /// The mermaid.js 12 `neo` look (`sequence/actorBands.ts`, `svgDraw.js`).
+  bool get _neo => theme.look == MermaidLook.neo;
   double get _boxMargin => config.boxMargin;
   double get _boxTextMargin => config.boxTextMargin;
   double get _noteMargin => config.noteMargin;
@@ -267,8 +301,11 @@ class _SequenceLayout {
     // a destroyed participant's lifeline ends.
     final createTop = <String, double>{};
     final destroyY = <String, double>{};
+    // Upstream `sequenceRenderer.ts`: the index starts at 1 and every
+    // message advances it, numbered or not, so `autonumber` switched on
+    // mid-diagram continues the count. `autonumber N [S]` restarts at N.
     var sourceAutonumber = false;
-    var autoValue = 0;
+    var autoValue = 1;
     var autoStep = 1;
 
     void includeInFrames(double x1, double x2) {
@@ -281,15 +318,18 @@ class _SequenceLayout {
       switch (event) {
         case SeqAutonumber():
           sourceAutonumber = event.on;
-          if (event.on) {
-            autoStep = event.step ?? 1;
-            autoValue = event.start != null ? event.start! - autoStep : 0;
+          // `msg.message.start || sequenceIndex`: 0 keeps the current value.
+          if (event.start case final start? when start != 0) {
+            autoValue = start;
           }
+          // `autonumber N` sets the step to 1; a bare `autonumber` keeps it.
+          final step = event.step ?? (event.start != null ? 1 : null);
+          if (step != null && step != 0) autoStep = step;
 
         case SeqMessage():
           final showNumber = sourceAutonumber || config.showSequenceNumbers;
-          autoValue += showNumber ? autoStep : 0;
           final number = showNumber ? autoValue : null;
+          autoValue += autoStep;
           if (event.from == event.to) {
             _selfMessage(event, number, includeInFrames);
           } else {
@@ -368,8 +408,15 @@ class _SequenceLayout {
           geometry: RectGeometry(
             Rect.fromLTWH(left, startY, _activationWidth, endY - startY),
           ),
-          fill: Fill(theme.activationBkgColor),
-          stroke: Stroke(color: theme.activationBorderColor),
+          fill: Fill(
+            paletteBackground(theme, columns[id]!.slot) ??
+                theme.activationBkgColor,
+          ),
+          stroke: Stroke(
+            color:
+                paletteBorder(theme, columns[id]!.slot) ??
+                theme.activationBorderColor,
+          ),
         ),
       );
     }
@@ -425,9 +472,7 @@ class _SequenceLayout {
 
     for (final id in order) {
       final col = columns[id]!;
-      final top = createTop[id] != null
-          ? createTop[id]! + _actorHeight
-          : topBoxBottom;
+      final top = _lifelineStart(col.participant, createTop[id] ?? 0);
       final bottom = destroyY[id] ?? bottomBoxTop;
       lifelines.add(
         SceneShape(
@@ -435,7 +480,8 @@ class _SequenceLayout {
             MoveTo(Point(col.x, top)),
             LineTo(Point(col.x, bottom)),
           ]),
-          stroke: Stroke(color: theme.actorLineColor, width: 0.5),
+          // Under `neo` the unscoped CSS `line{stroke-width:2px}` wins.
+          stroke: Stroke(color: theme.actorLineColor, width: _neo ? 2 : 0.5),
         ),
       );
       // Top box: at the create point for created participants, else the top.
@@ -498,10 +544,14 @@ class _SequenceLayout {
 
     final dx = _diagramMarginX / 2 - bounds.left;
     final dy = _diagramMarginY - bounds.top;
+    final bottomExtra = _neo && order.isNotEmpty ? _neoBottomExtra : 0.0;
     return RenderScene(
       size: Size(
         bounds.width + _diagramMarginX,
-        bounds.height + 2 * _diagramMarginY + config.bottomMarginAdj,
+        bounds.height +
+            2 * _diagramMarginY +
+            config.bottomMarginAdj +
+            bottomExtra,
       ),
       background: theme.background,
       nodes: [for (final n in nodes) translateSceneNode(n, dx, dy)],
@@ -528,11 +578,26 @@ class _SequenceLayout {
         _actorMinWidth,
         labelSize.width + 2 * _boxTextMargin * 2,
       );
+      columns[p.id] = _Column(p, w, labelSize, order.length);
       order.add(p.id);
-      columns[p.id] = _Column(p, w, labelSize);
     }
     if (order.isEmpty) {
       return;
+    }
+    if (_neo) {
+      // Band model: glyph band, gaps and the label, at least `height`. Every
+      // participant row takes the tallest one.
+      for (final col in columns.values) {
+        final label = measurer.measure(
+          col.participant.label,
+          actorStyle.copyWith(lineHeight: _neoBandLineHeight),
+          maxWidth: 200,
+        );
+        _actorHeight = math.max(
+          _actorHeight,
+          _neoGlyphBand + _neoLabelGaps + label.height,
+        );
+      }
     }
 
     // Per-actor max "message width" exactly like upstream
@@ -640,7 +705,12 @@ class _SequenceLayout {
       _actorHeight,
     );
     final children = <SceneNode>[];
-    if (p.isActor) {
+    final border = paletteBorder(theme, col.slot) ?? theme.actorBorder;
+    if (p.type != SeqParticipantType.participant && !p.isActor) {
+      children.addAll(_typedParticipant(col, top, isBottom: isBottom));
+    } else if (p.isActor && _neo) {
+      children.addAll(_neoStickFigure(col, top, isBottom: isBottom, border));
+    } else if (p.isActor) {
       // Stick figure above the name, matching svgDraw drawActorTypeActor
       // (default look, scale=1): head circle r=15 at top+10, torso top+25→+45,
       // arms horizontal at top+33 spanning ACTOR_TYPE_WIDTH (=36, ±18), legs
@@ -683,11 +753,13 @@ class _SequenceLayout {
         ),
       ]);
     } else {
+      final radius = _neo ? _neoActorRadius : 3.0;
       children.addAll([
         SceneShape(
-          geometry: RectGeometry(rect, rx: 3, ry: 3),
-          fill: Fill(theme.actorBkg),
-          stroke: Stroke(color: theme.actorBorder),
+          geometry: RectGeometry(rect, rx: radius, ry: radius),
+          fill: Fill(paletteBackground(theme, col.slot) ?? theme.actorBkg),
+          stroke: Stroke(color: border, width: _neo ? theme.strokeWidth : 1),
+          shadow: neoNodeShadow(theme),
         ),
         SceneText(
           text: p.label,
@@ -712,6 +784,360 @@ class _SequenceLayout {
         children: children,
       ),
     );
+  }
+
+  /// Vertical bands of a glyph participant under `neo`
+  /// (`sequence/actorBands.ts`): the glyph sits in a 44px band above the
+  /// label, the header row is aligned to the lifeline start, the footer row
+  /// to its top.
+  ({double glyphBottom, double labelCenter}) _neoBands(
+    _Column col,
+    double top, {
+    required bool isBottom,
+  }) {
+    final textHeight = measurer
+        .measure(
+          col.participant.label,
+          actorStyle.copyWith(lineHeight: _neoBandLineHeight),
+          maxWidth: 200,
+        )
+        .height;
+    if (isBottom) {
+      final glyphBottom = top + _neoLabelGaps / 2 + _neoGlyphBand;
+      return (
+        glyphBottom: glyphBottom,
+        labelCenter: glyphBottom + _neoLabelGaps / 2 + textHeight / 2,
+      );
+    }
+    final lifelineStart = top + _actorHeight;
+    return (
+      glyphBottom: lifelineStart - _neoLabelGaps - textHeight,
+      labelCenter: lifelineStart - _neoLabelGaps / 2 - textHeight / 2,
+    );
+  }
+
+  /// Where the lifeline of [p] starts below its top row. In the classic look
+  /// the glyph participants (`drawActorType*` in `svgDraw.js`) start it lower
+  /// than the 65px row.
+  double _lifelineStart(SeqParticipant p, double top) {
+    if (_neo) return top + _actorHeight;
+    final offset = switch (p.type) {
+      SeqParticipantType.boundary => 80.0,
+      SeqParticipantType.control ||
+      SeqParticipantType.entity ||
+      SeqParticipantType.database => 75.0,
+      _ => 0.0,
+    };
+    return top + math.max(_actorHeight, offset);
+  }
+
+  /// The mermaid.js participant types drawn with their own glyph
+  /// (`drawActorTypeBoundary`, `Control`, `Entity`, `Database`,
+  /// `Collections` and `Queue` in `svgDraw.js`). Under `neo` the glyphs use
+  /// the 44px band and the palette colours; the classic look keeps the
+  /// offsets mermaid.js 11 draws them at.
+  List<SceneNode> _typedParticipant(
+    _Column col,
+    double top, {
+    required bool isBottom,
+  }) {
+    final p = col.participant;
+    final cx = col.x;
+    final left = cx - col.boxWidth / 2;
+    final border =
+        (_neo ? paletteBorder(theme, col.slot) : null) ?? theme.actorBorder;
+    final background =
+        (_neo ? paletteBackground(theme, col.slot) : null) ?? theme.actorBkg;
+    // `.actor` shapes take the theme stroke width (1 classic, 2 neo); the
+    // `.actor-man` glyphs and every `line` take 2px.
+    final actorStroke = Stroke(
+      color: border,
+      width: _neo ? theme.strokeWidth : 1,
+    );
+    final manStroke = Stroke(color: border, width: 2);
+    final shadow = neoNodeShadow(theme);
+    final bands = _neo ? _neoBands(col, top, isBottom: isBottom) : null;
+    SceneText label(double centerX, double centerY) => SceneText(
+      text: p.label,
+      bounds: Rect.fromCenter(
+        Point(centerX, centerY),
+        col.labelSize.width,
+        col.labelSize.height,
+      ),
+      style: actorStyle,
+      color: theme.actorTextColor,
+    );
+    const r = 22.0;
+
+    switch (p.type) {
+      case SeqParticipantType.boundary:
+        final cy = bands != null ? bands.glyphBottom - r : top + 33;
+        return [
+          SceneShape(
+            geometry: PathGeometry([
+              MoveTo(Point(cx - r * 2.5, cy)),
+              LineTo(Point(cx - 15, cy)),
+              MoveTo(Point(cx - r * 2.5, cy - 10)),
+              LineTo(Point(cx - r * 2.5, cy + 10)),
+            ]),
+            stroke: manStroke,
+            shadow: shadow,
+          ),
+          SceneShape(
+            geometry: CircleGeometry(Point(cx, cy), r),
+            fill: Fill(background),
+            stroke: manStroke,
+            shadow: shadow,
+          ),
+          label(cx, bands?.labelCenter ?? top + (isBottom ? 68 : 68.5)),
+        ];
+
+      case SeqParticipantType.control:
+        final cy = bands != null ? bands.glyphBottom - r : top + 32;
+        // The `filled-head-control` marker on a zero-length line at the top
+        // of the circle: refX 11, refY 5.8, orient 172.5deg, scaled by the
+        // 2px line width.
+        const angle = 172.5 * math.pi / 180;
+        final cosA = math.cos(angle);
+        final sinA = math.sin(angle);
+        Point marker(double x, double y) {
+          final dx = (x - 11) * 2;
+          final dy = (y - 5.8) * 2;
+          return Point(
+            cx + dx * cosA - dy * sinA,
+            cy - r + dx * sinA + dy * cosA,
+          );
+        }
+
+        return [
+          SceneShape(
+            geometry: CircleGeometry(Point(cx, cy), r),
+            fill: Fill(background),
+            stroke: manStroke,
+            shadow: shadow,
+          ),
+          SceneShape(
+            geometry: PolygonGeometry([
+              marker(14.4, 5.6),
+              marker(7.2, 10.4),
+              marker(8.8, 5.6),
+              marker(7.2, 0.8),
+            ]),
+            fill: Fill(background),
+            stroke: Stroke(color: border, width: 2.4),
+          ),
+          label(cx, bands?.labelCenter ?? top + (isBottom ? 69 : 66.5)),
+        ];
+
+      case SeqParticipantType.entity:
+        final cy = bands != null
+            ? bands.glyphBottom - r
+            : top + (isBottom ? 32 : 31);
+        return [
+          SceneShape(
+            geometry: CircleGeometry(Point(cx, cy), r),
+            fill: Fill(background),
+            stroke: actorStroke,
+            shadow: shadow,
+          ),
+          SceneShape(
+            geometry: PathGeometry([
+              MoveTo(Point(cx - r, cy + r)),
+              LineTo(Point(cx + r, cy + r)),
+            ]),
+            stroke: Stroke(color: border, width: 2),
+            shadow: shadow,
+          ),
+          label(cx, bands?.labelCenter ?? top + (isBottom ? 69 : 68.5)),
+        ];
+
+      case SeqParticipantType.database:
+        final w = col.boxWidth / 3;
+        final rx = w / 2;
+        final ry = rx / (2.5 + w / 50);
+        final h = bands != null ? _neoGlyphBand : w;
+        final glyphTop = bands != null ? bands.glyphBottom - h : top + ry;
+        final topCenter = Point(cx, glyphTop + ry);
+        final bottomY = glyphTop + h - ry;
+        return [
+          SceneShape(
+            geometry: PathGeometry([
+              MoveTo(Point(cx - rx, topCenter.y)),
+              LineTo(Point(cx - rx, bottomY)),
+              ..._ellipseArc(Point(cx, bottomY), rx, ry, math.pi, 0),
+              LineTo(Point(cx + rx, topCenter.y)),
+              ..._ellipseArc(topCenter, rx, ry, 0, -math.pi),
+              const ClosePath(),
+            ]),
+            fill: Fill(background),
+            stroke: actorStroke,
+            shadow: shadow,
+          ),
+          SceneShape(
+            geometry: EllipseGeometry(topCenter, rx, ry),
+            fill: Fill(background),
+            stroke: actorStroke,
+          ),
+          label(cx, bands?.labelCenter ?? top + (isBottom ? 70 : 67.5)),
+        ];
+
+      case SeqParticipantType.collections:
+        // A second rect 6px down and left, drawn over the first one.
+        const offset = 6.0;
+        final h = _neo ? _actorHeight - offset : _actorHeight;
+        return [
+          for (final dx in const [0.0, -offset])
+            SceneShape(
+              geometry: RectGeometry(
+                Rect.fromLTWH(left + dx, top - dx, col.boxWidth, h),
+              ),
+              fill: Fill(background),
+              stroke: actorStroke,
+              shadow: shadow,
+            ),
+          label(cx - offset, top + offset + h / 2),
+        ];
+
+      case SeqParticipantType.queue:
+        // A horizontal cylinder: `ry = height / 2`, `rx = ry / (2.5 +
+        // height / 50)`, the right cap drawn as a full ellipse.
+        final h = _actorHeight;
+        final ry = h / 2;
+        final rx = ry / (2.5 + h / 50);
+        final cy = top + ry;
+        final right = left + col.boxWidth;
+        return [
+          SceneShape(
+            geometry: PathGeometry([
+              MoveTo(Point(left + rx, top)),
+              ..._ellipseArc(
+                Point(left + rx, cy),
+                rx,
+                ry,
+                -math.pi / 2,
+                -3 * math.pi / 2,
+              ),
+              LineTo(Point(right - rx, top + h)),
+              ..._ellipseArc(
+                Point(right - rx, cy),
+                rx,
+                ry,
+                math.pi / 2,
+                -math.pi / 2,
+              ),
+              const ClosePath(),
+            ]),
+            fill: Fill(background),
+            stroke: actorStroke,
+            shadow: shadow,
+          ),
+          SceneShape(
+            geometry: PathGeometry([
+              MoveTo(Point(right - rx, top)),
+              ..._ellipseArc(
+                Point(right - rx, cy),
+                rx,
+                ry,
+                -math.pi / 2,
+                -3 * math.pi / 2,
+              ),
+            ]),
+            stroke: actorStroke,
+          ),
+          label(cx, cy),
+        ];
+
+      case SeqParticipantType.participant || SeqParticipantType.actor:
+        return const [];
+    }
+  }
+
+  /// Cubic segments along the ellipse around [center] from angle [from] to
+  /// [to] (radians, y down), at most a quarter turn each. The path must
+  /// already be at the start point.
+  List<PathCommand> _ellipseArc(
+    Point center,
+    double rx,
+    double ry,
+    double from,
+    double to,
+  ) {
+    final segments = math.max(1, ((to - from).abs() / (math.pi / 2)).ceil());
+    final step = (to - from) / segments;
+    final k = 4 / 3 * math.tan(step / 4);
+    Point at(double a) =>
+        Point(center.x + rx * math.cos(a), center.y + ry * math.sin(a));
+    Point tangent(double a) => Point(-rx * math.sin(a), ry * math.cos(a));
+    return [
+      for (var i = 0; i < segments; i++)
+        () {
+          final a0 = from + step * i;
+          final a1 = a0 + step;
+          final p0 = at(a0);
+          final p1 = at(a1);
+          final t0 = tangent(a0);
+          final t1 = tangent(a1);
+          return CubicTo(
+            Point(p0.x + k * t0.x, p0.y + k * t0.y),
+            Point(p1.x - k * t1.x, p1.y - k * t1.y),
+            p1,
+          );
+        }(),
+    ];
+  }
+
+  /// The `neo` stick figure: the classic figure moved down 5px and scaled
+  /// into the 44px glyph band (`actorBands.ts`), label centred below it.
+  /// The bottom copy sits 6px lower, as mermaid.js 12.4.1 draws it.
+  List<SceneNode> _neoStickFigure(
+    _Column col,
+    double boxTop,
+    Color border, {
+    required bool isBottom,
+  }) {
+    const scale = _neoGlyphBand / 65;
+    final top = boxTop + (isBottom ? 6 : 0);
+    final cx = col.x;
+    double at(double classicY) => top + (classicY + 5) * scale;
+    const halfArm = 18 * scale;
+    final stroke = Stroke(color: border, width: theme.strokeWidth);
+    final label = measurer.measure(
+      col.participant.label,
+      actorStyle.copyWith(lineHeight: _neoBandLineHeight),
+      maxWidth: 200,
+    );
+    final labelCenterY =
+        top + _neoGlyphBand + _neoLabelGaps / 2 + label.height / 2;
+    return [
+      SceneShape(
+        geometry: PathGeometry([
+          MoveTo(Point(cx, at(25))),
+          LineTo(Point(cx, at(45))),
+          MoveTo(Point(cx - halfArm, at(33))),
+          LineTo(Point(cx + halfArm, at(33))),
+          MoveTo(Point(cx - halfArm, at(60))),
+          LineTo(Point(cx, at(45))),
+          MoveTo(Point(cx, at(45))),
+          LineTo(Point(cx + 16 * scale, at(60))),
+        ]),
+        stroke: stroke,
+      ),
+      SceneShape(
+        geometry: CircleGeometry(Point(cx, at(10)), 15 * scale),
+        stroke: stroke,
+        fill: Fill(theme.actorBkg),
+      ),
+      SceneText(
+        text: col.participant.label,
+        bounds: Rect.fromCenter(
+          Point(cx, labelCenterY),
+          col.labelSize.width,
+          col.labelSize.height,
+        ),
+        style: actorStyle,
+        color: theme.actorTextColor,
+      ),
+    ];
   }
 
   void _message(
@@ -751,7 +1177,14 @@ class _SequenceLayout {
     final x1 = edge(msg.from, fromCol);
     // Upstream stops the arrow on the target's activation-bar edge as well
     // (`stopx = isArrowToRight ? toLeft : toRight`), not on its lifeline.
-    final x2 = edge(msg.to, toCol);
+    var x2 = edge(msg.to, toCol);
+    // `neo` pulls the line end back toward the sender (not for `->`), and the
+    // start too for bidirectional arrows (`sequenceRenderer.ts:1912-1922`).
+    var lineStart = x1;
+    if (_neo && msg.arrow != SeqArrow.solidOpen) {
+      x2 -= dir * _neoMessageTrim;
+      if (msg.arrow.bidirectional) lineStart += dir * _neoMessageTrim;
+    }
     final children = <SceneNode>[];
 
     if (msg.text.isNotEmpty) {
@@ -777,18 +1210,23 @@ class _SequenceLayout {
 
     children.add(
       SceneShape(
-        geometry: PathGeometry([MoveTo(Point(x1, y)), LineTo(Point(x2, y))]),
+        geometry: PathGeometry([
+          MoveTo(Point(lineStart, y)),
+          LineTo(Point(x2, y)),
+        ]),
         stroke: Stroke(
           color: theme.signalColor,
           width: 1.5,
-          dash: msg.arrow.dotted ? const [2, 2] : null,
+          dash: msg.arrow.dotted ? _messageDash : null,
         ),
       ),
     );
 
     children.addAll(_head(msg.arrow, Point(x2, y), Point(dir, 0)));
     if (msg.arrow.bidirectional) {
-      children.addAll(_head(SeqArrow.solidArrow, Point(x1, y), Point(-dir, 0)));
+      children.addAll(
+        _head(SeqArrow.solidArrow, Point(lineStart, y), Point(-dir, 0)),
+      );
     }
     if (number != null) {
       children.addAll(_numberBadge(number, Point(x1, y)));
@@ -825,49 +1263,65 @@ class _SequenceLayout {
                 : measurer.measure(msg.text, messageStyle),
           );
     final textSize = text.size;
-    y += _messageMargin;
+    // Upstream `boundMessage` / `drawMessage`: the label sits above the loop,
+    // centred on the lifeline, as for a message between two participants;
+    // the loop leaves the lifeline at the line height of such a message and
+    // takes 30px more below it.
+    y += math.max(_messageMargin, textSize.height + 14);
     final x = col.x;
-    const out = 34.0;
-    final h = math.max(20.0, textSize.height + 6);
+    const loopHeight = 20.0;
     final children = <SceneNode>[
+      if (msg.text.isNotEmpty)
+        SceneText(
+          text: text.text,
+          bounds: Rect.fromLTWH(
+            x - textSize.width / 2,
+            y - textSize.height - 4,
+            textSize.width,
+            textSize.height,
+          ),
+          style: messageStyle,
+          color: theme.signalTextColor,
+        ),
       SceneShape(
         geometry: PathGeometry(
           config.rightAngles
               ? [
                   MoveTo(Point(x, y)),
-                  LineTo(Point(x + out, y)),
-                  LineTo(Point(x + out, y + h)),
-                  LineTo(Point(x + 4, y + h)),
+                  LineTo(
+                    Point(
+                      x + math.max(_actorMinWidth / 2, textSize.width / 2),
+                      y,
+                    ),
+                  ),
+                  LineTo(
+                    Point(
+                      x + math.max(_actorMinWidth / 2, textSize.width / 2),
+                      y + 25,
+                    ),
+                  ),
+                  LineTo(Point(x, y + 25)),
                 ]
               : [
                   MoveTo(Point(x, y)),
                   CubicTo(
-                    Point(x + out, y - 6),
-                    Point(x + out, y + h + 6),
-                    Point(x + 4, y + h),
+                    Point(x + 60, y - 10),
+                    Point(x + 60, y + 30),
+                    Point(x, y + loopHeight),
                   ),
                 ],
         ),
         stroke: Stroke(
           color: theme.signalColor,
           width: 1.5,
-          dash: msg.arrow.dotted ? const [2, 2] : null,
+          dash: msg.arrow.dotted ? _messageDash : null,
         ),
       ),
-      ..._head(msg.arrow, Point(x + 2, y + h), const Point(-1, 0.2)),
-      if (msg.text.isNotEmpty)
-        SceneText(
-          text: text.text,
-          bounds: Rect.fromLTWH(
-            x + out * 0.85,
-            y + h / 2 - textSize.height / 2,
-            textSize.width,
-            textSize.height,
-          ),
-          style: messageStyle,
-          color: theme.signalTextColor,
-          align: TextAlignH.left,
-        ),
+      ...(config.rightAngles
+          ? _head(msg.arrow, Point(x, y + 25), const Point(-1, 0))
+          // The marker follows the curve end tangent, (x + 60, y + 30) to
+          // (x, y + 20).
+          : _head(msg.arrow, Point(x, y + loopHeight), const Point(-6, -1))),
       if (number != null) ..._numberBadge(number, Point(x, y)),
     ];
     eventNodes.add(
@@ -878,9 +1332,18 @@ class _SequenceLayout {
         children: children,
       ),
     );
-    include(x, x + out + textSize.width);
-    y += h + 4;
+    final dx = math.max(textSize.width / 2, _actorMinWidth / 2);
+    include(x - dx, x + dx);
+    y += 30 + 4;
   }
+
+  /// Dotted message dash: the inline `stroke-dasharray: 3, 3` wins under
+  /// `neo`.
+  List<double> get _messageDash => _neo ? const [3, 3] : const [2, 2];
+
+  /// Arrowheads follow `signalColor` under `neo`
+  /// (`[id\$="-arrowhead"] path {fill: signalColor}`).
+  Color get _headColor => _neo ? theme.signalColor : theme.arrowheadColor;
 
   List<SceneNode> _head(SeqArrow arrow, Point tip, Point dir) {
     final d = _norm(dir);
@@ -894,7 +1357,7 @@ class _SequenceLayout {
         return [
           SceneShape(
             geometry: PolygonGeometry([tip, base + perp * 5, base - perp * 5]),
-            fill: Fill(theme.arrowheadColor),
+            fill: Fill(_headColor),
           ),
         ];
       case SeqArrow.solidPoint || SeqArrow.dottedPoint:
@@ -906,7 +1369,7 @@ class _SequenceLayout {
               LineTo(tip),
               LineTo(base - perp * 5),
             ]),
-            stroke: Stroke(color: theme.arrowheadColor, width: 1.5),
+            stroke: Stroke(color: _headColor, width: 1.5),
           ),
         ];
       case SeqArrow.solidCross || SeqArrow.dottedCross:
@@ -922,7 +1385,7 @@ class _SequenceLayout {
               MoveTo(c - d2),
               LineTo(c + d2),
             ]),
-            stroke: Stroke(color: theme.arrowheadColor, width: 1.8),
+            stroke: Stroke(color: _headColor, width: 1.8),
           ),
         ];
       case SeqArrow.solidOpen || SeqArrow.dottedOpen:
@@ -931,6 +1394,29 @@ class _SequenceLayout {
   }
 
   List<SceneNode> _numberBadge(int number, Point center) {
+    if (_neo) {
+      // `sequencenumber` marker: an r=6 circle that the unscoped CSS
+      // `line{stroke-width:2px}` scales by 2 (markerUnits `strokeWidth`), so
+      // it paints at r=12, in `signalColor`; 12px number
+      // in `sequenceNumberColor`. Upstream asks for the generic `sans-serif`;
+      // the theme font (Recursive) is used instead, because a generic family
+      // does not resolve to a font in every Flutter environment.
+      final style = baseStyle.copyWith(fontSize: 12);
+      final text = '$number';
+      final size = measurer.measure(text, style);
+      return [
+        SceneShape(
+          geometry: CircleGeometry(center, 12),
+          fill: Fill(theme.signalColor),
+        ),
+        SceneText(
+          text: text,
+          bounds: Rect.fromCenter(center, size.width, size.height),
+          style: style,
+          color: theme.background,
+        ),
+      ];
+    }
     final text = '$number';
     final style = baseStyle.copyWith(fontSize: baseStyle.fontSize * 0.75);
     final size = measurer.measure(text, style);
@@ -974,9 +1460,26 @@ class _SequenceLayout {
           )
         : _ResolvedText(note.text, measurer.measure(note.text, noteStyle));
     final textSize = text.size;
-    final w = wraps ? _actorMinWidth : textSize.width + 2 * _noteMargin;
-    final h = textSize.height + 2 * _noteMargin;
     final col = columns[note.target]!;
+    // Upstream `buildNoteModel`: a note beside or over one participant is at
+    // least as wide as the participant (`width`, 150 by default).
+    final w = switch (note.placement) {
+      NotePlacement.rightOf when wraps => math.max(
+        _actorMinWidth,
+        textSize.width,
+      ),
+      NotePlacement.rightOf || NotePlacement.leftOf => math.max(
+        wraps ? _actorMinWidth : col.boxWidth,
+        textSize.width + 2 * _noteMargin,
+      ),
+      NotePlacement.over when note.target2 == null => math.max(
+        math.max(col.boxWidth, _actorMinWidth),
+        wraps ? 0.0 : textSize.width + 2 * _noteMargin,
+      ),
+      NotePlacement.over =>
+        wraps ? _actorMinWidth : textSize.width + 2 * _noteMargin,
+    };
+    final h = textSize.height + 2 * _noteMargin;
     double left;
     double width = w;
     switch (note.placement) {
@@ -1072,13 +1575,16 @@ class _SequenceLayout {
       SeqBlockKind.breakBlock => 'break',
       SeqBlockKind.rect => '',
     };
-    final keywordStyle = baseStyle.copyWith(fontWeight: 700);
+    // `neo` draws the keyword at weight 400, centred in a taller tab.
+    final keywordStyle = _neo ? baseStyle : baseStyle.copyWith(fontWeight: 700);
     final kwSize = measurer.measure(keyword, keywordStyle);
     final tabW = math.max(
       config.labelBoxWidth,
       kwSize.width + 2 * _boxTextMargin + 8,
     );
-    final tabH = math.max(config.labelBoxHeight, kwSize.height + 4);
+    final tabH = _neo
+        ? config.labelBoxHeight + _neoLabelTabExtra
+        : math.max(config.labelBoxHeight, kwSize.height + 4);
 
     frames.add(
       SceneGroup(
@@ -1128,15 +1634,22 @@ class _SequenceLayout {
       ),
       SceneText(
         text: keyword,
-        bounds: Rect.fromLTWH(
-          rect.left + _boxTextMargin,
-          rect.top + 2,
-          kwSize.width,
-          kwSize.height,
-        ),
+        bounds: _neo
+            // `labelText` middle at (left + width / 2, top + tabH / 2 + 2.5).
+            ? Rect.fromCenter(
+                Point(rect.left + tabW / 2, rect.top + tabH / 2 + 2.5),
+                kwSize.width,
+                kwSize.height,
+              )
+            : Rect.fromLTWH(
+                rect.left + _boxTextMargin,
+                rect.top + 2,
+                kwSize.width,
+                kwSize.height,
+              ),
         style: keywordStyle,
         color: theme.labelTextColor,
-        align: TextAlignH.left,
+        align: _neo ? TextAlignH.center : TextAlignH.left,
       ),
     ];
     // Block title (loopText): centered in the frame, shifted right by half the
@@ -1152,7 +1665,10 @@ class _SequenceLayout {
           text: titleText,
           bounds: Rect.fromLTWH(
             cx - size.width / 2,
-            rect.top + _boxMargin + _boxTextMargin,
+            _neo
+                // `loopText` baseline at top + 18, as mermaid.js 12 draws it.
+                ? rect.top + 18 - 0.9 * baseStyle.fontSize
+                : rect.top + _boxMargin + _boxTextMargin,
             size.width,
             size.height,
           ),
@@ -1165,21 +1681,24 @@ class _SequenceLayout {
     for (final (dy, label) in frame.dividers) {
       if (label.isEmpty) continue;
       final size = measurer.measure('[$label]', baseStyle);
-      labelChildren.add(
-        SceneShape(
-          geometry: RectGeometry(
-            Rect.fromLTWH(
-              rect.center.x - size.width / 2 - 3,
-              dy + 2,
-              size.width + 6,
-              size.height + 2,
+      // `neo` section titles have no background chip.
+      if (!_neo) {
+        labelChildren.add(
+          SceneShape(
+            geometry: RectGeometry(
+              Rect.fromLTWH(
+                rect.center.x - size.width / 2 - 3,
+                dy + 2,
+                size.width + 6,
+                size.height + 2,
+              ),
+              rx: 2,
+              ry: 2,
             ),
-            rx: 2,
-            ry: 2,
+            fill: Fill(theme.edgeLabelBackground),
           ),
-          fill: Fill(theme.edgeLabelBackground),
-        ),
-      );
+        );
+      }
       labelChildren.add(
         SceneText(
           text: '[$label]',

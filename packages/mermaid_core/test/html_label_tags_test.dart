@@ -269,7 +269,23 @@ kanban
     List<String> textElementsOf(String svg, String id) {
       final start = svg.indexOf('<g id="$id"');
       expect(start, isNot(-1), reason: id);
-      final end = svg.indexOf('</g>', start);
+      // The group's own `</g>`: shadowed shapes inside it sit in nested
+      // `<g filter>` groups.
+      var end = start;
+      for (var depth = 0; ;) {
+        final open = svg.indexOf('<g', end + 1);
+        final close = svg.indexOf('</g>', end + 1);
+        if (open != -1 && open < close) {
+          depth++;
+          end = open;
+        } else if (depth == 0) {
+          end = close;
+          break;
+        } else {
+          depth--;
+          end = close;
+        }
+      }
       return [
         for (final m in RegExp(
           r'<text[^>]*>.*?</text>',
@@ -312,6 +328,9 @@ kanban
     test('each line of a multi-line styled label is one <text>', () {
       final svg = renderSceneToSvg(
         _renderer.render(
+          // Wide enough that only the <br/> breaks the label (the mermaid.js
+          // 12 default of 120 also wraps the second line).
+          '%%{init: {"flowchart": {"wrappingWidth": 200}}}%%\n'
           'flowchart TD\n'
           '  E["<b>Endpoint</b><br/>Receives <i>external</i> requests"]\n',
         ),

@@ -1,0 +1,196 @@
+{
+ "elkjsVersion": "0.12.2",
+ "input": {
+  "id": "root",
+  "layoutOptions": {
+   "elk.algorithm": "layered",
+   "elk.direction": "DOWN",
+   "elk.hierarchyHandling": "INCLUDE_CHILDREN"
+  },
+  "children": [
+   {
+    "id": "start",
+    "width": 14,
+    "height": 14
+   },
+   {
+    "id": "group",
+    "layoutOptions": {
+     "elk.hierarchyHandling": "SEPARATE_CHILDREN",
+     "elk.direction": "DOWN"
+    },
+    "children": [
+     {
+      "id": "r0",
+      "layoutOptions": {
+       "elk.hierarchyHandling": "SEPARATE_CHILDREN",
+       "elk.direction": "DOWN"
+      },
+      "children": [
+       {
+        "id": "r0a",
+        "width": 100,
+        "height": 40
+       },
+       {
+        "id": "r0b",
+        "width": 100,
+        "height": 40
+       }
+      ],
+      "edges": [
+       {
+        "id": "r0e",
+        "sources": [
+         "r0a"
+        ],
+        "targets": [
+         "r0b"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "r1",
+      "layoutOptions": {
+       "elk.hierarchyHandling": "SEPARATE_CHILDREN",
+       "elk.direction": "DOWN"
+      },
+      "children": [
+       {
+        "id": "r1a",
+        "width": 110,
+        "height": 40
+       },
+       {
+        "id": "r1b",
+        "width": 110,
+        "height": 40
+       }
+      ],
+      "edges": [
+       {
+        "id": "r1e",
+        "sources": [
+         "r1a"
+        ],
+        "targets": [
+         "r1b"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "r2",
+      "layoutOptions": {
+       "elk.hierarchyHandling": "SEPARATE_CHILDREN",
+       "elk.direction": "DOWN"
+      },
+      "children": [
+       {
+        "id": "r2a",
+        "width": 130,
+        "height": 40
+       },
+       {
+        "id": "r2b",
+        "width": 130,
+        "height": 40
+       }
+      ],
+      "edges": [
+       {
+        "id": "r2e",
+        "sources": [
+         "r2a"
+        ],
+        "targets": [
+         "r2b"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "id": "in",
+    "sources": [
+     "start"
+    ],
+    "targets": [
+     "group"
+    ]
+   }
+  ]
+ },
+ "positions": {
+  "start": [
+   156,
+   12,
+   14,
+   14
+  ],
+  "group": [
+   12,
+   46,
+   302,
+   292
+  ],
+  "r0": [
+   12,
+   12,
+   124,
+   124
+  ],
+  "r0a": [
+   12,
+   12,
+   100,
+   40
+  ],
+  "r0b": [
+   12,
+   72,
+   100,
+   40
+  ],
+  "r1": [
+   156,
+   12,
+   134,
+   124
+  ],
+  "r1a": [
+   12,
+   12,
+   110,
+   40
+  ],
+  "r1b": [
+   12,
+   72,
+   110,
+   40
+  ],
+  "r2": [
+   12,
+   156,
+   154,
+   124
+  ],
+  "r2a": [
+   12,
+   12,
+   130,
+   40
+  ],
+  "r2b": [
+   12,
+   72,
+   130,
+   40
+  ]
+ }
+}

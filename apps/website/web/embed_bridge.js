@@ -2,7 +2,7 @@
 // Flutter build of mermaid dart.
 let mermaidPromise;
 let pelePromise;
-let elkLoaderPromise;
+// mermaid.js 12 bundles ELK, so no layout loader is registered.
 
 // Network-first service worker so a returning visitor never runs a stale
 // cached build (the bundles have stable filenames). Registered relative to
@@ -14,8 +14,19 @@ if ('serviceWorker' in navigator) {
 
 // The standalone ELK page renders Dart layouts and stored SVG references.
 async function loadMermaid() {
-  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
-  mermaid.initialize({ startOnLoad: false, theme: 'default' });
+  // mermaid.js 12 does not ship its redux-color font; load the same
+  // Recursive faces mermaid-cli embeds so both panes measure text alike.
+  if (!document.querySelector('link[data-mermaid-font]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://cdn.jsdelivr.net/npm/@fontsource-variable/recursive@5.3.0/index.css';
+    link.dataset.mermaidFont = '';
+    document.head.append(link);
+  }
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs');
+  // No theme: mermaid.js 12 picks redux-color/neo or default/classic per
+  // diagram type, and an initialize() theme would override that.
+  mermaid.initialize({ startOnLoad: false });
   return mermaid;
 }
 
@@ -24,11 +35,6 @@ let seq = 0;
 window.renderMermaidJs = async (el, source) => {
   try {
     const mermaid = await (mermaidPromise ??= loadMermaid());
-    if (/\belk\b/i.test(source)) {
-      elkLoaderPromise ??= import('https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs')
-        .then((elk) => mermaid.registerLayoutLoaders(elk.default ?? elk));
-      await elkLoaderPromise;
-    }
     const { svg } = await mermaid.render(`mmdjs${++seq}`, source);
     el.innerHTML = svg;
   } catch (e) {

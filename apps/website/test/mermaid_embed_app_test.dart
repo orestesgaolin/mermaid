@@ -17,7 +17,8 @@ void main() {
     );
 
     final lightView = tester.widget<MermaidView>(find.byType(MermaidView));
-    expect(lightView.theme, core.MermaidTheme.defaultTheme);
+    // Native light mode follows mermaid.js 12's per-diagram defaults.
+    expect(lightView.theme, isNull);
     expect(
       tester
           .widget<FilterChip>(
@@ -48,10 +49,10 @@ void main() {
     );
     expect(materialDarkView.theme, isNot(core.MermaidTheme.darkTheme));
     expect(
-      materialDarkView.theme.background.value,
+      materialDarkView.theme!.background.value,
       const Color(0xff101214).toARGB32(),
     );
-    expect(materialDarkView.theme.primaryColor.value, 0xff174a7e);
+    expect(materialDarkView.theme!.primaryColor.value, 0xff174a7e);
     expect(find.byTooltip('Use native Mermaid theme'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('material-theme-toggle')));

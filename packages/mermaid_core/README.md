@@ -8,8 +8,8 @@ See the [live comparison demo](https://roszkowski.dev/mermaid/) for
 side-by-side output from this implementation and mermaid.js.
 
 The package currently supports 28 diagram types, Mermaid theme directives,
-`look: handDrawn`, icons, and math in labels. Flowcharts and state diagrams
-use native Dart ELK by default. Set `config.layout: dagre` in frontmatter to
+`look: handDrawn`, icons, and math in labels. Flowchart, class, ER, requirement and
+state diagrams use native Dart ELK by default. Set `config.layout: dagre` in frontmatter to
 select Dagre. Flowcharts also accept `tidy-tree`. Mindmaps keep their radial
 layout by default. Compatibility notes and known differences from mermaid.js are kept in
 the repository's [`parity`](../../parity) directory.
@@ -38,6 +38,47 @@ coordinates. `renderSceneToSvg` serializes that scene to SVG.
 `ApproximateTextMeasurer` uses bundled metrics suitable for SVG output and
 tests. Flutter applications should use the `TextPainter`-based measurer from
 `mermaid_flutter` when their layout must match Flutter font rendering.
+
+## Defaults and how to change them
+
+Diagrams follow the defaults of mermaid.js 12:
+
+| Diagram types | Theme | Look | Layout |
+|---|---|---|---|
+| flowchart, class, ER, requirement, state | `redux-color` | `neo` | ELK |
+| sequence, venn | `redux-color` | `neo` | own |
+| all other types | `default` | `classic` | own |
+
+`redux-color` draws white nodes with dark borders, drop shadows, the
+Recursive font, and a 12-colour palette for subgraphs, classes, entities,
+participants and composite states. `neo` is the matching shape style.
+
+To keep the mermaid.js 11 output, set the app-wide defaults:
+
+```dart
+const mermaid = Mermaid(
+  measurer: ApproximateTextMeasurer(),
+  appearance: MermaidAppearance.classic, // theme `default`, look `classic`
+  layout: MermaidLayout.dagre, // dagre instead of ELK
+);
+```
+
+A `theme`, `look` or `layout` set in the diagram source (frontmatter or
+`%%{init}%%`) still wins over these settings, as in mermaid.js:
+
+```
+---
+config:
+  theme: default
+  look: classic
+  layout: dagre
+---
+flowchart TD
+  A --> B
+```
+
+Passing a `theme` to `Mermaid` applies it to every diagram type, like
+`mermaid.initialize({theme})`. Leave it null to get the per-type defaults.
 
 ## Flowchart geometry determinism
 
@@ -80,6 +121,68 @@ final highlighted = applyFlowchartPaintOverrides(
 Node ids and link indices that are not present in the scene are ignored. Text,
 topology, spacing, interpolation, and font-metric changes still require a full
 render.
+
+## Icons
+
+Icons are drawn from icon packs that the app registers, as with mermaid.js
+`registerIconPacks`. A pack is SVG path data, so icons appear in SVG output,
+in PNG export and in the Flutter widgets.
+
+Where diagrams use icons:
+
+| Diagram | Syntax | Looks up |
+|---|---|---|
+| Flowchart node labels | `A["fa:fa-car Car"]` | `fa:car` |
+| Mindmap | `::icon(fa fa-book)`, `::icon(mdi mdi-skull)` | `fa:book`, `mdi:skull` |
+| Architecture | `service db(logos:aws)[Database]` | `logos:aws` |
+
+The package ships only a few built-in icons (architecture `cloud`,
+`database`, `disk`, `internet`, `server` and some generic glyphs). It does
+not ship Font Awesome. An icon whose pack is not registered is left out;
+the text still renders.
+
+### Register an Iconify icon set
+
+The `@iconify-json/*` npm packages (for example `@iconify-json/fa7-solid`
+or `@iconify-json/logos`) contain an `icons.json` file. Load it once at
+startup, before the first diagram renders:
+
+```dart
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:mermaid_core/mermaid_core.dart';
+
+void main() {
+  final json = jsonDecode(File('icons/fa7-solid.json').readAsStringSync());
+  // `prefix: 'fa'` serves mermaid's `fa:fa-name` syntax from this set.
+  registerIconPack(IconPack.fromIconifyJson(json, prefix: 'fa'));
+  registerIconPack(IconPack.fromIconifyJson(
+    jsonDecode(File('icons/logos.json').readAsStringSync()),
+  )); // keeps the set's own prefix, `logos`
+}
+```
+
+In Flutter, add the file to `assets` and read it with
+`rootBundle.loadString` before `runApp`.
+
+### Register icons by hand
+
+```dart
+registerIconPack(const IconPack(prefix: 'brand', icons: {
+  // body: the inner markup of the icon's <svg>; width/height: its viewBox.
+  'logo': IconDef('<path d="M0 0h24v24H0z"/>', width: 24, height: 24),
+}));
+```
+
+Notes:
+
+- Registration is global. A pack registered with the same prefix replaces
+  the earlier one. Diagrams that were already rendered are not redrawn.
+- Paths, lines, rectangles, circles and ellipses are drawn. Elements without
+  their own fill or stroke take the diagram's text colour.
+- The Font Awesome icons are licensed CC BY 4.0. If you ship them, include
+  the attribution that licence requires.
 
 ## CSS colors
 

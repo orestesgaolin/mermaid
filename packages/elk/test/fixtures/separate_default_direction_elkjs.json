@@ -1,0 +1,142 @@
+{
+ "elkjsVersion": "0.12.2",
+ "source": "SEPARATE_CHILDREN compounds with and without elk.direction under a DOWN root",
+ "input": {
+  "id": "root",
+  "layoutOptions": {
+   "elk.algorithm": "layered",
+   "elk.direction": "DOWN",
+   "elk.hierarchyHandling": "INCLUDE_CHILDREN"
+  },
+  "children": [
+   {
+    "id": "x",
+    "width": 30,
+    "height": 20
+   },
+   {
+    "id": "g",
+    "layoutOptions": {
+     "elk.hierarchyHandling": "SEPARATE_CHILDREN"
+    },
+    "children": [
+     {
+      "id": "a",
+      "width": 30,
+      "height": 20
+     },
+     {
+      "id": "b",
+      "width": 30,
+      "height": 20
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "sources": [
+       "a"
+      ],
+      "targets": [
+       "b"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "h",
+    "children": [
+     {
+      "id": "c",
+      "width": 30,
+      "height": 20
+     },
+     {
+      "id": "d",
+      "width": 30,
+      "height": 20
+     }
+    ],
+    "edges": [
+     {
+      "id": "e2",
+      "sources": [
+       "c"
+      ],
+      "targets": [
+       "d"
+      ]
+     }
+    ],
+    "layoutOptions": {
+     "elk.hierarchyHandling": "SEPARATE_CHILDREN",
+     "elk.direction": "DOWN"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "sources": [
+     "x"
+    ],
+    "targets": [
+     "g"
+    ]
+   },
+   {
+    "id": "e3",
+    "sources": [
+     "x"
+    ],
+    "targets": [
+     "h"
+    ]
+   }
+  ]
+ },
+ "positions": {
+  "x": [
+   54,
+   12,
+   30,
+   20
+  ],
+  "g": [
+   12,
+   52,
+   104,
+   44
+  ],
+  "a": [
+   12,
+   12,
+   30,
+   20
+  ],
+  "b": [
+   62,
+   12,
+   30,
+   20
+  ],
+  "h": [
+   136,
+   52,
+   54,
+   84
+  ],
+  "c": [
+   12,
+   12,
+   30,
+   20
+  ],
+  "d": [
+   12,
+   52,
+   30,
+   20
+  ]
+ }
+}

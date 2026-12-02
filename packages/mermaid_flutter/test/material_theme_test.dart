@@ -99,7 +99,7 @@ sequenceDiagram
                 source: source,
                 theme: MaterialMermaidTheme.fromTheme(Theme.of(context)),
                 sceneRenderer: (value, theme) {
-                  renderedThemes.add(theme);
+                  renderedThemes.add(theme!);
                   return core.Mermaid(
                     measurer: const FlutterTextMeasurer(),
                     theme: theme,
@@ -154,7 +154,7 @@ sequenceDiagram
               source: 'sequenceDiagram\nA->>B: message',
               theme: current,
               sceneRenderer: (value, theme) {
-                renderedThemes.add(theme);
+                renderedThemes.add(theme!);
                 return core.Mermaid(
                   measurer: const FlutterTextMeasurer(),
                   theme: theme,

@@ -11,6 +11,7 @@ import 'package:mermaid_core/src/diagrams/flowchart/flow_model.dart'
 import 'package:mermaid_core/src/diagrams/state/state_layout.dart';
 import 'package:mermaid_core/src/diagrams/state/state_model.dart';
 import 'package:mermaid_core/src/diagrams/state/state_parser.dart';
+import 'package:mermaid_core/src/color.dart';
 import 'package:mermaid_core/src/geometry.dart';
 import 'package:mermaid_core/src/ir/scene.dart';
 import 'package:mermaid_core/src/ir/scene_utils.dart';
@@ -193,17 +194,16 @@ state Second {
   Adopted --> [*]
 }
 ''');
+        final regionMembers = [
+          for (final region in d.states['First']!.children)
+            ...d.states[region]!.children,
+        ];
         expect(d.states['Declared']!.parent, 'Second');
-        expect(
-          d.states['First']!.regions.expand((region) => region),
-          isNot(contains('Declared')),
-        );
+        expect(regionMembers, isNot(contains('Declared')));
         expect(d.states['Adopted']!.parent, 'Second');
         expect(d.states['First']!.children, isNot(contains('Adopted')));
-        expect(
-          d.states['First']!.regions.expand((region) => region),
-          isNot(contains('Adopted')),
-        );
+        expect(regionMembers, isNot(contains('Adopted')));
+        expect(regionMembers, containsAll(['A', 'B']));
         expect(
           d.states['Second']!.children.where((id) => id == 'Adopted'),
           hasLength(1),
@@ -282,9 +282,32 @@ state Other {
       expect(d.direction, FlowDirection.tb);
       expect(d.compositeDirections, {'S': FlowDirection.lr});
     });
-    test('concurrency separator tolerated', () {
-      final d = parse('state A {\nx\n--\ny\n}');
-      expect(d.states['A']!.children, containsAll(['x', 'y']));
+    // Upstream docTranslator: each part of a body split by `--` is a
+    // `divider` state with its own document, so `[*]` is per region.
+    test('concurrency separator splits the body into regions', () {
+      final d = parse(
+        'state A {\n[*] --> x\n--\n[*] --> y\nstate B {\nb\n}\n--\n}',
+      );
+      final regions = d.states['A']!.children;
+      expect(regions, hasLength(2));
+      for (final id in regions) {
+        expect(d.states[id]!.isRegion, isTrue);
+        expect(d.states[id]!.kind, StateKind.composite);
+        expect(d.states[id]!.parent, 'A');
+      }
+      expect(d.states[regions[0]]!.children, ['__start_${regions[0]}', 'x']);
+      expect(d.states[regions[1]]!.children, [
+        '__start_${regions[1]}',
+        'y',
+        'B',
+      ]);
+      // A nested composite without `--` has no regions.
+      expect(d.states['B']!.children, ['b']);
+      expect(
+        d.transitions.map((t) => t.from).toSet(),
+        hasLength(2),
+        reason: 'each region has its own start state',
+      );
     });
     test('classDef and class', () {
       final d = parse('A\nclassDef hot fill:#f96\nclass A hot');
@@ -459,6 +482,26 @@ Active --> Idle : close
         sceneGroup(s, 'c').children,
       ).whereType<SceneShape>();
       expect(shapes.single.geometry, isA<PolygonGeometry>());
+    });
+    // mermaid.js 11.17.2 and 12.4.1 pick the shape at the first mention: a
+    // pseudo-state declared after its first use is a plain labelled state.
+    test('choice and fork declared after their first use are plain states', () {
+      final s = layout(
+        '[*] --> IsPositive\nIsPositive --> F : no\n'
+        'state IsPositive <<choice>>\nnote right of N : n\n'
+        'state N <<fork>>\nF --> N',
+      );
+      for (final id in ['IsPositive', 'N']) {
+        final group = sceneGroup(s, id);
+        final box = flattenScene(group.children).whereType<SceneShape>().single;
+        expect(box.geometry, isA<RectGeometry>(), reason: id);
+        // A labelled state box, not the 70 px fork bar or 28 px diamond.
+        expect((box.geometry as RectGeometry).rect.height, greaterThan(20));
+        expect(
+          flattenScene(group.children).whereType<SceneText>().single.text,
+          id,
+        );
+      }
     });
     test('fork renders a filled bar', () {
       final s = layout('state f <<fork>>\n[*] --> f\nf --> A\nf --> B');
@@ -734,6 +777,60 @@ state Root {
         ),
         isTrue,
       );
+    });
+    // mermaid.js 11.17.2 (dagre) routes the note link as a curved edge from
+    // the state down to a note on its right.
+    // mermaid.js 11.17.2 (dagre, classic): regions are side by side dashed
+    // 10,10 boxes filled with altBackground (#f0f0f0), each with its start.
+    test('dagre lays out concurrency regions as separate dashed boxes', () {
+      final s = layoutStateDiagram(
+        parse('state A {\n[*] --> x\n--\n[*] --> y\n}'),
+        measurer: const ApproximateTextMeasurer(),
+        theme: MermaidTheme.defaultTheme,
+        engine: 'dagre',
+      );
+      final boxes = [
+        for (final id in ['__region_A_0', '__region_A_1'])
+          flattenScene(
+            sceneGroup(s, id).children,
+          ).whereType<SceneShape>().single,
+      ];
+      for (final (i, box) in boxes.indexed) {
+        expect(box.stroke!.dash, [10, 10]);
+        expect(box.fill!.color, const Color(0xfff0f0f0));
+        final rect = (box.geometry as RectGeometry).rect;
+        for (final id in ['__start___region_A_$i', i == 0 ? 'x' : 'y']) {
+          expect(
+            rect.contains(sceneNodeBounds(sceneGroup(s, id))!.center),
+            isTrue,
+            reason: id,
+          );
+        }
+      }
+      final a = (boxes[0].geometry as RectGeometry).rect;
+      final b = (boxes[1].geometry as RectGeometry).rect;
+      expect(a.right < b.left || b.right < a.left, isTrue);
+    });
+    test('dagre routes a right note link from the state down to the note', () {
+      final s = layoutStateDiagram(
+        parse('[*] --> A\nA --> B\nB --> C\nnote right of A : check this'),
+        measurer: const ApproximateTextMeasurer(),
+        theme: MermaidTheme.defaultTheme,
+        engine: 'dagre',
+      );
+      final a = sceneNodeBounds(sceneGroup(s, 'A'))!;
+      final note = sceneNodeBounds(sceneGroup(s, '__note0'))!;
+      expect(note.top, greaterThan(a.bottom));
+      final path =
+          flattenScene(
+                sceneGroup(s, '__notelink0').children,
+              ).whereType<SceneShape>().single.geometry
+              as PathGeometry;
+      expect(path.commands.whereType<CubicTo>(), isNotEmpty);
+      // The link starts on the border of A.
+      final start = (path.commands.first as MoveTo).p;
+      expect(a.inflate(0.5).contains(start), isTrue);
+      expect(a.inflate(-0.5).contains(start), isFalse);
     });
     test('scene bounds enclose everything', () {
       final s = layout(

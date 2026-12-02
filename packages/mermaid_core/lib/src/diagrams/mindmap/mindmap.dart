@@ -27,9 +27,7 @@ import '../flowchart/layout_engines.dart';
 
 // Hoisted so each pattern compiles once instead of on every call.
 final _mindmapHeader = RegExp(r'^\s*mindmap\b');
-final _mindmapClassDef = RegExp(
-  r'^classDef\s+([^\s]+)\s+(.+)$',
-);
+final _mindmapClassDef = RegExp(r'^classDef\s+([^\s]+)\s+(.+)$');
 final _iconLine = RegExp(r'^::icon\(\s*(.+?)\s*\)$');
 final _whitespaceRun = RegExp(r'\s+');
 // The id runs up to the first shape delimiter and may hold spaces, as the
@@ -164,18 +162,35 @@ Mindmap parseMindmap(String source) {
 /// Normalizes an `::icon(...)` reference to a registry `prefix:name` lookup.
 ///
 /// - `icon:cog` (already `prefix:name`) is returned unchanged.
-/// - FontAwesome / MDI style refs like `fa fa-book` or `mdi mdi-skull-outline`
-///   carry a leading pack word; we treat that word as the pack prefix and the
-///   remainder as the icon name, i.e. `fa fa-book` → `fa:fa-book`. If no such
-///   pack is registered, [renderIcon] resolves to nothing and the glyph is
-///   silently skipped (never throws).
+/// - Font Awesome / MDI class refs like `fa fa-book` or `mdi mdi-skull-outline`
+///   name the pack with their first word and repeat it on the icon class. As
+///   flowchart `fa:fa-book` (mermaid.js `replaceIconSubstring`), they resolve
+///   to the registered icon `fa:book` / `mdi:skull-outline`. The Font Awesome
+///   style words (`fas`, `far`, `fab`, `fa-solid`, ...) use the `fa` pack.
+///   If no such pack is registered, [renderIcon] resolves to nothing and the
+///   glyph is silently skipped (never throws).
 String _resolveIconRef(String ref) {
   final trimmed = ref.trim();
   if (trimmed.contains(':')) return trimmed; // already prefix:name
   final parts = trimmed.split(_whitespaceRun);
   if (parts.length < 2) return trimmed;
-  return '${parts.first}:${parts.sublist(1).join(' ')}';
+  final prefix = _fontAwesomeStyles.contains(parts.first) ? 'fa' : parts.first;
+  final name = parts.last;
+  final bare = name.startsWith('$prefix-')
+      ? name.substring(prefix.length + 1)
+      : name;
+  return '$prefix:$bare';
 }
+
+const _fontAwesomeStyles = {
+  'fa',
+  'fas',
+  'far',
+  'fab',
+  'fa-solid',
+  'fa-regular',
+  'fa-brands',
+};
 
 (MindmapShape, LabelText) _parseNodeText(String content, int line) {
   // mermaid.js shows mindmap node text as an HTML label.

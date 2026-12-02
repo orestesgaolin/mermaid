@@ -19,13 +19,16 @@ final _classDefLine = RegExp(r'^classDef\s+([\w-]+)\s+(.+)$');
 final _styleLine = RegExp(r'^style\s+([\wÀ-￿-]+)\s+(.+)$');
 final _classAssignLine = RegExp(r'^class\s+([\w,\s-]+?)\s+([\w-]+)\s*$');
 final _entityDecl = RegExp(r'^("([^"]+)"|[\wÀ-￿-]+)\s*(\[([^\]]+)\])?\s*(\{)?\s*$');
+final _classShorthand = RegExp(r'^([\wÀ-￿-]+):::([\w-]+)\s*(\{)?\s*$');
+final _inlineBlock = RegExp(r'^([^{]*\{)\s*(\S.*)$');
 final _relationshipLine = RegExp(
   r'^("([^"]+)"|[\wÀ-￿-]+)\s*(\S+)\s+("([^"]+)"|[\wÀ-￿-]+)\s*(?::\s*(.*))?$',
 );
 final _relationMiddle = RegExp(r'^(--|\.\.|\.-|-\.)$');
 final _trailingQuoted = RegExp(r'"([^"]*)"\s*$');
 final _whitespaceRun = RegExp(r'\s+');
-final _keyList = RegExp(r'^(PK|FK|UK)(,(PK|FK|UK))*$');
+// `PK, FK` splits into `PK,` and `FK`, so a key may end with a comma.
+final _keyList = RegExp(r'^(PK|FK|UK)(,(PK|FK|UK))*,?$');
 final _cardTokenChar = RegExp(r'[A-Za-z0-9_(]');
 
 ErDiagram parseErDiagram(String source) {
@@ -102,7 +105,21 @@ class _ErParser {
         _openEntity = null;
         return;
       }
+      // An attribute and the closing brace on one line: `string y }`.
+      if (line.endsWith('}')) {
+        _parseStatement(line.substring(0, line.length - 1).trim(), n);
+        _parseStatement('}', n);
+        return;
+      }
       _parseAttribute(_openEntity!, line, n);
+      return;
+    }
+
+    // The first attribute on the line that opens the block: `E1 { int id`.
+    final inline = _inlineBlock.firstMatch(line);
+    if (inline != null && _entityDecl.hasMatch(inline.group(1)!)) {
+      _parseStatement(inline.group(1)!, n);
+      _parseStatement(inline.group(2)!, n);
       return;
     }
 
@@ -153,6 +170,18 @@ class _ErParser {
               entity.copyWith(cssClasses: [...entity.cssClasses, className]);
         }
       }
+      return;
+    }
+
+    // `E7:::hot` attaches a class to a (possibly new) entity.
+    m = _classShorthand.firstMatch(line);
+    if (m != null) {
+      final id = m.group(1)!;
+      final entity =
+          entities[id] ?? ErEntity(id: id, label: LabelText(id));
+      entities[id] =
+          entity.copyWith(cssClasses: [...entity.cssClasses, m.group(2)!]);
+      if (m.group(3) != null) _openEntity = id;
       return;
     }
 
@@ -281,7 +310,8 @@ class _ErParser {
     final keys = <String>[];
     while (parts.length > 2 &&
         _keyList.hasMatch(parts.last)) {
-      keys.insertAll(0, parts.removeLast().split(','));
+      keys.insertAll(
+          0, parts.removeLast().split(',').where((k) => k.isNotEmpty));
     }
     final type = _convertGenerics(parts.first);
     final name = parts.sublist(1).join(' ');

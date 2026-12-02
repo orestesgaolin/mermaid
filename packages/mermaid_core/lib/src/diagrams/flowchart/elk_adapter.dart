@@ -395,6 +395,35 @@ void _orderFanIn(
   }
 }
 
+/// A copy of an ELK [route] whose ends lie on the borders of [from] and
+/// [to], with the first and last segments kept on their own axis, so a
+/// marker drawn along them meets the box square on. Used by the box
+/// diagrams (class, ER, requirement), whose ELK ports can sit a little off
+/// the painted border.
+List<Point> clipElkRouteToRects(List<Point> route, Rect from, Rect to) {
+  final pts = List<Point>.of(route);
+  if (pts.length < 2) return pts;
+  pts[0] = _clipRectAlongAxis(from, pts[0], pts[1]);
+  pts[pts.length - 1] = _clipRectAlongAxis(
+    to,
+    pts[pts.length - 1],
+    pts[pts.length - 2],
+  );
+  return pts;
+}
+
+/// The point where the segment from [next] to [end] enters [rect], probing
+/// along the segment's own axis.
+Point _clipRectAlongAxis(Rect rect, Point end, Point next) {
+  final vertical = (next.x - end.x).abs() <= (next.y - end.y).abs();
+  if (vertical) {
+    final x = next.x.clamp(rect.left, rect.right).toDouble();
+    return Point(x, next.y < rect.center.y ? rect.top : rect.bottom);
+  }
+  final y = next.y.clamp(rect.top, rect.bottom).toDouble();
+  return Point(next.x < rect.center.x ? rect.left : rect.right, y);
+}
+
 // Port of mermaid 12.3 `straightenEdgeTerminals` (elk/render.ts).
 const double _terminalJogMax = 16;
 const double _terminalRunMax = 30;

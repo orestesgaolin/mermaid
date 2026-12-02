@@ -2,7 +2,7 @@ name: mermaid_flutter
 description: >-
   Native Flutter renderer for mermaid_core: TextPainter text measurement and a
   CustomPainter that paints the mermaid render scene directly. 28 diagram types.
-version: 0.6.0
+version: 0.7.0
 repository: https://github.com/orestesgaolin/mermaid
 issue_tracker: https://github.com/orestesgaolin/mermaid/issues
 topics:
@@ -38,9 +38,21 @@ screenshots:
 dependencies:
   flutter:
     sdk: flutter
-  mermaid_core: ^0.6.0
+  mermaid_core: ^0.7.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+
+flutter:
+  # Recursive (Sans Linear), the mermaid.js 12 `redux-color` font. Static
+  # Latin and Latin Extended instances of @fontsource-variable/recursive
+  # 5.3.0, the files mermaid-cli embeds. SIL Open Font License 1.1, see
+  # fonts/OFL.txt.
+  fonts:
+    - family: Recursive
+      fonts:
+        - asset: fonts/Recursive-Regular.ttf
+        - asset: fonts/Recursive-Bold.ttf
+          weight: 700

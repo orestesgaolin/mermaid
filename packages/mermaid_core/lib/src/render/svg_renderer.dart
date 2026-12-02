@@ -306,6 +306,10 @@ class _SvgWriter {
 class _IdGen {
   int _n = 0;
   String next() => 'g${_n++}';
+
+  /// Shadow filters already written, so shapes with the same shadow share one
+  /// `<filter>`.
+  final shadows = <SceneShadow, String>{};
 }
 
 /// Writes [nodes] in order. The styled runs of one label line (consecutive
@@ -419,7 +423,12 @@ void _writeNode(_SvgWriter b, SceneNode node, _IdGen ids) {
       :final fill,
       :final stroke,
       :final blendMode,
+      :final shadow,
     ):
+      // The filter definition is written before the shape that uses it, and
+      // the shape references it through its own `filter` attribute (no
+      // wrapping group, so a node group keeps its children flat).
+      final filterId = shadow == null ? null : _writeShadow(b, shadow, ids);
       // Gradients are defined just before the shape that paints with them.
       final fillGradient = fill?.gradient;
       final fillId = fillGradient == null
@@ -500,6 +509,12 @@ void _writeNode(_SvgWriter b, SceneNode node, _IdGen ids) {
           }
           b.writeCharCode(_quote);
       }
+      if (filterId != null) {
+        b
+          ..write(' filter="url(#')
+          ..write(filterId)
+          ..write(')"');
+      }
       _writePaint(b, fill, stroke, fillId, strokeId, blendMode);
       b.write('/>');
 
@@ -578,6 +593,30 @@ const _space = 0x20;
 const _comma = 0x2c;
 
 /// Writes a `<linearGradient>` definition and returns its id.
+/// Writes the `feDropShadow` filter for [shadow] once and returns its id.
+String _writeShadow(_SvgWriter b, SceneShadow shadow, _IdGen ids) {
+  final existing = ids.shadows[shadow];
+  if (existing != null) return existing;
+  final id = ids.next();
+  ids.shadows[shadow] = id;
+  b
+    ..write('<filter id="')
+    ..write(id)
+    ..write('" x="-50%" y="-50%" width="200%" height="200%">')
+    ..write('<feDropShadow dx="');
+  _writeNum(b, shadow.dx);
+  b.write('" dy="');
+  _writeNum(b, shadow.dy);
+  b.write('" stdDeviation="');
+  _writeNum(b, shadow.blur);
+  b.write('" flood-color="');
+  _writeColor(b, shadow.color);
+  b.write('" flood-opacity="');
+  _writeNum(b, shadow.color.alpha / 255);
+  b.write('"/></filter>');
+  return id;
+}
+
 String _writeGradient(_SvgWriter b, SceneGradient gradient, _IdGen ids) {
   final gid = ids.next();
   b

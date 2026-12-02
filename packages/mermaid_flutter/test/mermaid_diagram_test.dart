@@ -39,7 +39,7 @@ void main() {
     final deliveredScenes = <core.RenderScene>[];
     late StateSetter update;
 
-    core.RenderScene renderer(String value, core.MermaidTheme valueTheme) {
+    core.RenderScene renderer(String value, core.MermaidTheme? valueTheme) {
       fullRenders++;
       return core.Mermaid(
         measurer: const FlutterTextMeasurer(),

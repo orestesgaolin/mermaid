@@ -91,12 +91,17 @@ class _MaterialThemeDemoState extends State<MaterialThemeDemo> {
           final materialTheme = Theme.of(context);
           final colors = materialTheme.colorScheme;
           final dark = materialTheme.brightness == Brightness.dark;
+          // Native light mode follows mermaid.js 12's per-diagram defaults
+          // (null theme); dark mode applies the dark theme to every type,
+          // like `mermaid.initialize({theme: 'dark'})`.
           final mermaidTheme = _useMaterialTheme
               ? MaterialMermaidTheme.fromTheme(materialTheme)
               : dark
               ? core.MermaidTheme.darkTheme
-              : core.MermaidTheme.defaultTheme;
-          final diagramBackground = Color(mermaidTheme.background.value);
+              : null;
+          final diagramBackground = Color(
+            (mermaidTheme ?? core.MermaidTheme.defaultTheme).background.value,
+          );
           return Material(
             color: colors.surface,
             child: Stack(

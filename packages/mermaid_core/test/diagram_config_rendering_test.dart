@@ -5,7 +5,13 @@ import 'dart:math' as math;
 import 'package:mermaid_core/mermaid_core.dart';
 import 'package:test/test.dart';
 
-const _renderer = Mermaid(measurer: ApproximateTextMeasurer());
+// Expected wraps were checked against mermaid.js 11 metrics (trebuchet,
+// 16 px); pin the classic appearance so the Recursive font does not move
+// them.
+const _renderer = Mermaid(
+  measurer: ApproximateTextMeasurer(),
+  appearance: MermaidAppearance.classic,
+);
 
 Iterable<({String form, String source})> _configuredSources(
   String diagramKey,

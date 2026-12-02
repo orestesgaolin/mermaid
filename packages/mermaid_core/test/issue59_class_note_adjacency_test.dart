@@ -4,7 +4,13 @@ import 'package:test/test.dart';
 
 import 'support/scene.dart';
 
-const _mermaid = Mermaid(measurer: ApproximateTextMeasurer());
+// Issue 59 is about the dagre layout, which keeps a note on its class's
+// rank. mermaid.js 12 lays class diagrams out with ELK, where a note is a
+// node of its own one rank away (see the ELK test below).
+const _mermaid = Mermaid(
+  measurer: ApproximateTextMeasurer(),
+  layout: MermaidLayout.dagre,
+);
 
 Rect _bounds(RenderScene scene, String id) => sceneBounds(
   groupsOf(scene.nodes).singleWhere((group) => group.id == id).children,

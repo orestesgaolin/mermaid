@@ -18,7 +18,8 @@ The corpus generator lives in `apps/demo/tool/` rather than `apps/demo/test/`
 so a plain `flutter test` does not rebuild it; the corresponding cheap check
 that every case still renders is `apps/demo/test/render_corpus_smoke_test.dart`.
 The generator is macOS only and fails fast if the system fonts it rasterizes
-with are missing. Both it and `build_report.dart` pin Mermaid.js `11.17.2`.
+with are missing. Both it and `build_report.dart` pin Mermaid.js `12.4.1`, whose
+per-diagram default theme, look and layout the renderer follows.
 
 The last step is optional: `lavish-axi` is the operator's local review viewer,
 which supplies the `window.lavish.queuePrompt` bridge behind each case's

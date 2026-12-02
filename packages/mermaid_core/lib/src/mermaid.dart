@@ -42,16 +42,60 @@ import 'ir/scene.dart';
 import 'parse_error.dart';
 import 'render/rough.dart';
 import 'text/text_measurer.dart';
+import 'defaults.dart';
 import 'theme/theme.dart';
 
 class Mermaid {
   const Mermaid({
     required this.measurer,
-    this.theme = MermaidTheme.defaultTheme,
+    this.theme,
+    this.appearance = MermaidAppearance.standard,
+    this.layout = MermaidLayout.standard,
   });
 
   final TextMeasurer measurer;
-  final MermaidTheme theme;
+
+  /// The theme every diagram starts from, like `mermaid.initialize({theme})`.
+  /// Null follows mermaid.js 12: `redux-color` for flowchart, class, ER,
+  /// requirement, sequence, state and venn diagrams, `default` otherwise
+  /// (see [appearance]). A `theme` or `themeVariables` in the diagram source
+  /// is applied on top either way.
+  final MermaidTheme? theme;
+
+  /// Appearance for diagrams whose source sets no `theme` / `look`.
+  /// [MermaidAppearance.classic] keeps the mermaid.js 11 look everywhere.
+  final MermaidAppearance appearance;
+
+  /// Layout engine for diagrams whose source sets no `layout`.
+  /// [MermaidLayout.dagre] keeps the mermaid.js 11 layouts.
+  final MermaidLayout layout;
+
+  /// The theme a diagram of [source] is laid out with: the app [theme] or
+  /// the type's default, then the source's `theme`/`themeVariables`, with
+  /// the source's `look` or the type's default look.
+  MermaidTheme themeFor(String source) {
+    final type = detectDiagramType(source);
+    final base = baseThemeFor(type, theme: theme, appearance: appearance);
+    final resolved = resolveTheme(source, base);
+    final look = resolveLook(source);
+    final MermaidLook value;
+    if (look.explicit) {
+      value = look.look == 'neo' ? MermaidLook.neo : MermaidLook.classic;
+    } else {
+      value = defaultLookFor(type, appearance: appearance);
+    }
+    return resolved.look == value ? resolved : resolved.copyWith(look: value);
+  }
+
+  String _layoutFor(String source, {bool flowchartRenderer = true}) =>
+      resolveLayout(
+        source,
+        defaultLayout: defaultLayoutFor(
+          detectDiagramType(source),
+          layout: layout,
+        ),
+        flowchartRenderer: flowchartRenderer,
+      );
 
   /// Parses [source], lays it out, and returns the scene.
   ///
@@ -62,12 +106,17 @@ class Mermaid {
     // Diagrams paint the theme background as their canvas; an explicit
     // `themeVariables.background` must not recolour it (see
     // [canvasBackground]).
-    final themed = resolveTheme(source, theme).background;
+    final base = baseThemeFor(
+      detectDiagramType(source),
+      theme: theme,
+      appearance: appearance,
+    );
+    final themed = themeFor(source).background;
     if (scene.background == themed) {
       scene = RenderScene(
         size: scene.size,
         nodes: scene.nodes,
-        background: canvasBackground(source, theme),
+        background: canvasBackground(source, base),
       );
     }
     // `look: 'handDrawn'` re-renders the scene in a sketchy style.
@@ -81,14 +130,14 @@ class Mermaid {
   RenderScene _layout(String source) {
     // %%{init}%% directives and frontmatter config.theme adjust the theme
     // per diagram, like upstream.
-    final theme = resolveTheme(source, this.theme);
+    final theme = themeFor(source);
     switch (detectDiagramType(source)) {
       case DiagramType.flowchart:
         return layoutFlowchart(
           parseFlowchart(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(source),
+          engine: _layoutFor(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
@@ -107,6 +156,11 @@ class Mermaid {
           parseClassDiagram(source),
           measurer: measurer,
           theme: theme,
+          engine: _layoutFor(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
+          straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: ClassConfig.fromSource(source),
         );
       case DiagramType.stateDiagram:
@@ -114,10 +168,11 @@ class Mermaid {
           parseStateDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(source, flowchartRenderer: false),
+          engine: _layoutFor(source, flowchartRenderer: false),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: StateConfig.fromSource(source),
         );
       case DiagramType.er:
@@ -125,6 +180,11 @@ class Mermaid {
           parseErDiagram(source),
           measurer: measurer,
           theme: theme,
+          engine: _layoutFor(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
+          straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: ErConfig.fromSource(source),
         );
       case DiagramType.pie:
@@ -185,6 +245,11 @@ class Mermaid {
           parseRequirementDiagram(source),
           measurer: measurer,
           theme: theme,
+          engine: _layoutFor(source, flowchartRenderer: false),
+          elkOptions: resolveElkConfig(source),
+          straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
+          lineHops: resolveElkLineHops(source),
           config: RequirementConfig.fromSource(source),
         );
       case DiagramType.c4:

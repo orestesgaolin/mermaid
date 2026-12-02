@@ -24,14 +24,17 @@ Future<Uint8List> renderToPng(
   String source, {
   double pixelRatio = 2,
   core.MermaidTheme? theme,
+  core.MermaidAppearance appearance = core.MermaidAppearance.standard,
+  core.MermaidLayout layout = core.MermaidLayout.standard,
   Map<String, core.FlowNodePaintOverride> nodePaintOverrides = const {},
   Map<int, core.FlowLinkPaintOverride> linkPaintOverrides = const {},
 }) async {
   _validatePixelRatio(pixelRatio);
-  final resolvedTheme = theme ?? core.MermaidTheme.defaultTheme;
   final baseScene = core.Mermaid(
     measurer: const FlutterTextMeasurer(),
-    theme: resolvedTheme,
+    theme: theme,
+    appearance: appearance,
+    layout: layout,
   ).render(source);
   final scene = core.applyFlowchartPaintOverrides(
     baseScene,

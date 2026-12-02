@@ -39,6 +39,8 @@ void main() {
   test('long consumer edge label uses painted path arc midpoint', () {
     final scene = core.Mermaid(
       measurer: const FlutterTextMeasurer(),
+      // The fixture reproduces collisions with the classic theme metrics.
+      appearance: core.MermaidAppearance.classic,
     ).render(_budgetReviewSource);
     final edge = _findGroup(
       scene.nodes,
@@ -67,6 +69,8 @@ void main() {
     test('$engine places the edge label clear of the support node', () {
       final scene = core.Mermaid(
         measurer: const FlutterTextMeasurer(),
+        // The fixture reproduces collisions with the classic theme metrics.
+        appearance: core.MermaidAppearance.classic,
       ).render("%%{init: {'layout':'$engine'}}%%\n$_budgetReviewSource");
       final edge = _findGroup(
         scene.nodes,

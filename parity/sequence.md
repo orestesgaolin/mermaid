@@ -106,3 +106,28 @@
 
 ## HTML markup in labels
 - Upstream draws actors, messages, notes and loop labels as SVG text with `.text()` (`sequence/svgDraw.js:141-270`, `:1731`); there is no HTML label path except KaTeX. Tags other than `<br>` show as text, and ours keep them as text too.
+
+## mermaid.js 12 default look (`redux-color` + `neo`)
+mermaid.js 12.4.1 renders sequence diagrams with the `redux-color` theme and the `neo` look by default. Source: `sequence/svgDraw.js`, `sequence/actorBands.ts`, `sequence/sequenceRenderer.ts`, `sequence/styles.js` at tag `mermaid@12.4.1`. The port applies these rules only when the resolved theme has `look == MermaidLook.neo` (geometry, widths, fonts) or a per-item palette (`theme.hasItemPalette`, colours). The classic look does not change.
+
+- **Text:** every sequence text is 16px (set inline upstream), in the theme font (Recursive). Notes stay at weight 400 (`noteFontWeight` is not emitted). Measured with the default line height, not the 1.5 of the `redux-color` HTML labels.
+- **Palette:** a participant takes slot `index % 12`, where index is its position among the drawn participants (after `hideUnusedParticipants`). `actor` stick figures take a slot too. Slot colours go to the box border and fill (top and bottom copy), the stick figure stroke, and the activation bars of that participant.
+- **Participant box:** rx 6, 2px border, `neo` drop shadow (+4,+4, 6% black). Height = `max(height, 44 + 12 + label height)` with one line = 18px, so 74 for one line and 92 for two lines; the tallest participant sets the height of the row.
+- **Stick figure:** the classic figure moved down 5px and scaled 44/65 into the glyph band (head r 10.15); label centred at top + 44 + 6 + label height / 2. The bottom copy sits 6px lower, as upstream draws it. No shadow.
+- **Lifelines:** 2px (the unscoped CSS `line{stroke-width:2px}` wins over the 0.5px attribute).
+- **Messages:** line end pulled back 3px toward the sender for every arrow except `->`; bidirectional arrows also at the start. Dotted lines dash 3,3 (inline style wins). Arrowheads in `signalColor` (#28253D), not `lineColor`.
+- **Frames:** label tab 35 tall (`labelBoxHeight + 15`), keyword at weight 400 centred in the tab, title baseline at top + 18. Section titles (`else`, `and`, `option`) have no background chip. Frame content does not move down for the taller tab.
+- **Autonumber:** the r=6 marker circle is scaled ×2 by the 2px `line` rule, so it paints at r=12, in `signalColor`; 12px white number. Upstream asks for `sans-serif`; the port uses the theme font, because a generic family does not resolve in every Flutter environment.
+- **No shadow** on notes, label tabs and `rect` blocks: upstream references `url(#drop-shadow)`, which does not exist, so mermaid.js 12.4.1 draws none. Activations have no shadow either.
+- **Diagram size:** 30px extra below the bottom actors (`sequenceRenderer.ts:1461`).
+
+- **Participant types** (`participant X@{ "type": "..." }`): the glyph sits in the 44px band above the label (`actorBands.ts`), in the palette colours of its slot, with the node shadow. Boundary: r=22 circle, bar 55px left of the centre. Control: r=22 circle with the `filled-head-control` marker (orient 172.5°, scaled ×2) on top. Entity: r=22 circle on a 44px line. Database: cylinder `width / 3` wide and 44 tall. Collections: two rects, the front one 6px down and left, height = row - 6. Queue: horizontal cylinder as wide as the column, `rx = ry / (2.5 + h / 50)`, label centred.
+
+Remaining differences against 12.4.1 (they exist in the classic look too, not caused by `neo`):
+- Frame tops sit about 4px lower after a message than upstream.
+
+### 2026-12-02 — fixes shared with mermaid.js 11 (classic and `neo`)
+- **Autonumber:** one index from the first message; every message advances it, numbered or not. `autonumber N` restarts at N with step 1; a bare `autonumber` continues (`sequenceRenderer.ts` draw loop).
+- **Participant types:** the parser reads the `@{ ... }` object after the id (`actor_with_config`): `type` sets the shape and overrides the keyword, `alias` gives the label unless `as` does, an unknown type draws a box. After `as` the object is alias text, as upstream. Classic glyphs use the mermaid.js 11 offsets (`drawActorType*` without bands); their lifelines start at 80 (boundary) or 75 (control, entity, database).
+- **Self message:** label centred on the lifeline above the line height, loop `M x,y C x+60,y-10 x+60,y+30 x,y+20`, 30px extra height, frames take at least half the participant width on each side (`boundMessage`, `drawMessage`).
+- **Notes:** right of, left of and over one participant are at least the participant width (`buildNoteModel`).

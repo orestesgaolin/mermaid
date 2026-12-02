@@ -123,6 +123,34 @@ enum SceneGroupRole {
   internal,
 }
 
+/// A drop shadow painted beneath a [SceneShape]: the shape's outline
+/// filled with [color], moved by ([dx], [dy]) and blurred with a Gaussian of
+/// standard deviation [blur] (SVG `feDropShadow`).
+class SceneShadow {
+  const SceneShadow({
+    required this.color,
+    this.dx = 0,
+    this.dy = 0,
+    this.blur = 0,
+  });
+
+  final Color color;
+  final double dx;
+  final double dy;
+  final double blur;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SceneShadow &&
+      other.color == color &&
+      other.dx == dx &&
+      other.dy == dy &&
+      other.blur == blur;
+
+  @override
+  int get hashCode => Object.hash(color, dx, dy, blur);
+}
+
 class SceneShape extends SceneNode {
   const SceneShape({
     required this.geometry,
@@ -130,7 +158,11 @@ class SceneShape extends SceneNode {
     this.stroke,
     this.blendMode = SceneBlendMode.normal,
     this.paintRole = ScenePaintRole.none,
+    this.shadow,
   });
+
+  /// Drop shadow painted beneath the shape (the `neo` look), if any.
+  final SceneShadow? shadow;
 
   final ShapeGeometry geometry;
   final Fill? fill;
@@ -157,12 +189,14 @@ class SceneShape extends SceneNode {
     Stroke? stroke,
     SceneBlendMode? blendMode,
     ScenePaintRole? paintRole,
+    SceneShadow? shadow,
   }) => SceneShape(
     geometry: geometry ?? this.geometry,
     fill: fill ?? this.fill,
     stroke: stroke ?? this.stroke,
     blendMode: blendMode ?? this.blendMode,
     paintRole: paintRole ?? this.paintRole,
+    shadow: shadow ?? this.shadow,
   );
 }
 

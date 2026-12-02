@@ -1,3 +1,56 @@
+## 0.7.0
+
+- Require `elk` 0.4.0. ELK layouts now match elkjs more often: each graph of
+  a hierarchy has its own random tie-breaker (class `cls-ns` no longer
+  mirrors a layer), state concurrency regions pack in rows, and a separate
+  compound without a direction uses RIGHT. Some flowchart, state and class
+  layouts change in both looks.
+- **Breaking:** follow the mermaid.js 12 defaults per diagram type.
+  Flowchart, class, ER, requirement, sequence, state and venn diagrams use
+  the `redux-color` theme and the `neo` look (white nodes, dark 2 px
+  borders, drop shadows, the Recursive font, a 12-colour palette for
+  subgraphs, classes, entities, participants and composite states).
+  Flowchart, class, ER, requirement and state diagrams use ELK unless
+  `layout` is set: orthogonal routes with rounded bends and line hops,
+  ports spread along the box sides, and markers along the segment that
+  enters the box. `layout: dagre` keeps the previous class, ER and
+  requirement output unchanged. All other types keep the `default` theme
+  and `classic` look.
+- **Breaking:** `Mermaid.theme` is nullable. Null follows the per-type
+  defaults; a theme applies to every diagram type, like
+  `mermaid.initialize({theme})`.
+- `Mermaid(appearance: MermaidAppearance.classic)` keeps the mermaid.js 11
+  look and `Mermaid(layout: MermaidLayout.dagre)` the mermaid.js 11 layouts.
+  A `theme`, `look` or `layout` in the diagram source still wins.
+- `theme: redux-color` and `look: neo` can be selected in a diagram source.
+- `SceneShape.shadow` paints drop shadows; `TextStyleSpec.lineHeight` sets
+  the line height of label text.
+- **Breaking:** state concurrency regions (`--`) are separate dashed
+  boxes with their own start states, as in mermaid.js 11 and 12.
+  `StateNode.regions` is removed; a divided composite's children are its
+  region states (`StateNode.isRegion`).
+- **Breaking:** `SeqParticipant.isActor` is now a getter of the new
+  `SeqParticipant.type` (`SeqParticipantType`). Sequence participants read
+  the `@{ "type": ... }` object and draw boundary, control, entity,
+  database, collections and queue glyphs.
+- Sequence fixes in both looks (mermaid.js 11 and 12 agree): autonumber
+  counts every earlier message when it starts later, self-message labels
+  sit above the loop, and single-side notes are at least the participant
+  width.
+- Class diagrams: lollipop relations (`A --() I`) draw `I` as an interface
+  node, and `class C3 hot` names the class `C3hot`, as mermaid.js does.
+- Venn diagrams use a port of the venn.js layout, so circles, labels and
+  the title band match mermaid.js. Sets without unions no longer overlap.
+- Flowchart: the neo look follows mermaid.js 12 for cluster insets and
+  for words wider than the wrap width (kept whole). `fa:fa-car` in node
+  labels draws the icon `fa:car` when an app registers an `fa` pack.
+- `IconPack`, `IconDef` and `registerIconPack` are public.
+  `IconPack.fromIconifyJson` reads an `@iconify-json/*` icon set. The
+  README has an icons guide.
+- **Breaking:** mindmap `::icon(fa fa-book)` now looks up `fa:book`, as
+  flowchart `fa:fa-book` does (was `fa:fa-book`). `fas`, `far`, `fab` and
+  `fa-solid`-style prefixes use the `fa` pack.
+
 ## 0.6.0
 
 Fixes found by comparing 57 real-world diagrams from public repositories with

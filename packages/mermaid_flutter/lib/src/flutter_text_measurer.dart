@@ -45,11 +45,24 @@ const List<String> _symbolFallbackFamilies = [
     }
     names.add(name);
   }
+  for (var i = 0; i < names.length; i++) {
+    names[i] = _bundledFamily(names[i]);
+  }
   return (
     family: names.isEmpty ? null : names.first,
     fallback: names.length > 1 ? List.unmodifiable(names.sublist(1)) : const [],
   );
 }
+
+/// The Recursive font bundled with this package (the mermaid.js 12
+/// `redux-color` font, CSS family `"Recursive Variable"`).
+const String kRecursiveFontFamily = 'packages/mermaid_flutter/Recursive';
+
+/// Resolves CSS family names that this package ships a font for.
+String _bundledFamily(String name) => switch (name.toLowerCase()) {
+  'recursive variable' || 'recursive' => kRecursiveFontFamily,
+  _ => name,
+};
 
 /// Maps a CSS numeric weight (100..900) to a [FontWeight].
 FontWeight fontWeightFromCss(int weight) {
@@ -85,7 +98,7 @@ TextStyle textStyleFromSpec(core.TextStyleSpec spec, {Color? color}) {
     fontSize: spec.fontSize,
     fontWeight: fontWeightFromCss(spec.fontWeight),
     fontStyle: spec.italic ? FontStyle.italic : FontStyle.normal,
-    height: kMermaidTextHeightFactor,
+    height: spec.lineHeight ?? kMermaidTextHeightFactor,
   );
 }
 

@@ -68,6 +68,50 @@ core.RenderScene buildTestScene() {
 }
 
 void main() {
+  testWidgets('paints a shape shadow offset and blurred beneath it', (
+    tester,
+  ) async {
+    Future<ui.Image> paint(core.SceneShadow? shadow) async {
+      final scene = core.RenderScene(
+        size: const core.Size(60, 60),
+        nodes: [
+          core.SceneShape(
+            geometry: core.RectGeometry(core.Rect.fromLTWH(10, 10, 30, 30)),
+            fill: const core.Fill(core.Color(0xffffffff)),
+            shadow: shadow,
+          ),
+        ],
+      );
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawColor(Colors.white, BlendMode.src);
+      ScenePainter(scene).paint(canvas, const Size(60, 60));
+      return recorder.endRecording().toImage(60, 60);
+    }
+
+    Future<int> red(ui.Image image, int x, int y) async {
+      final bytes = (await image.toByteData())!;
+      return bytes.getUint8((y * image.width + x) * 4);
+    }
+
+    final plain = await tester.runAsync(() => paint(null));
+    final shaded = await tester.runAsync(
+      () => paint(
+        const core.SceneShadow(
+          color: core.Color(0xff000000),
+          dx: 4,
+          dy: 4,
+          blur: 1,
+        ),
+      ),
+    );
+    // Just right of and below the box: white without a shadow, dark with.
+    expect(await tester.runAsync(() => red(plain!, 42, 42)), 255);
+    expect(await tester.runAsync(() => red(shaded!, 42, 42)), lessThan(128));
+    // The box itself stays white on top of its shadow.
+    expect(await tester.runAsync(() => red(shaded!, 25, 25)), 255);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('ScenePainter', () {
@@ -289,7 +333,8 @@ void main() {
                 .rect;
         final text = node.children.whereType<core.SceneText>().single.bounds;
         final label = node.children.whereType<core.SceneText>().single;
-        final measured = measurer.measure(label.text, style);
+        // Measure with the style the label paints with, whatever the theme.
+        final measured = measurer.measure(label.text, label.style);
         expect(
           text.width,
           greaterThanOrEqualTo(measured.width),
@@ -311,7 +356,12 @@ void main() {
     testWidgets('flowchart identifier breaks are explicit before painting', (
       tester,
     ) async {
-      const source = '''flowchart TD
+      // The classic look breaks a too-wide identifier after its underscores.
+      const source = '''---
+config:
+  look: classic
+---
+flowchart TD
   br_recommendation_summary["br_recommendation_summary"]''';
       final scene = core.Mermaid(measurer: measurer).render(source);
       final node = scene.nodes.whereType<core.SceneGroup>().singleWhere(
@@ -326,6 +376,53 @@ void main() {
       expect(lines.last.length, greaterThan(1));
       expect(lines.any((line) => line.endsWith('_')), isTrue);
       expect(node.semanticLabel, 'br_recommendation_summary');
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: CustomPaint(
+            painter: ScenePainter(scene),
+            size: Size(scene.size.width, scene.size.height),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('neo flowchart keeps a too-wide identifier whole', (
+      tester,
+    ) async {
+      // mermaid.js 12 (a browser) has no break opportunity at `_`: the word
+      // stays on one line and widens the node, and the prose of the same
+      // label fills lines up to that width.
+      const source = '''flowchart TD
+  id["br_recommendation_summary and some more words"]''';
+      final scene = core.Mermaid(measurer: measurer).render(source);
+      final node = scene.nodes.whereType<core.SceneGroup>().singleWhere(
+        (group) => group.id == 'id',
+      );
+      final label = node.children.whereType<core.SceneText>().single;
+      final body =
+          (node.children
+                      .whereType<core.SceneShape>()
+                      .firstWhere((shape) => shape.fill != null)
+                      .geometry
+                  as core.RectGeometry)
+              .rect;
+
+      final lines = label.text.split('\n');
+      expect(lines.first, 'br_recommendation_summary');
+      final wordWidth = measurer.measure(lines.first, label.style).width;
+      expect(wordWidth, greaterThan(120), reason: 'wider than wrappingWidth');
+      for (final line in lines) {
+        expect(
+          measurer.measure(line, label.style).width,
+          lessThanOrEqualTo(wordWidth),
+        );
+      }
+      // `and some more words` fits the widened line width, so it is one line.
+      expect(lines, ['br_recommendation_summary', 'and some more words']);
+      expect(body.width, greaterThan(wordWidth));
 
       await tester.pumpWidget(
         Directionality(

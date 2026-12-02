@@ -165,10 +165,18 @@ _Metadata _metadata(String source) {
 /// Rendering options resolved from `%%{init}%%` / frontmatter `config:`
 /// that are not part of the theme: the visual [look] and its sketch seed.
 class LookConfig {
-  const LookConfig({this.look = 'classic', this.handDrawnSeed = 0});
+  const LookConfig({
+    this.look = 'classic',
+    this.handDrawnSeed = 0,
+    this.explicit = false,
+  });
 
   final String look;
   final int handDrawnSeed;
+
+  /// Whether the source sets `look` (otherwise [look] is the fallback and the
+  /// diagram type's default applies).
+  final bool explicit;
 
   bool get isHandDrawn => look == 'handDrawn';
 }
@@ -176,7 +184,7 @@ class LookConfig {
 /// Extracts `look` / `handDrawnSeed` from an `%%{init}%%` directive or
 /// frontmatter `config:` block in [source].
 LookConfig resolveLook(String source) {
-  var look = 'classic';
+  String? look;
   var seed = 0;
 
   final meta = _metadata(source);
@@ -197,7 +205,11 @@ LookConfig resolveLook(String source) {
       if (s is num) seed = s.toInt();
     }
   }
-  return LookConfig(look: look, handDrawnSeed: seed);
+  return LookConfig(
+    look: look ?? 'classic',
+    handDrawnSeed: seed,
+    explicit: look != null,
+  );
 }
 
 /// Resolves a diagram-specific config object from frontmatter and every init

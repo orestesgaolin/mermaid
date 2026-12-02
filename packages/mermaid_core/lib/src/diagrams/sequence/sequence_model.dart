@@ -31,11 +31,33 @@ class SeqBox {
   final String? color;
 }
 
+/// How a participant is drawn (upstream `PARTICIPANT_TYPE`): the keyword
+/// (`participant` / `actor`) or the `type` key of a `@{ ... }` metadata
+/// object, e.g. `participant DB@{ "type": "database" }`.
+enum SeqParticipantType {
+  participant,
+  actor,
+  boundary,
+  control,
+  entity,
+  database,
+  collections,
+  queue;
+
+  /// The type named [name], or null for an unknown name.
+  static SeqParticipantType? byName(String name) {
+    for (final t in values) {
+      if (t.name == name) return t;
+    }
+    return null;
+  }
+}
+
 class SeqParticipant {
   const SeqParticipant({
     required this.id,
     required this.label,
-    this.isActor = false,
+    this.type = SeqParticipantType.participant,
   });
 
   final String id;
@@ -43,8 +65,11 @@ class SeqParticipant {
   /// Display name (alias when declared with `as`). `<br/>` normalized to \n.
   final String label;
 
-  /// Declared with the `actor` keyword: drawn as a stick figure.
-  final bool isActor;
+  /// The shape the participant is drawn with.
+  final SeqParticipantType type;
+
+  /// Drawn as a stick figure (`actor` keyword or `"type": "actor"`).
+  bool get isActor => type == SeqParticipantType.actor;
 }
 
 /// Arrow tokens per upstream sequenceDiagram.jison.
@@ -80,11 +105,13 @@ enum SeqArrow {
   dottedPoint;
 
   bool get dotted => switch (this) {
-        dottedOpen || dottedArrow || bidirectionalDotted || dottedCross ||
-        dottedPoint =>
-          true,
-        _ => false,
-      };
+    dottedOpen ||
+    dottedArrow ||
+    bidirectionalDotted ||
+    dottedCross ||
+    dottedPoint => true,
+    _ => false,
+  };
 
   bool get bidirectional =>
       this == bidirectionalSolid || this == bidirectionalDotted;

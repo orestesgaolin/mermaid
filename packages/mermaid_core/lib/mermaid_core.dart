@@ -3,6 +3,7 @@
 library;
 
 export 'src/color.dart';
+export 'src/defaults.dart';
 export 'src/detect.dart';
 export 'src/directives.dart';
 export 'src/diagrams/c4/c4.dart';
@@ -37,6 +38,7 @@ export 'src/diagrams/state/state_parser.dart';
 export 'src/diagrams/timeline/timeline.dart';
 export 'src/diagrams/xychart/xychart.dart';
 export 'src/geometry.dart';
+export 'src/icons/icon_registry.dart' show IconDef, IconPack, registerIconPack;
 export 'src/ir/scene.dart';
 export 'src/line_jumps.dart' show ElkLineHops;
 export 'src/ir/scene_utils.dart'
@@ -48,4 +50,5 @@ export 'src/text/approximate_text_measurer.dart';
 export 'src/text/label_text.dart';
 export 'src/text/text_measurer.dart';
 export 'src/text/text_style.dart';
+export 'src/theme/neo.dart';
 export 'src/theme/theme.dart';
