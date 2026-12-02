@@ -298,11 +298,18 @@ class _ClassParser {
       '()' => RelationEnd.lollipop,
       _ => RelationEnd.none,
     };
-    final from = _ensure(m.group(1)!);
-    final to = _ensure(m.group(7)!);
+    // A lollipop end facing a plain end names an interface, not a class
+    // (upstream `classDb.ts` `addRelation`): only the other end is a class.
+    final fromInterface =
+        endFrom == RelationEnd.lollipop && endTo == RelationEnd.none;
+    final toInterface = !fromInterface &&
+        endTo == RelationEnd.lollipop &&
+        endFrom == RelationEnd.none;
+    final from = fromInterface ? m.group(1)! : _ensure(m.group(1)!).id;
+    final to = toInterface ? m.group(7)! : _ensure(m.group(7)!).id;
     relations.add(ClassRelation(
-      from: from.id,
-      to: to.id,
+      from: from,
+      to: to,
       endFrom: endFrom,
       endTo: endTo,
       dotted: m.group(4) == '..',

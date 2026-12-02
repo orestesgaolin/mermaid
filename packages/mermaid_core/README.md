@@ -8,8 +8,8 @@ See the [live comparison demo](https://roszkowski.dev/mermaid/) for
 side-by-side output from this implementation and mermaid.js.
 
 The package currently supports 28 diagram types, Mermaid theme directives,
-`look: handDrawn`, icons, and math in labels. Flowcharts and state diagrams
-use native Dart ELK by default. Set `config.layout: dagre` in frontmatter to
+`look: handDrawn`, icons, and math in labels. Flowchart, class, ER, requirement and
+state diagrams use native Dart ELK by default. Set `config.layout: dagre` in frontmatter to
 select Dagre. Flowcharts also accept `tidy-tree`. Mindmaps keep their radial
 layout by default. Compatibility notes and known differences from mermaid.js are kept in
 the repository's [`parity`](../../parity) directory.
@@ -45,8 +45,7 @@ Diagrams follow the defaults of mermaid.js 12:
 
 | Diagram types | Theme | Look | Layout |
 |---|---|---|---|
-| flowchart, state | `redux-color` | `neo` | ELK |
-| class, ER, requirement | `redux-color` | `neo` | dagre (mermaid.js 12 uses ELK; not yet supported here) |
+| flowchart, class, ER, requirement, state | `redux-color` | `neo` | ELK |
 | sequence, venn | `redux-color` | `neo` | own |
 | all other types | `default` | `classic` | own |
 

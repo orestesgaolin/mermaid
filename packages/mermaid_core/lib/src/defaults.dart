@@ -26,8 +26,7 @@ enum MermaidAppearance {
 /// App-level layout engine for diagrams whose source does not set `layout`.
 enum MermaidLayout {
   /// Follow mermaid.js 12: ELK for flowchart, class, ER, requirement and
-  /// state diagrams (class, ER and requirement layouts do not support ELK
-  /// yet and use dagre); every other type keeps its own layout.
+  /// state diagrams; every other type keeps its own layout.
   standard,
 
   /// Dagre for the types mermaid.js 12 lays out with ELK by default (the
@@ -50,9 +49,7 @@ const reduxColorDiagramTypes = {
   DiagramType.venn,
 };
 
-/// Types that mermaid.js 12 lays out with ELK when no `layout` is set. Of
-/// these, only flowchart and state layouts support ELK so far; class, ER
-/// and requirement layouts ignore the engine and use dagre.
+/// Types that mermaid.js 12 lays out with ELK when no `layout` is set.
 const elkDiagramTypes = {
   DiagramType.flowchart,
   DiagramType.classDiagram,

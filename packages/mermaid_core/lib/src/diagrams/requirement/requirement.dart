@@ -5,6 +5,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:elk/elk.dart' as elk;
+
 import '../../color.dart';
 import '../../config_values.dart';
 import '../../detect.dart';
@@ -13,6 +15,7 @@ import '../../edge_geometry.dart';
 import '../../geometry.dart';
 import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
+import '../../line_jumps.dart';
 import '../../parse_error.dart';
 import '../../text/html_tags.dart';
 import '../../text/markdown_label.dart';
@@ -21,22 +24,30 @@ import '../../text/text_style.dart';
 import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
+import '../flowchart/elk_adapter.dart';
+import '../flowchart/flow_model.dart' show FlowDirection;
 
 final _requirementNumber = RegExp(r'[-+]?\d*\.?\d+');
 final _requirementHeader = RegExp(r'^requirementDiagram\b');
 final _requirementEntry = RegExp(r'^([\w]+)\s*:\s*(.+)$');
 final _requirementBlock = RegExp(r'^(\w+)\s+(.+?)\s*\{$');
 final _requirementTitle = RegExp(r'^title\s+(.+)$');
-final _requirementAccOrDirection = RegExp(r'^(acc(Title|Descr)\s*[:{]|direction\s)');
+final _requirementAccOrDirection = RegExp(
+  r'^(acc(Title|Descr)\s*[:{]|direction\s)',
+);
 final _requirementClassDef = RegExp(r'^classDef\s+([^\s]+)\s+(.+?);?$');
 final _requirementClassAssign = RegExp(r'^class\s+([^\s]+)\s+([^\s]+)\s*;?$');
 final _requirementStyle = RegExp(r'^style\s+([^\s]+)\s+(.+?);?$');
 final _requirementInlineClass = RegExp(r'^(\S+):::(\S+)\s*;?$');
-final _requirementLink = RegExp(r'^(link|callback)\s+(\S+)\s+"([^"]*)"(?:\s+"([^"]*)")?');
+final _requirementLink = RegExp(
+  r'^(link|callback)\s+(\S+)\s+"([^"]*)"(?:\s+"([^"]*)")?',
+);
 final _requirementClick = RegExp(r'^click\s+(\S+)\s+(.+)$');
 final _requirementClickQuotedAction = RegExp(r'^"([^"]*)"(?:\s+"([^"]*)")?');
 final _requirementClickCallPrefix = RegExp(r'^call\s+');
-final _requirementClickCallAction = RegExp(r'^(\w+)(?:\([^)]*\))?(?:\s+"([^"]*)")?');
+final _requirementClickCallAction = RegExp(
+  r'^(\w+)(?:\([^)]*\))?(?:\s+"([^"]*)")?',
+);
 final _requirementTrailingSemicolon = RegExp(r';$');
 
 class RequirementDiagram {
@@ -423,7 +434,10 @@ Map<String, String> _parseStyles(String source) {
   var depth = 0;
   final part = StringBuffer();
   void add() {
-    final value = part.toString().trim().replaceFirst(_requirementTrailingSemicolon, '');
+    final value = part.toString().trim().replaceFirst(
+      _requirementTrailingSemicolon,
+      '',
+    );
     part.clear();
     final colon = value.indexOf(':');
     if (colon > 0) {
@@ -462,16 +476,22 @@ Color? _styleColor(String? value) =>
 
 double? _styleWidth(String? value) => value == null
     ? null
-    : double.tryParse(
-        _requirementNumber.firstMatch(value)?.group(0) ?? '',
-      );
+    : double.tryParse(_requirementNumber.firstMatch(value)?.group(0) ?? '');
 
 RenderScene layoutRequirementDiagram(
   RequirementDiagram diagram, {
   required TextMeasurer measurer,
   required MermaidTheme theme,
   RequirementConfig config = const RequirementConfig(),
+  String engine = 'dagre',
+  elk.ElkLayoutOptions? elkOptions,
+  bool straightenElkEdges = true,
+  bool orientFeedbackEdges = true,
+  ElkLineHops lineHops = ElkLineHops.arc,
 }) {
+  // `elk` lays the diagram out with ELK (mermaid.js 12 `layout: elk`):
+  // orthogonal routes, ports spread along the box sides.
+  final useElk = engine == 'elk';
   // Upstream `requirementRenderer` uses SVG padding of 8.
   const pad = 8.0;
   // Upstream node padding/gap (`requirementBox.ts`): padding 20, gap 20.
@@ -507,7 +527,11 @@ RenderScene layoutRequirementDiagram(
       lines.add((
         text,
         style,
-        labels.measure(text, style, maxWidth: 240),
+        labels.measure(
+          text,
+          style,
+          maxWidth: neo ? _neoWrapWidth(labels, text, style) : 240,
+        ),
         gapAfter,
       ));
     }
@@ -580,6 +604,16 @@ RenderScene layoutRequirementDiagram(
   // the order upstream's relationship graph exposes to Dagre and keeps source
   // siblings on the same side as their targets, avoiding avoidable crossings.
   final nodeOrder = <String>{};
+  if (useElk) {
+    // mermaid.js 12 hands ELK every requirement, then every element, in
+    // declaration order (`requirementDb.ts` `getData`); ELK keeps that
+    // order where it can (`considerModelOrder`).
+    nodeOrder
+      ..addAll(
+        diagram.nodes.keys.where((id) => diagram.nodes[id]!.kind != 'element'),
+      )
+      ..addAll(diagram.nodes.keys);
+  }
   for (final relation in diagram.relations) {
     nodeOrder.add(relation.from);
     nodeOrder.add(relation.to);
@@ -606,20 +640,39 @@ RenderScene layoutRequirementDiagram(
       ),
     );
   }
-  final result = dagre.layout(
-    g,
-    dagre.DagreConfig(
-      rankDir: dagre.RankDir.ttb,
-      nodeSep: _nodeSpacing,
-      rankSep: _nodeSpacing,
-    ),
-  );
-
+  dagre.DagreResult? result;
+  ElkLayoutResult? elkResult;
   final nodes = <SceneNode>[];
   final centers = <String, Point>{};
-  boxes.forEach((id, b) {
-    centers[id] = result.graph.nodeMap[id]!.position!.center;
-  });
+  if (useElk) {
+    elkResult = layoutWithElk(
+      g,
+      direction: FlowDirection.tb,
+      options: elkOptions ?? resolveElkConfig(''),
+      edgeLabelText: {
+        for (var i = 0; i < diagram.relations.length; i++)
+          'e$i': _relationText(diagram.relations[i], neo: neo),
+      },
+      straightenEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
+    );
+    for (final id in boxes.keys) {
+      centers[id] = elkResult.center(id)!;
+    }
+  } else {
+    final dagreResult = dagre.layout(
+      g,
+      dagre.DagreConfig(
+        rankDir: dagre.RankDir.ttb,
+        nodeSep: _nodeSpacing,
+        rankSep: _nodeSpacing,
+      ),
+    );
+    result = dagreResult;
+    boxes.forEach((id, b) {
+      centers[id] = dagreResult.graph.nodeMap[id]!.position!.center;
+    });
+  }
   final originalCenters = Map<String, Point>.from(centers);
 
   // Dagre's stable tie-break can retain a same-rank source order that creates
@@ -627,7 +680,8 @@ RenderScene layoutRequirementDiagram(
   // those same-rank siblings by the average x position of their downstream
   // targets, then reroute their incident edges from the corrected centers.
   final movedNodes = <String>{};
-  final byY = centers.keys.toList()
+  // ELK orders each rank itself; only dagre's order is corrected.
+  final byY = (useElk ? <String>[] : centers.keys.toList())
     ..sort((a, b) => centers[a]!.y.compareTo(centers[b]!.y));
   final rankGroups = <List<String>>[];
   for (final id in byY) {
@@ -743,18 +797,28 @@ RenderScene layoutRequirementDiagram(
     }
   }
 
+  // Index in [nodes] → ELK route, for the neo rounded paths.
+  final roundedRoutes = <int, LineJumpEdge>{};
   for (var i = 0; i < diagram.relations.length; i++) {
     final r = diagram.relations[i];
-    final dagreEdge = result.graph.findEdgeById('e$i')!;
-    var pts = List<Point>.from(dagreEdge.points);
-    if (movedNodes.contains(r.from) || movedNodes.contains(r.to)) {
-      pts = _translateRoute(
-        pts,
-        centers[r.from]! - originalCenters[r.from]!,
-        centers[r.to]! - originalCenters[r.to]!,
-      );
+    final elkRoute = elkResult?.edgePoints('e$i');
+    List<Point> pts;
+    if (useElk) {
+      pts = elkRoute == null || elkRoute.length < 2
+          ? [centers[r.from]!, centers[r.to]!]
+          : List<Point>.of(elkRoute);
+    } else {
+      final dagreEdge = result!.graph.findEdgeById('e$i')!;
+      pts = List<Point>.from(dagreEdge.points);
+      if (movedNodes.contains(r.from) || movedNodes.contains(r.to)) {
+        pts = _translateRoute(
+          pts,
+          centers[r.from]! - originalCenters[r.from]!,
+          centers[r.to]! - originalCenters[r.to]!,
+        );
+      }
+      if (pts.length < 2) pts = [centers[r.from]!, centers[r.to]!];
     }
-    if (pts.length < 2) pts = [centers[r.from]!, centers[r.to]!];
     final fromRect = Rect.fromCenter(
       centers[r.from]!,
       boxes[r.from]!.$1.width,
@@ -765,8 +829,12 @@ RenderScene layoutRequirementDiagram(
       boxes[r.to]!.$1.width,
       boxes[r.to]!.$1.height,
     );
-    pts[0] = intersectRect(fromRect, pts[1]);
-    pts[pts.length - 1] = intersectRect(toRect, pts[pts.length - 2]);
+    if (elkRoute != null && elkRoute.length >= 2) {
+      pts = clipElkRouteToRects(pts, fromRect, toRect);
+    } else {
+      pts[0] = intersectRect(fromRect, pts[1]);
+      pts[pts.length - 1] = intersectRect(toRect, pts[pts.length - 2]);
+    }
     final isContains = r.label == 'contains';
 
     // Upstream: `contains` is solid (`pattern: normal`), other relations are
@@ -776,6 +844,12 @@ RenderScene layoutRequirementDiagram(
     final children = <SceneNode>[];
     if (neo) {
       children.addAll(_neoRelation(pts, isContains, theme));
+      if (elkRoute != null && elkRoute.length >= 2) {
+        roundedRoutes[nodes.length] = LineJumpEdge(
+          points: pts,
+          drawPoints: pts,
+        );
+      }
     } else if (isContains) {
       // `contains` uses a start marker (circle r=9 + crosshair) at the `from`
       // end, no end arrow (`markers.js:requirement_contains`, refX 0).
@@ -860,7 +934,7 @@ RenderScene layoutRequirementDiagram(
       ),
     );
     final size = labelSizes[i]!;
-    final mid = polylineMidpoint(pts);
+    final mid = elkResult?.labelCenter('e$i') ?? polylineMidpoint(pts);
     // Upstream label: `relationLabelColor` (=actorTextColor) on
     // `relationLabelBackground` (=labelBackground='rgba(232,232,232,0.8)').
     // mermaid.js 12: `.labelBkg` = requirementEdgeLabelBackground behind the
@@ -891,6 +965,27 @@ RenderScene layoutRequirementDiagram(
         ],
       ),
     );
+  }
+
+  // neo: ELK routes get rounded bends and hops where they cross.
+  if (roundedRoutes.isNotEmpty) {
+    final at = roundedRoutes.keys.toList();
+    final paths = roundedEdgePathsWithJumps([
+      for (final k in at) roundedRoutes[k]!,
+    ], hops: lineHops);
+    for (var j = 0; j < at.length; j++) {
+      final group = nodes[at[j]] as SceneGroup;
+      final line = group.children.first as SceneShape;
+      nodes[at[j]] = SceneGroup(
+        id: group.id,
+        role: group.role,
+        semanticLabel: group.semanticLabel,
+        children: [
+          SceneShape(geometry: PathGeometry(paths[j]), stroke: line.stroke),
+          ...group.children.skip(1),
+        ],
+      );
+    }
   }
 
   // mermaid.js 12 palette order: every requirement, then every element.
@@ -1080,6 +1175,18 @@ List<Point> _translateRoute(
   ];
 }
 
+/// The width a box row wraps at in mermaid.js 12: `requirementBox.ts`
+/// `addText` passes `calculateTextWidth(text) + 50`, and
+/// `calculateTextWidth` measures in the config font, about 0.85 of the
+/// width the row then takes in the theme font. So a row wraps only when it
+/// is longer than about 330 px (a 770 px row wraps at about 705 px).
+double _neoWrapWidth(RichLabels labels, LabelText text, TextStyleSpec style) =>
+    labels.measure(text, style).width * _calculatedWidthRatio + 50;
+
+/// `calculateTextWidth` over the rendered width of a box row, measured on
+/// the rows of mermaid.js 12.4.1 `upstream-requirement-02` (0.83 to 0.90).
+const double _calculatedWidthRatio = 0.85;
+
 /// The relation label: `<<type>>` in mermaid.js 12, `«type»` before.
 String _relationText(ReqRelation r, {required bool neo}) =>
     neo ? '<<${r.label}>>' : '«${r.label}»';
@@ -1155,7 +1262,7 @@ SceneGroup _neoBox(
         ),
         style: style,
         color: textColor,
-        maxWidth: 240,
+        maxWidth: _neoWrapWidth(labels, text, style),
         align: centred ? TextAlignH.center : TextAlignH.left,
       ),
     );

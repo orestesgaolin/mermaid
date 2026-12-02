@@ -5,6 +5,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:elk/elk.dart' as elk;
+
 import '../../color.dart';
 import '../../config_values.dart';
 import '../../directives.dart';
@@ -12,29 +14,44 @@ import '../../edge_geometry.dart';
 import '../../geometry.dart';
 import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
+import '../../line_jumps.dart';
 import '../../text/markdown_label.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
 import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
+import '../flowchart/elk_adapter.dart';
 import '../flowchart/flow_model.dart' show FlowDirection;
 import 'class_model.dart';
 
 const double _memberGap = 4;
+
+/// Interface node padding and wrap width (upstream `rect` shape with the
+/// default label padding, `max-width: 120px`).
+const double _interfacePaddingX = 16;
+const double _interfacePaddingY = 12;
+const double _interfaceMaxWidth = 120;
+
+/// One end of a relation.
+enum _Side { from, to }
+
 const double _markerSize = 14;
 
 /// Layout values resolved from `config.class`.
 class ClassConfig {
   const ClassConfig({
     this.padding = 12,
-    this.nodeSpacing = 50,
-    this.rankSpacing = 50,
+    double? nodeSpacing,
+    double? rankSpacing,
     this.diagramPadding = 8,
     this.hideEmptyMembersBox = false,
     this.hierarchicalNamespaces = true,
     this.titleTopMargin = 25,
-  });
+  }) : nodeSpacing = nodeSpacing ?? 50,
+       rankSpacing = rankSpacing ?? 50,
+       _nodeSpacingOverride = nodeSpacing,
+       _rankSpacingOverride = rankSpacing;
 
   final double padding;
   final double nodeSpacing;
@@ -44,13 +61,18 @@ class ClassConfig {
   final bool hierarchicalNamespaces;
   final double titleTopMargin;
 
+  /// The spacings the source sets. ELK keeps its own spacing unless the
+  /// source asks for one.
+  final double? _nodeSpacingOverride;
+  final double? _rankSpacingOverride;
+
   factory ClassConfig.fromSource(String source) {
     final values = resolveDiagramConfig(source, 'class');
     return ClassConfig(
       // The unified class-box renderer uses 12 px by default in this port.
       padding: nonNegativeDouble(values, 'padding', 12),
-      nodeSpacing: nonNegativeDouble(values, 'nodeSpacing', 50),
-      rankSpacing: nonNegativeDouble(values, 'rankSpacing', 50),
+      nodeSpacing: nonNegativeDoubleOrNull(values, 'nodeSpacing'),
+      rankSpacing: nonNegativeDoubleOrNull(values, 'rankSpacing'),
       diagramPadding: nonNegativeDouble(values, 'diagramPadding', 8),
       hideEmptyMembersBox: boolValue(values, 'hideEmptyMembersBox', false),
       hierarchicalNamespaces: boolValue(values, 'hierarchicalNamespaces', true),
@@ -71,8 +93,23 @@ RenderScene layoutClassDiagram(
   required TextMeasurer measurer,
   required MermaidTheme theme,
   ClassConfig config = const ClassConfig(),
+  String engine = 'dagre',
+  elk.ElkLayoutOptions? elkOptions,
+  bool straightenElkEdges = true,
+  bool orientFeedbackEdges = true,
+  ElkLineHops lineHops = ElkLineHops.arc,
 }) {
-  return _ClassLayout(diagram, measurer, theme, config).run();
+  return _ClassLayout(
+    diagram,
+    measurer,
+    theme,
+    config,
+    engine: engine,
+    elkOptions: elkOptions,
+    straightenElkEdges: straightenElkEdges,
+    orientFeedbackEdges: orientFeedbackEdges,
+    lineHops: lineHops,
+  ).run();
 }
 
 class _Box {
@@ -130,20 +167,40 @@ class _BoxLine {
 }
 
 class _ClassLayout {
-  _ClassLayout(this.diagram, this.measurer, this.theme, this.config)
-    : baseStyle = theme.look == MermaidLook.neo
-          // mermaid.js 12 renders HTML labels at the theme font size.
-          ? themeTextStyle(theme)
-          : TextStyleSpec(
-              fontFamily: theme.fontFamily,
-              fontSize: _classFontSize,
-            );
+  _ClassLayout(
+    this.diagram,
+    this.measurer,
+    this.theme,
+    this.config, {
+    required this.engine,
+    required this.elkOptions,
+    required this.straightenElkEdges,
+    required this.orientFeedbackEdges,
+    required this.lineHops,
+  }) : baseStyle = theme.look == MermaidLook.neo
+           // mermaid.js 12 renders HTML labels at the theme font size.
+           ? themeTextStyle(theme)
+           : TextStyleSpec(
+               fontFamily: theme.fontFamily,
+               fontSize: _classFontSize,
+             );
 
   final ClassDiagram diagram;
   final TextMeasurer measurer;
   final MermaidTheme theme;
   final ClassConfig config;
   final TextStyleSpec baseStyle;
+
+  /// `elk` lays the diagram out with ELK (mermaid.js 12 `layout: elk`):
+  /// orthogonal routes, ports spread along the box sides. Any other value
+  /// uses dagre.
+  final String engine;
+  final elk.ElkLayoutOptions? elkOptions;
+  final bool straightenElkEdges;
+  final bool orientFeedbackEdges;
+  final ElkLineHops lineHops;
+
+  bool get _useElk => engine == 'elk';
 
   /// Class titles, notes, relation labels, cardinalities and namespace
   /// titles, with `<b>`/`<i>` runs.
@@ -195,6 +252,19 @@ class _ClassLayout {
         [],
       );
     }
+    // A relation with a lollipop at one end and nothing at the other ends
+    // at an interface node named after that end (upstream `classDb.ts`
+    // `addRelation` / `addInterface`), not at a class.
+    for (var i = 0; i < diagram.relations.length; i++) {
+      final r = diagram.relations[i];
+      final end = _interfaceEnd(r);
+      if (end == null) continue;
+      final name = end == _Side.from ? r.from : r.to;
+      _interfaceBoxes[i] = _measureInterface(
+        '__interface${_interfaceBoxes.length}',
+        name,
+      );
+    }
 
     final g = dagre.DagreGraph();
     final parentOf = <String, String>{};
@@ -228,7 +298,25 @@ class _ClassLayout {
     noteBoxes.forEach((i, b) {
       g.addNode(dagre.DagreNode(b.node.id, width: b.width, height: b.height));
     });
+    for (final b in _interfaceBoxes.values) {
+      g.addNode(dagre.DagreNode(b.node.id, width: b.width, height: b.height));
+    }
 
+    void addNoteEdges() {
+      for (var i = 0; i < diagram.notes.length; i++) {
+        final target = diagram.notes[i].forClass;
+        if (target != null && boxes.containsKey(target)) {
+          // A zero-length constraint keeps the note on the class's rank.
+          // Dagre emits no route points for this constraint; the connector
+          // is drawn directly between the two boxes below.
+          g.addEdge(dagre.DagreEdge('__note$i', target, id: 'n$i', minLen: 0));
+        }
+      }
+    }
+
+    // mermaid.js 12 lists the note edges before the relations, and ELK
+    // reads that order (`considerModelOrder`).
+    if (_useElk) addNoteEdges();
     final labelSizes = <int, Size>{};
     for (var i = 0; i < diagram.relations.length; i++) {
       final r = diagram.relations[i];
@@ -239,8 +327,8 @@ class _ClassLayout {
       }
       g.addEdge(
         dagre.DagreEdge(
-          r.from,
-          r.to,
+          _nodeId(i, _Side.from),
+          _nodeId(i, _Side.to),
           id: 'e$i',
           minLen: 1,
           width: size?.width ?? 0,
@@ -249,91 +337,26 @@ class _ClassLayout {
         ),
       );
     }
-    for (var i = 0; i < diagram.notes.length; i++) {
-      final target = diagram.notes[i].forClass;
-      if (target != null && boxes.containsKey(target)) {
-        // A zero-length constraint keeps the note on the class's rank. Dagre
-        // emits no route points for this constraint; the connector is drawn
-        // directly between the two boxes below.
-        g.addEdge(dagre.DagreEdge('__note$i', target, id: 'n$i', minLen: 0));
-      }
-    }
+    if (!_useElk) addNoteEdges();
 
-    final result = dagre.layout(
-      g,
-      dagre.DagreConfig(
-        rankDir: switch (diagram.direction) {
-          FlowDirection.tb => dagre.RankDir.ttb,
-          FlowDirection.bt => dagre.RankDir.btt,
-          FlowDirection.lr => dagre.RankDir.ltr,
-          FlowDirection.rl => dagre.RankDir.rtl,
-        },
-        nodeSep: _nodeSpacing,
-        rankSep: _rankSpacing,
-      ),
-    );
-    for (final b in [...boxes.values, ...noteBoxes.values]) {
-      b.center = result.graph.nodeMap[b.node.id]!.position!.center;
-    }
-
+    dagre.DagreResult? result;
+    ElkLayoutResult? elkResult;
     // Dagre keeps members inside their compound parent, but cross-namespace
     // relations can still leave two top-level compound bounds overlapping.
     // Separate disjoint namespaces on the cross axis before emitting geometry.
     final nodeOffsets = <String, Point>{};
-
-    // Namespaces are separated in declaration order; a namespace whose members
-    // are already claimed by an earlier one is nested, so it moves with it.
-    final separable = <({LabelText label, Set<String> members})>[];
-    final claimed = <String>{};
-    for (final ns in namespaces) {
-      final members = ns.classIds.where(boxes.containsKey).toSet();
-      if (members.isEmpty || members.any(claimed.contains)) continue;
-      claimed.addAll(members);
-      separable.add((label: ns.label, members: members));
-    }
-
-    void shiftMembers(Set<String> members, Point delta) {
-      for (final id in members) {
-        boxes[id]!.center = boxes[id]!.center + delta;
-        nodeOffsets[id] = (nodeOffsets[id] ?? Point.zero) + delta;
+    if (_useElk) {
+      elkResult = _runElk(g, namespaces, labelSizes);
+      for (final b in [
+        ...boxes.values,
+        ...noteBoxes.values,
+        ..._interfaceBoxes.values,
+      ]) {
+        final c = elkResult.center(b.node.id);
+        if (c != null) b.center = c;
       }
-      // A note is anchored beside its class, so it travels with it.
-      for (var i = 0; i < diagram.notes.length; i++) {
-        final target = diagram.notes[i].forClass;
-        if (target == null || !members.contains(target)) continue;
-        final note = noteBoxes[i];
-        if (note != null) note.center = note.center + delta;
-      }
-    }
-
-    // Pushing one namespace clear can drive it into the next, so sweep until
-    // the arrangement settles. The bound stops a pathological diagram from
-    // looping; one pass is enough whenever the namespaces are already ordered.
-    final separationPasses = math.max(2, separable.length);
-    for (var pass = 0; pass < separationPasses; pass++) {
-      var moved = false;
-      final placedRects = <Rect>[];
-      for (final entry in separable) {
-        var clusterRect = _namespaceRect(entry.label, entry.members);
-        if (clusterRect == null) continue;
-        var dx = 0.0, dy = 0.0;
-        for (final placed in placedRects) {
-          if (!rectsOverlap(clusterRect, placed)) continue;
-          if (diagram.direction == FlowDirection.tb ||
-              diagram.direction == FlowDirection.bt) {
-            dx = math.max(dx, placed.right + _nodeSpacing - clusterRect.left);
-          } else {
-            dy = math.max(dy, placed.bottom + _nodeSpacing - clusterRect.top);
-          }
-        }
-        if (dx != 0 || dy != 0) {
-          shiftMembers(entry.members, Point(dx, dy));
-          clusterRect = clusterRect.translate(dx, dy);
-          moved = true;
-        }
-        placedRects.add(clusterRect);
-      }
-      if (!moved) break;
+    } else {
+      result = _runDagre(g, namespaces, noteBoxes, nodeOffsets);
     }
 
     final clusterNodes = <SceneNode>[];
@@ -349,8 +372,9 @@ class _ClassLayout {
     // Reversed: namespaces close innermost-first during parsing, so painting
     // in reverse puts enclosing clusters behind nested ones.
     for (final ns in namespaces.reversed) {
-      final rect = _namespaceRect(ns.label, ns.classIds);
-      if (rect == null) continue;
+      final members = _namespaceRect(ns.label, ns.classIds);
+      if (members == null) continue;
+      final rect = elkResult?.rect('__ns_${ns.id}') ?? members;
       final titleSize = _namespaceTitleSize(ns.label);
       clusterNodes.add(
         SceneGroup(
@@ -383,56 +407,74 @@ class _ClassLayout {
       );
     }
 
+    // Index in [edgeNodes] → ELK route, for the neo rounded paths.
+    final roundedRoutes = <int, LineJumpEdge>{};
     for (var i = 0; i < diagram.relations.length; i++) {
       final r = diagram.relations[i];
-      final dagreEdge = result.graph.findEdgeById('e$i')!;
-      final from = boxes[r.from]!;
-      final to = boxes[r.to]!;
-      var points = List<Point>.from(dagreEdge.points);
-      if (points.length < 2) points = [from.center, to.center];
-      final fromOffset = nodeOffsets[r.from] ?? Point.zero;
-      final toOffset = nodeOffsets[r.to] ?? Point.zero;
-      if (fromOffset != Point.zero || toOffset != Point.zero) {
-        points = [
-          for (var pi = 0; pi < points.length; pi++)
-            points[pi] +
-                fromOffset * (1 - pi / (points.length - 1)) +
-                toOffset * (pi / (points.length - 1)),
-        ];
-      }
-      // Cross-namespace links are routed before the namespace overlap pass
-      // moves their endpoints apart, so interpolating the old route can turn
-      // the final segment sideways. Restore a short approach along the rank
-      // axis -- which is horizontal under `direction LR`/`RL` -- but only when
-      // the pass actually displaced one of the endpoints.
-      if ((fromOffset != Point.zero || toOffset != Point.zero) &&
-          parentOf[r.from] != null &&
-          parentOf[r.to] != null &&
-          parentOf[r.from] != parentOf[r.to] &&
-          points.length >= 3) {
-        points[points.length - 2] = _rankApproachPoint(to, from.center);
-      }
-      // Keep inheritance markers on the rank-facing edge of their class.
-      if (r.endFrom == RelationEnd.extension && points.length >= 3) {
-        points[1] = _rankApproachPoint(
-          from,
-          to.center,
-          crossAxis: extensionPorts[(i, r.from)],
+      final fromId = _nodeId(i, _Side.from);
+      final toId = _nodeId(i, _Side.to);
+      final from = _endBox(i, _Side.from);
+      final to = _endBox(i, _Side.to);
+      List<Point> points;
+      if (elkResult != null) {
+        final route = elkResult.edgePoints('e$i');
+        points = route == null || route.length < 2
+            ? [from.center, to.center]
+            : clipElkRouteToRects(
+                route,
+                from.rectAt(from.center),
+                to.rectAt(to.center),
+              );
+      } else {
+        final dagreEdge = result!.graph.findEdgeById('e$i')!;
+        points = List<Point>.from(dagreEdge.points);
+        if (points.length < 2) points = [from.center, to.center];
+        final fromOffset = nodeOffsets[fromId] ?? Point.zero;
+        final toOffset = nodeOffsets[toId] ?? Point.zero;
+        if (fromOffset != Point.zero || toOffset != Point.zero) {
+          points = [
+            for (var pi = 0; pi < points.length; pi++)
+              points[pi] +
+                  fromOffset * (1 - pi / (points.length - 1)) +
+                  toOffset * (pi / (points.length - 1)),
+          ];
+        }
+        // Cross-namespace links are routed before the namespace overlap pass
+        // moves their endpoints apart, so interpolating the old route can turn
+        // the final segment sideways. Restore a short approach along the rank
+        // axis -- which is horizontal under `direction LR`/`RL` -- but only when
+        // the pass actually displaced one of the endpoints.
+        if ((fromOffset != Point.zero || toOffset != Point.zero) &&
+            parentOf[fromId] != null &&
+            parentOf[toId] != null &&
+            parentOf[fromId] != parentOf[toId] &&
+            points.length >= 3) {
+          points[points.length - 2] = _rankApproachPoint(to, from.center);
+        }
+        // Keep inheritance markers on the rank-facing edge of their class.
+        if (r.endFrom == RelationEnd.extension && points.length >= 3) {
+          points[1] = _rankApproachPoint(
+            from,
+            to.center,
+            crossAxis: extensionPorts[(i, r.from)],
+          );
+        }
+        if (r.endTo == RelationEnd.extension && points.length >= 3) {
+          points[points.length - 2] = _rankApproachPoint(
+            to,
+            from.center,
+            crossAxis: extensionPorts[(i, r.to)],
+          );
+        }
+        points[0] = intersectRect(from.rectAt(from.center), points[1]);
+        points[points.length - 1] = intersectRect(
+          to.rectAt(to.center),
+          points[points.length - 2],
         );
       }
-      if (r.endTo == RelationEnd.extension && points.length >= 3) {
-        points[points.length - 2] = _rankApproachPoint(
-          to,
-          from.center,
-          crossAxis: extensionPorts[(i, r.to)],
-        );
-      }
-      points[0] = intersectRect(from.rectAt(from.center), points[1]);
-      points[points.length - 1] = intersectRect(
-        to.rectAt(to.center),
-        points[points.length - 2],
-      );
 
+      // The route before marker shortening; line hops are found on it.
+      final route = List<Point>.of(points);
       final children = <SceneNode>[];
       final startTip = points.first;
       final startDir = direction(points[1], startTip);
@@ -449,7 +491,18 @@ class _ClassLayout {
       if (endInset > 0) {
         points[points.length - 1] = endTip - endDir * endInset;
       }
-      final path = PathGeometry(curveBasis(points));
+      // ELK routes are orthogonal: drawn as straight runs (the `neo` look
+      // rounds the bends and adds line hops below, once every route is
+      // known).
+      if (elkResult != null && _neo) {
+        roundedRoutes[edgeNodes.length] = LineJumpEdge(
+          points: route,
+          drawPoints: points,
+        );
+      }
+      final path = PathGeometry(
+        elkResult != null ? _linearPath(points) : curveBasis(points),
+      );
       children.add(
         SceneShape(
           geometry: path,
@@ -486,8 +539,11 @@ class _ClassLayout {
       final labelSize = labelSizes[i];
       if (labelSize != null) {
         // Namespace separation changes the route after Dagre calculates its
-        // label position. Anchor the label on the final painted curve.
-        final c = pathMidpoint(path);
+        // label position. Anchor the label on the final painted curve. ELK
+        // places the label itself.
+        final c =
+            elkResult?.labelCenter('e$i') ??
+            (elkResult != null ? polylineMidpoint(points) : pathMidpoint(path));
         labelNodes.add(
           SceneGroup(
             id: 'rellabel_$i',
@@ -553,17 +609,50 @@ class _ClassLayout {
       cardinality(r.cardTo, endTip, endDir);
     }
 
+    // neo: ELK routes get rounded bends and hops where they cross.
+    if (roundedRoutes.isNotEmpty) {
+      final at = roundedRoutes.keys.toList();
+      final paths = roundedEdgePathsWithJumps([
+        for (final k in at) roundedRoutes[k]!,
+      ], hops: lineHops);
+      for (var j = 0; j < at.length; j++) {
+        final group = edgeNodes[at[j]] as SceneGroup;
+        final line = group.children.first as SceneShape;
+        edgeNodes[at[j]] = SceneGroup(
+          id: group.id,
+          role: group.role,
+          semanticLabel: group.semanticLabel,
+          children: [
+            SceneShape(geometry: PathGeometry(paths[j]), stroke: line.stroke),
+            ...group.children.skip(1),
+          ],
+        );
+      }
+    }
+
     // Note attachment edges (dashed, no markers).
     for (var i = 0; i < diagram.notes.length; i++) {
       final target = diagram.notes[i].forClass;
       final noteBox = noteBoxes[i]!;
       if (target != null && boxes.containsKey(target)) {
         final to = boxes[target]!;
-        final p1 = intersectRect(noteBox.rectAt(noteBox.center), to.center);
-        final p2 = intersectRect(to.rectAt(to.center), noteBox.center);
+        final route = elkResult?.edgePoints('n$i');
+        final List<Point> line;
+        if (route != null && route.length >= 2) {
+          line = clipElkRouteToRects(
+            route,
+            noteBox.rectAt(noteBox.center),
+            to.rectAt(to.center),
+          );
+        } else {
+          line = [
+            intersectRect(noteBox.rectAt(noteBox.center), to.center),
+            intersectRect(to.rectAt(to.center), noteBox.center),
+          ];
+        }
         edgeNodes.add(
           SceneShape(
-            geometry: PathGeometry([MoveTo(p1), LineTo(p2)]),
+            geometry: PathGeometry(_linearPath(line)),
             stroke: Stroke(
               color: theme.lineColor,
               width: _neo ? theme.strokeWidth : 1,
@@ -605,6 +694,9 @@ class _ClassLayout {
     for (final b in boxes.values) {
       boxNodes.add(_buildBox(b));
     }
+    for (final b in _interfaceBoxes.values) {
+      boxNodes.add(_buildInterface(b));
+    }
 
     var nodes = <SceneNode>[
       ...clusterNodes,
@@ -642,6 +734,197 @@ class _ClassLayout {
       ),
       background: theme.background,
       nodes: [for (final n in nodes) translateSceneNode(n, dx, dy)],
+    );
+  }
+
+  /// Lays [g] out with dagre, then moves namespaces that overlap apart and
+  /// records each moved class in [nodeOffsets].
+  dagre.DagreResult _runDagre(
+    dagre.DagreGraph g,
+    List<ClassNamespace> namespaces,
+    Map<int, _Box> noteBoxes,
+    Map<String, Point> nodeOffsets,
+  ) {
+    final result = dagre.layout(
+      g,
+      dagre.DagreConfig(
+        rankDir: switch (diagram.direction) {
+          FlowDirection.tb => dagre.RankDir.ttb,
+          FlowDirection.bt => dagre.RankDir.btt,
+          FlowDirection.lr => dagre.RankDir.ltr,
+          FlowDirection.rl => dagre.RankDir.rtl,
+        },
+        nodeSep: _nodeSpacing,
+        rankSep: _rankSpacing,
+      ),
+    );
+    for (final b in [
+      ...boxes.values,
+      ...noteBoxes.values,
+      ..._interfaceBoxes.values,
+    ]) {
+      b.center = result.graph.nodeMap[b.node.id]!.position!.center;
+    }
+
+    // Namespaces are separated in declaration order; a namespace whose members
+    // are already claimed by an earlier one is nested, so it moves with it.
+    final separable = <({LabelText label, Set<String> members})>[];
+    final claimed = <String>{};
+    for (final ns in namespaces) {
+      final members = ns.classIds.where(boxes.containsKey).toSet();
+      if (members.isEmpty || members.any(claimed.contains)) continue;
+      claimed.addAll(members);
+      separable.add((label: ns.label, members: members));
+    }
+
+    void shiftMembers(Set<String> members, Point delta) {
+      for (final id in members) {
+        boxes[id]!.center = boxes[id]!.center + delta;
+        nodeOffsets[id] = (nodeOffsets[id] ?? Point.zero) + delta;
+      }
+      // A note is anchored beside its class, so it travels with it.
+      for (var i = 0; i < diagram.notes.length; i++) {
+        final target = diagram.notes[i].forClass;
+        if (target == null || !members.contains(target)) continue;
+        final note = noteBoxes[i];
+        if (note != null) note.center = note.center + delta;
+      }
+    }
+
+    // Pushing one namespace clear can drive it into the next, so sweep until
+    // the arrangement settles. The bound stops a pathological diagram from
+    // looping; one pass is enough whenever the namespaces are already ordered.
+    final separationPasses = math.max(2, separable.length);
+    for (var pass = 0; pass < separationPasses; pass++) {
+      var moved = false;
+      final placedRects = <Rect>[];
+      for (final entry in separable) {
+        var clusterRect = _namespaceRect(entry.label, entry.members);
+        if (clusterRect == null) continue;
+        var dx = 0.0, dy = 0.0;
+        for (final placed in placedRects) {
+          if (!rectsOverlap(clusterRect, placed)) continue;
+          if (diagram.direction == FlowDirection.tb ||
+              diagram.direction == FlowDirection.bt) {
+            dx = math.max(dx, placed.right + _nodeSpacing - clusterRect.left);
+          } else {
+            dy = math.max(dy, placed.bottom + _nodeSpacing - clusterRect.top);
+          }
+        }
+        if (dx != 0 || dy != 0) {
+          shiftMembers(entry.members, Point(dx, dy));
+          clusterRect = clusterRect.translate(dx, dy);
+          moved = true;
+        }
+        placedRects.add(clusterRect);
+      }
+      if (!moved) break;
+    }
+    return result;
+  }
+
+  /// Lays [g] out with ELK the way mermaid.js 12 `layout: elk` does:
+  /// namespaces are ELK containers with their title in a top band, and
+  /// every relation gets an orthogonal route.
+  ElkLayoutResult _runElk(
+    dagre.DagreGraph g,
+    List<ClassNamespace> namespaces,
+    Map<int, Size> labelSizes,
+  ) {
+    final base = elkOptions ?? resolveElkConfig('');
+    final options = base.copyWith(
+      spacingNodeNode: base.spacingNodeNode ?? config._nodeSpacingOverride,
+      spacingNodeNodeBetweenLayers:
+          base.spacingNodeNodeBetweenLayers ?? config._rankSpacingOverride,
+    );
+    return layoutWithElk(
+      g,
+      direction: diagram.direction,
+      options: options,
+      clusterLabels: {
+        for (final ns in namespaces)
+          '__ns_${ns.id}': (ns.label.text, _namespaceTitleSize(ns.label)),
+      },
+      clusterOptions: {
+        for (final ns in namespaces)
+          '__ns_${ns.id}': mermaidElkClusterOptions(
+            options,
+            hierarchy: elk.ElkHierarchyHandling.includeChildren,
+          ),
+      },
+      edgeLabelText: {
+        for (final i in labelSizes.keys)
+          'e$i': diagram.relations[i].label!.text,
+      },
+      straightenEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
+    );
+  }
+
+  /// Interface nodes of lollipop relations, by relation index.
+  final _interfaceBoxes = <int, _Box>{};
+
+  /// The end of [r] that is an interface node: the lollipop end when the
+  /// other end has no marker (upstream checks the start end first).
+  static _Side? _interfaceEnd(ClassRelation r) {
+    if (r.endFrom == RelationEnd.lollipop && r.endTo == RelationEnd.none) {
+      return _Side.from;
+    }
+    if (r.endTo == RelationEnd.lollipop && r.endFrom == RelationEnd.none) {
+      return _Side.to;
+    }
+    return null;
+  }
+
+  /// The layout node at [side] of relation [i]: its interface node or the
+  /// class.
+  String _nodeId(int i, _Side side) {
+    final r = diagram.relations[i];
+    if (_interfaceEnd(r) == side) return _interfaceBoxes[i]!.node.id;
+    return side == _Side.from ? r.from : r.to;
+  }
+
+  _Box _endBox(int i, _Side side) {
+    final r = diagram.relations[i];
+    if (_interfaceEnd(r) == side) return _interfaceBoxes[i]!;
+    return boxes[side == _Side.from ? r.from : r.to]!;
+  }
+
+  /// An interface node: an invisible rect around its name with 16 / 12 px
+  /// padding, the name wrapping at 120 px (upstream `shape: 'rect'`,
+  /// `opacity: 0`).
+  _Box _measureInterface(String id, String name) {
+    final label = LabelText(name);
+    final size = labels.measure(label, baseStyle, maxWidth: _interfaceMaxWidth);
+    return _Box(
+      ClassNode(id: id, label: label),
+      size.width + 2 * _interfacePaddingX,
+      size.height + 2 * _interfacePaddingY,
+      [_BoxLine(name, baseStyle, size, _interfacePaddingY, centered: true)],
+    );
+  }
+
+  SceneGroup _buildInterface(_Box b) {
+    final rect = b.rectAt(b.center);
+    final line = b.lines.single;
+    return SceneGroup(
+      id: b.node.id,
+      semanticLabel: b.node.label.text,
+      children: [
+        // The node box stays in the layout but is not painted.
+        SceneShape(geometry: RectGeometry(rect)),
+        ...labels.paint(
+          b.node.label,
+          bounds: Rect.fromCenter(
+            rect.center,
+            line.size.width,
+            line.size.height,
+          ),
+          style: baseStyle,
+          color: theme.textColor,
+          maxWidth: _interfaceMaxWidth,
+        ),
+      ],
     );
   }
 
@@ -1316,3 +1599,9 @@ class _ClassLayout {
     );
   }
 }
+
+/// Straight runs through [pts]: ELK routes are already axis-aligned.
+List<PathCommand> _linearPath(List<Point> pts) => [
+  MoveTo(pts.first),
+  for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
+];
