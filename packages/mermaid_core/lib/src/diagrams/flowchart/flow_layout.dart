@@ -16,6 +16,8 @@ import 'dart:math' as math;
 import '../../color.dart';
 import '../../config_values.dart';
 import '../../directives.dart';
+import '../../edge_geometry.dart'
+    show curveBasis, direction, polylinePath, rectsOverlap;
 import '../../geometry.dart';
 import '../../icons/icon_registry.dart';
 import '../../ir/scene.dart';
@@ -1601,8 +1603,8 @@ _Fragment _layoutGraph(
           final refFrom = placed[resolveEndpoint(ref.from).$1]?.center;
           final refTo = placed[resolveEndpoint(ref.to).$1]?.center;
           final dir = (refFrom != null && refTo != null)
-              ? _direction(refFrom, refTo)
-              : _direction(source.center, target.center);
+              ? direction(refFrom, refTo)
+              : direction(source.center, target.center);
           final perp = Point(-dir.y, dir.x);
           final mid = Point(
             (source.center.x + target.center.x) / 2,
@@ -1670,7 +1672,7 @@ _Fragment _layoutGraph(
     // The `neo` look shortens the path less (upstream `markerOffsets`) and
     // instead leaves the stroke out under the marker (see [_neoMarkerGap]).
     final endTip = points.last;
-    final endDir = _direction(points[points.length - 2], endTip);
+    final endDir = direction(points[points.length - 2], endTip);
     if (e.headTo != ArrowHead.none) {
       points[points.length - 1] =
           endTip -
@@ -1678,7 +1680,7 @@ _Fragment _layoutGraph(
               (neo ? _neoMarkerOffset(e.headTo) : _markerShorten(e.headTo));
     }
     final startTip = points.first;
-    final startDir = _direction(points[1], startTip);
+    final startDir = direction(points[1], startTip);
     if (e.headFrom != ArrowHead.none) {
       points[0] =
           startTip -
@@ -2211,14 +2213,14 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
 
   final children = <SceneNode>[];
   var pathEnd = end;
-  final endDir = _direction(c2, end);
+  final endDir = direction(c2, end);
   if (e.headTo != ArrowHead.none) {
     pathEnd =
         end -
         endDir * (neo ? _neoMarkerOffset(e.headTo) : _markerShorten(e.headTo));
   }
   var pathStart = start;
-  final startDir = _direction(c1, start);
+  final startDir = direction(c1, start);
   if (e.headFrom != ArrowHead.none) {
     pathStart =
         start -
@@ -3458,13 +3460,6 @@ Point? _intersectLine(Point p1, Point p2, Point q1, Point q2) {
 
 // --- Edge path helpers -------------------------------------------------------
 
-Point _direction(Point from, Point to) {
-  final d = to - from;
-  final len = math.sqrt(d.x * d.x + d.y * d.y);
-  if (len == 0) return const Point(0, 1);
-  return Point(d.x / len, d.y / len);
-}
-
 double _markerShorten(ArrowHead head) => switch (head) {
   // pointEnd marker: viewBox 0 0 10 10 scaled into an 8x8 box, so the
   // triangle spans 8px; pull the path back by its length.
@@ -3659,10 +3654,7 @@ SceneNode _withNodePaintRole(SceneNode node, ScenePaintRole role) =>
 List<PathCommand> _edgeCurve(List<Point> pts, String? interpolate) {
   switch (interpolate) {
     case 'linear':
-      return [
-        MoveTo(pts.first),
-        for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-      ];
+      return polylinePath(pts);
     case 'step':
     case 'stepAfter':
       return _curveStep(pts, after: true);
@@ -3677,7 +3669,7 @@ List<PathCommand> _edgeCurve(List<Point> pts, String? interpolate) {
     case 'bumpY':
       return _curveCatmullRom(pts);
     default:
-      return _curveBasis(pts);
+      return curveBasis(pts);
   }
 }
 
@@ -3702,12 +3694,7 @@ List<PathCommand> _curveStep(List<Point> pts, {required bool after}) {
 
 /// Catmull-Rom spline passing through every point (tension 0).
 List<PathCommand> _curveCatmullRom(List<Point> pts) {
-  if (pts.length < 3) {
-    return [
-      MoveTo(pts.first),
-      for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-    ];
-  }
+  if (pts.length < 3) return polylinePath(pts);
   final cmds = <PathCommand>[MoveTo(pts.first)];
   for (var i = 0; i < pts.length - 1; i++) {
     final p0 = pts[i == 0 ? 0 : i - 1];
@@ -3722,27 +3709,6 @@ List<PathCommand> _curveCatmullRom(List<Point> pts) {
       ),
     );
   }
-  return cmds;
-}
-
-/// d3-shape curveBasis: cubic uniform B-spline with interpolated endpoints.
-List<PathCommand> _curveBasis(List<Point> pts) {
-  if (pts.isEmpty) return const [];
-  if (pts.length == 1) return [MoveTo(pts.first)];
-  if (pts.length == 2) return [MoveTo(pts[0]), LineTo(pts[1])];
-  final cmds = <PathCommand>[MoveTo(pts[0])];
-  cmds.add(
-    LineTo(Point((5 * pts[0].x + pts[1].x) / 6, (5 * pts[0].y + pts[1].y) / 6)),
-  );
-  for (var i = 2; i < pts.length; i++) {
-    cmds.add(_basisSegment(pts[i - 2], pts[i - 1], pts[i]));
-  }
-  final n = pts.length;
-  cmds.add(_basisSegment(pts[n - 2], pts[n - 1], pts[n - 1]));
-  // d3-shape repeats the final point twice when closing an open basis line.
-  // With all three control points equal the resulting cubic degenerates to the
-  // chord (both handles land on the endpoint), so emit that segment directly.
-  cmds.add(LineTo(pts[n - 1]));
   return cmds;
 }
 
@@ -3765,12 +3731,6 @@ List<Point> _softenBasisStart(List<Point> points) {
   softened[1] = points[1] + axis * (minimumProgress - progress);
   return softened;
 }
-
-CubicTo _basisSegment(Point p0, Point p1, Point p) => CubicTo(
-  Point((2 * p0.x + p1.x) / 3, (2 * p0.y + p1.y) / 3),
-  Point((p0.x + 2 * p1.x) / 3, (p0.y + 2 * p1.y) / 3),
-  Point((p0.x + 4 * p1.x + p.x) / 6, (p0.y + 4 * p1.y + p.y) / 6),
-);
 
 /// Returns the 50% arc-length point of the final emitted path.
 ///
@@ -3847,7 +3807,7 @@ CubicTo _basisSegment(Point p0, Point p1, Point p) => CubicTo(
   final lengths = <double>[];
   var total = 0.0;
   for (final segment in segments) {
-    final length = _distance(segment.$1, segment.$2);
+    final length = segment.$1.distanceTo(segment.$2);
     lengths.add(length);
     total += length;
   }
@@ -3867,14 +3827,14 @@ CubicTo _basisSegment(Point p0, Point p1, Point p) => CubicTo(
           segment.$1.x + (segment.$2.x - segment.$1.x) * t,
           segment.$1.y + (segment.$2.y - segment.$1.y) * t,
         ),
-        tangent: _direction(segment.$1, segment.$2),
+        tangent: direction(segment.$1, segment.$2),
       );
     }
     walked += length;
   }
   return (
     point: segments.last.$2,
-    tangent: _direction(segments.last.$1, segments.last.$2),
+    tangent: direction(segments.last.$1, segments.last.$2),
   );
 }
 
@@ -3892,7 +3852,7 @@ Point _nudgeEdgeLabel(
   );
   bool isClear(Point center) {
     final rect = labelRect(center);
-    return obstacles.every((obstacle) => !_rectsOverlap(rect, obstacle));
+    return obstacles.every((obstacle) => !rectsOverlap(rect, obstacle));
   }
 
   if (isClear(anchor)) return anchor;
@@ -3908,22 +3868,10 @@ Point _nudgeEdgeLabel(
   return anchor;
 }
 
-bool _rectsOverlap(Rect a, Rect b) =>
-    a.left < b.right &&
-    b.left < a.right &&
-    a.top < b.bottom &&
-    b.top < a.bottom;
-
 int _curveSampleCount(List<Point> controlPolygon) {
   var length = 0.0;
   for (var i = 1; i < controlPolygon.length; i++) {
-    length += _distance(controlPolygon[i - 1], controlPolygon[i]);
+    length += controlPolygon[i - 1].distanceTo(controlPolygon[i]);
   }
   return (length / 8).ceil().clamp(8, 64);
-}
-
-double _distance(Point a, Point b) {
-  final dx = b.x - a.x;
-  final dy = b.y - a.y;
-  return math.sqrt(dx * dx + dy * dy);
 }

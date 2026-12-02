@@ -8,6 +8,7 @@ import '../../color.dart';
 import '../../config_values.dart';
 import '../../detect.dart';
 import '../../directives.dart';
+import '../../edge_geometry.dart' show polylinePath;
 import '../../geometry.dart';
 import '../../ir/scene.dart';
 import '../../ir/scene_utils.dart';
@@ -473,9 +474,7 @@ RenderScene layoutRadar(
 /// A closed smooth (Catmull-Rom) curve through [pts], for radar area fills.
 List<PathCommand> _closedCurve(List<Point> pts, double tension) {
   final n = pts.length;
-  if (n < 3) {
-    return [MoveTo(pts.first), for (var i = 1; i < n; i++) LineTo(pts[i])];
-  }
+  if (n < 3) return polylinePath(pts);
   final cmds = <PathCommand>[MoveTo(pts[0])];
   for (var i = 0; i < n; i++) {
     final p0 = pts[(i - 1 + n) % n];

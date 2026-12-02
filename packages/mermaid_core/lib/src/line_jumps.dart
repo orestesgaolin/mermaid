@@ -81,9 +81,6 @@ class _Corner {
   final double cutLen;
 }
 
-double _len(Point a, Point b) =>
-    math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
-
 (Point, double, double)? _segmentIntersection(
   Point a1,
   Point a2,
@@ -135,7 +132,7 @@ _Corner? _roundedCorner(Point prev, Point curr, Point next) {
 
 bool _sitsInRoundedCorner(List<Point> pts, int seg, double t) {
   final a = pts[seg], b = pts[seg + 1];
-  final segLen = _len(a, b);
+  final segLen = a.distanceTo(b);
   final d = t * segLen;
   final entering = seg > 0 ? _roundedCorner(pts[seg - 1], a, b) : null;
   if (entering != null && d < entering.cutLen) return true;
@@ -185,7 +182,7 @@ List<PathCommand> _rewritePath(
   final bySeg = <int, List<_Jump>>{};
   for (final c in crossings) {
     if (c.segIndex >= segCount) continue;
-    final segLen = _len(points[c.segIndex], points[c.segIndex + 1]);
+    final segLen = points[c.segIndex].distanceTo(points[c.segIndex + 1]);
     (bySeg[c.segIndex] ??= []).add(_Jump(c.t, c.point, c.t * segLen));
   }
 
@@ -193,7 +190,7 @@ List<PathCommand> _rewritePath(
   const minUseful = _jumpRadius * _minUsefulRadiusRatio;
   for (var i = 0; i < segCount; i++) {
     final a = points[i], b = points[i + 1];
-    final segLen = _len(a, b);
+    final segLen = a.distanceTo(b);
     final ux = segLen == 0 ? 0.0 : (b.x - a.x) / segLen;
     final uy = segLen == 0 ? 0.0 : (b.y - a.y) / segLen;
     final consumed = i > 0

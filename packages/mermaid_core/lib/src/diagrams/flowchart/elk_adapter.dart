@@ -14,6 +14,7 @@ import 'dart:math' as math;
 
 import 'package:elk/elk.dart' as elk;
 
+import '../../edge_geometry.dart' show rectsOverlap;
 import '../../geometry.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
 import 'flow_model.dart';
@@ -414,8 +415,8 @@ void _orderFanIn(
 /// A copy of an ELK [route] whose ends lie on the borders of [from] and
 /// [to], with the first and last segments kept on their own axis, so a
 /// marker drawn along them meets the box square on. Used by the box
-/// diagrams (class, ER, requirement), whose ELK ports can sit a little off
-/// the painted border.
+/// diagrams (class, ER, requirement, state), whose ELK ports can sit a little
+/// off the painted border.
 List<Point> clipElkRouteToRects(List<Point> route, Rect from, Rect to) {
   final pts = List<Point>.of(route);
   if (pts.length < 2) return pts;
@@ -478,8 +479,7 @@ void straightenEdgeTerminals(
   }
 
   bool overlaps(Rect? a, Rect? b) =>
-      a != null && b != null && a.left < b.right && b.left < a.right &&
-      a.top < b.bottom && b.top < a.bottom;
+      a != null && b != null && rectsOverlap(a, b);
 
   for (final id in ids) {
     final original = edgePoints[id]!;

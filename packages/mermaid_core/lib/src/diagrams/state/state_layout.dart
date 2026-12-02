@@ -945,12 +945,7 @@ class _StateLayout {
       }
 
       if (useElk) {
-        points[0] = _clipRectPerp(sourceRect, points[0], points[1]);
-        points[points.length - 1] = _clipRectPerp(
-          targetRect,
-          points[points.length - 1],
-          points[points.length - 2],
-        );
+        points = clipElkRouteToRects(points, sourceRect, targetRect);
       } else {
         points[0] = intersectRect(sourceRect, points[1]);
         points[points.length - 1] = intersectRect(
@@ -986,7 +981,7 @@ class _StateLayout {
           children: [
             SceneShape(
               geometry: PathGeometry(
-                useElk ? _linearPath(points) : curveBasis(points),
+                useElk ? polylinePath(points) : curveBasis(points),
               ),
               stroke: _transitionStroke,
             ),
@@ -1058,8 +1053,7 @@ class _StateLayout {
         points = List<Point>.of(points);
         final last = points.length - 1;
         if (useElk) {
-          points[0] = _clipRectPerp(fromRect, points[0], points[1]);
-          points[last] = _clipRectPerp(toRect, points[last], points[last - 1]);
+          points = clipElkRouteToRects(points, fromRect, toRect);
         } else {
           points[0] = intersectRect(fromRect, points[1]);
           points[last] = intersectRect(toRect, points[last - 1]);
@@ -1077,7 +1071,7 @@ class _StateLayout {
             children: [
               SceneShape(
                 geometry: PathGeometry(
-                  useElk ? _linearPath(points) : curveBasis(points),
+                  useElk ? polylinePath(points) : curveBasis(points),
                 ),
                 stroke: Stroke(
                   color: theme.lineColor,
@@ -1554,31 +1548,6 @@ class _StateLayout {
 }
 
 // --- helpers (private ports, same shapes as class_layout) --------------------
-
-/// Straight polyline through [pts] — used for elk's orthogonal edge routes
-/// (the points are already axis-aligned, so no smoothing is applied).
-List<PathCommand> _linearPath(List<Point> pts) {
-  if (pts.isEmpty) return const [];
-  return [
-    MoveTo(pts.first),
-    for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-  ];
-}
-
-/// Clips an orthogonal edge end to [rect]'s border while keeping the last
-/// segment axis-aligned: probes along the segment's own axis (same x for a
-/// vertical approach, same y for a horizontal one) instead of from the centre,
-/// so a near-vertical stub doesn't tilt. [end] is ELK's boundary point, [next]
-/// the adjacent bend.
-Point _clipRectPerp(Rect rect, Point end, Point next) {
-  final vertical = (next.x - end.x).abs() <= (next.y - end.y).abs();
-  if (vertical) {
-    final x = next.x.clamp(rect.left, rect.right).toDouble();
-    return Point(x, next.y < rect.center.y ? rect.top : rect.bottom);
-  }
-  final y = next.y.clamp(rect.top, rect.bottom).toDouble();
-  return Point(next.x < rect.center.x ? rect.left : rect.right, y);
-}
 
 List<Point> _dropInsideRect(
   List<Point> pts,

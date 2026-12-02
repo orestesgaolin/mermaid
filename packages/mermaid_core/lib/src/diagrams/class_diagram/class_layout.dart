@@ -501,7 +501,7 @@ class _ClassLayout {
         );
       }
       final path = PathGeometry(
-        elkResult != null ? _linearPath(points) : curveBasis(points),
+        elkResult != null ? polylinePath(points) : curveBasis(points),
       );
       children.add(
         SceneShape(
@@ -652,7 +652,7 @@ class _ClassLayout {
         }
         edgeNodes.add(
           SceneShape(
-            geometry: PathGeometry(_linearPath(line)),
+            geometry: PathGeometry(polylinePath(line)),
             stroke: Stroke(
               color: theme.lineColor,
               width: _neo ? theme.strokeWidth : 1,
@@ -1601,7 +1601,3 @@ class _ClassLayout {
 }
 
 /// Straight runs through [pts]: ELK routes are already axis-aligned.
-List<PathCommand> _linearPath(List<Point> pts) => [
-  MoveTo(pts.first),
-  for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-];
