@@ -450,7 +450,7 @@ List<SceneNode> _roughenShape(SceneShape shape, int seed) {
         // (the old value) left wide gaps so the page showed through as stripes
         // — illegible over a dark background. Full weight makes the dense lines
         // read as a solid fill, as upstream does.
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: shape.fill!.color,
           width: o.fillWeight,
           // A gradient fill must stay a gradient once it becomes hachure
@@ -479,7 +479,7 @@ List<SceneNode> _roughenShape(SceneShape shape, int seed) {
     }
     out.add(SceneShape(
       geometry: PathGeometry(_toCommands(ops)),
-      stroke: Stroke(
+      stroke: SceneStroke(
         color: strokeColor,
         width: width,
         dash: shape.stroke?.dash,

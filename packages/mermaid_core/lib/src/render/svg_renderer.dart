@@ -352,9 +352,9 @@ void _writeRunLine(_SvgWriter b, List<SceneNode> nodes, int start, int count) {
   final run = first.run!;
   final left = first.bounds.left + run.lineLeft;
   final (anchor, x) = switch (run.lineAlign) {
-    TextAlignH.left => ('start', left),
-    TextAlignH.center => ('middle', left + run.lineWidth / 2),
-    TextAlignH.right => ('end', left + run.lineWidth),
+    SceneTextAlign.left => ('start', left),
+    SceneTextAlign.center => ('middle', left + run.lineWidth / 2),
+    SceneTextAlign.right => ('end', left + run.lineWidth),
   };
   b
     ..write('<text xml:space="preserve" text-anchor="')
@@ -534,9 +534,9 @@ void _writeNode(_SvgWriter b, SceneNode node, _IdGen ids) {
       }
       final lineHeight = bounds.height / lineCount;
       final (anchor, x) = switch (align) {
-        TextAlignH.left => ('start', bounds.left),
-        TextAlignH.center => ('middle', bounds.center.x),
-        TextAlignH.right => ('end', bounds.right),
+        SceneTextAlign.left => ('start', bounds.left),
+        SceneTextAlign.center => ('middle', bounds.center.x),
+        SceneTextAlign.right => ('end', bounds.right),
       };
       if (rotation != 0) {
         b.write('<g transform="rotate(');
@@ -654,8 +654,8 @@ String _writeGradient(_SvgWriter b, SceneGradient gradient, _IdGen ids) {
 /// Writes the fill, stroke and blend attributes of a shape.
 void _writePaint(
   _SvgWriter b,
-  Fill? fill,
-  Stroke? stroke,
+  SceneFill? fill,
+  SceneStroke? stroke,
   String? fillId,
   String? strokeId,
   SceneBlendMode blendMode,
@@ -712,7 +712,7 @@ void _writePoint(_SvgWriter b, Point p) {
   _writeNum(b, p.y);
 }
 
-String _svgFontFamily(TextStyleSpec style) => style.fontFamily;
+String _svgFontFamily(SceneTextStyle style) => style.fontFamily;
 
 /// True if any text node uses a KaTeX math font (so we embed the @font-face).
 bool _usesKatex(List<SceneNode> nodes) {

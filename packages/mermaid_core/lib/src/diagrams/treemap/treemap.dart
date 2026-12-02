@@ -525,8 +525,8 @@ RenderScene layoutTreemap(
         nodes.add(
           SceneShape(
             geometry: RectGeometry(cellRect),
-            fill: Fill(fillColor),
-            stroke: Stroke(color: strokeColor, width: 3),
+            fill: SceneFill(fillColor),
+            stroke: SceneStroke(color: strokeColor, width: 3),
           ),
         );
         _drawLeafText(
@@ -557,8 +557,8 @@ RenderScene layoutTreemap(
         nodes.add(
           SceneShape(
             geometry: RectGeometry(cellRect),
-            fill: Fill(bodyFill),
-            stroke: Stroke(color: bodyStroke, width: 2),
+            fill: SceneFill(bodyFill),
+            stroke: SceneStroke(color: bodyStroke, width: 2),
           ),
         );
 
@@ -608,7 +608,7 @@ RenderScene layoutTreemap(
   layout(root, rootTileRect);
 
   if (titleH > 0) {
-    final titleStyle = TextStyleSpec(
+    final titleStyle = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: 14,
     );
@@ -654,7 +654,7 @@ void _drawSectionHeader({
   final headerH = math.min(_sectionHeaderHeight, rect.height);
   final centerY = rect.top + headerH / 2;
 
-  final valueStyle = TextStyleSpec(
+  final valueStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: 10,
     italic: true,
@@ -677,7 +677,7 @@ void _drawSectionHeader({
   }
   spaceForLabel = math.max(15.0, spaceForLabel);
 
-  final labelStyle = TextStyleSpec(
+  final labelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: 12,
     fontWeight: 700,
@@ -710,7 +710,7 @@ void _drawSectionHeader({
         bounds: Rect.fromLTWH(rect.left + labelX, centerY - lh / 2, lw, lh),
         style: labelStyle,
         color: labelColor,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
       ),
     );
   }
@@ -727,7 +727,7 @@ void _drawSectionHeader({
         ),
         style: valueStyle,
         color: labelColor,
-        align: TextAlignH.right,
+        align: SceneTextAlign.right,
       ),
     );
   }
@@ -760,8 +760,8 @@ void _drawLeafText({
   if (label.isEmpty) return;
 
   var labelFont = baseLabelFont;
-  TextStyleSpec labelStyle() =>
-      TextStyleSpec(fontFamily: theme.fontFamily, fontSize: labelFont);
+  SceneTextStyle labelStyle() =>
+      SceneTextStyle(fontFamily: theme.fontFamily, fontSize: labelFont);
 
   double measureLabelW() => measurer.measure(label, labelStyle()).width;
 
@@ -813,7 +813,7 @@ void _drawLeafText({
   // Value below the label (dominant-baseline: hanging in upstream).
   final vf = valueFont();
   final valueText = _formatValue(value, valueFormat);
-  final valueStyle = TextStyleSpec(fontFamily: theme.fontFamily, fontSize: vf);
+  final valueStyle = SceneTextStyle(fontFamily: theme.fontFamily, fontSize: vf);
   final vm = measurer.measure(valueText, valueStyle);
   final valueTop = centerY + labelFont / 2 + spacing;
   final maxBottom = rect.bottom - 4;

@@ -532,7 +532,7 @@ RenderScene layoutBlock(
   BlockConfig config = const BlockConfig(),
 }) {
   final pad = config.padding;
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: theme.fontSize,
   );
@@ -612,8 +612,8 @@ RenderScene layoutBlock(
         nodes.add(
           SceneShape(
             geometry: RectGeometry(rect),
-            fill: Fill(theme.clusterBkg.withOpacity(0.5)),
-            stroke: Stroke(color: theme.clusterBorder.withOpacity(0.2)),
+            fill: SceneFill(theme.clusterBkg.withOpacity(0.5)),
+            stroke: SceneStroke(color: theme.clusterBorder.withOpacity(0.2)),
           ),
         );
         if (item.label.isNotEmpty) {
@@ -677,7 +677,7 @@ RenderScene layoutBlock(
     nodes.add(
       SceneShape(
         geometry: PathGeometry([MoveTo(from), LineTo(end)]),
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: theme.lineColor,
           width: width,
           dash: e.dotted ? const [3, 3] : null,
@@ -703,7 +703,7 @@ RenderScene layoutBlock(
           geometry: RectGeometry(
             Rect.fromCenter(mid, ls.width + 2 * lp, ls.height + 2 * lp),
           ),
-          fill: Fill(theme.edgeLabelBackground.withOpacity(0.5)),
+          fill: SceneFill(theme.edgeLabelBackground.withOpacity(0.5)),
         ),
       );
       nodes.addAll(
@@ -843,14 +843,14 @@ List<SceneNode> _drawNode(
   double w,
   double h,
   RichLabels labels,
-  TextStyleSpec style,
+  SceneTextStyle style,
   MermaidTheme theme,
 ) {
   final fill = Color.tryParse(n.styles['fill'] ?? '') ?? theme.mainBkg;
   final stroke = Color.tryParse(n.styles['stroke'] ?? '') ?? theme.nodeBorder;
   final rect = Rect.fromCenter(c, w, h);
-  final st = Stroke(color: stroke, width: 1);
-  final f = Fill(fill);
+  final st = SceneStroke(color: stroke, width: 1);
+  final f = SceneFill(fill);
   // A round shape has one radius, so it is bounded by the shorter side of its
   // cell. Sibling equalization only widens cells, so taking the width alone
   // would let a circle spill out of a short row.
@@ -863,7 +863,7 @@ List<SceneNode> _drawNode(
       SceneShape(geometry: CircleGeometry(c, radius), fill: f, stroke: st),
       SceneShape(
         geometry: CircleGeometry(c, math.max(radius - 5, 1)),
-        fill: const Fill(Color.transparent),
+        fill: const SceneFill(Color.transparent),
         stroke: st,
       ),
     ],
@@ -1048,7 +1048,7 @@ List<Point> _oddPoints(Rect rect) {
 }
 
 /// Subroutine (`[[  ]]`): a rect with an extra vertical rule near each side.
-List<SceneNode> _subroutineShapes(Rect rect, Fill fill, Stroke st) {
+List<SceneNode> _subroutineShapes(Rect rect, SceneFill fill, SceneStroke st) {
   const inset = 8.0;
   return [
     SceneShape(geometry: RectGeometry(rect), fill: fill, stroke: st),
@@ -1217,8 +1217,8 @@ List<SceneNode> _marker(
       return [
         SceneShape(
           geometry: CircleGeometry(c, r),
-          fill: Fill(color),
-          stroke: Stroke(color: color, width: width),
+          fill: SceneFill(color),
+          stroke: SceneStroke(color: color, width: width),
         ),
       ];
     case BlockMarker.cross:
@@ -1231,11 +1231,11 @@ List<SceneNode> _marker(
       return [
         SceneShape(
           geometry: PathGeometry([MoveTo(a1), LineTo(a2)]),
-          stroke: Stroke(color: color, width: width),
+          stroke: SceneStroke(color: color, width: width),
         ),
         SceneShape(
           geometry: PathGeometry([MoveTo(b1), LineTo(b2)]),
-          stroke: Stroke(color: color, width: width),
+          stroke: SceneStroke(color: color, width: width),
         ),
       ];
     case BlockMarker.point:
@@ -1246,7 +1246,7 @@ List<SceneNode> _marker(
             tip - dir * _pointMarkerExtent + perp * 4,
             tip - dir * _pointMarkerExtent - perp * 4,
           ]),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
   }

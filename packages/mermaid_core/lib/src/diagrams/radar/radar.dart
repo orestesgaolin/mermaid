@@ -273,7 +273,7 @@ RenderScene layoutRadar(
   RadarConfig config = const RadarConfig(),
 }) {
   // Axis/legend labels are a fixed 12px upstream.
-  final labelStyle = TextStyleSpec(fontFamily: theme.fontFamily, fontSize: 12);
+  final labelStyle = SceneTextStyle(fontFamily: theme.fontFamily, fontSize: 12);
   final nodes = <SceneNode>[];
   final r = math.min(config.width, config.height) / 2;
   final center = const Point(0, 0);
@@ -309,16 +309,16 @@ RenderScene layoutRadar(
                 center.y + rr * math.sin(angle(i)),
               ),
           ]),
-          fill: Fill(graticuleColor.withOpacity(0.3)),
-          stroke: const Stroke(color: graticuleColor, width: 1),
+          fill: SceneFill(graticuleColor.withOpacity(0.3)),
+          stroke: const SceneStroke(color: graticuleColor, width: 1),
         ),
       );
     } else {
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(center, rr),
-          fill: Fill(graticuleColor.withOpacity(0.3)),
-          stroke: const Stroke(color: graticuleColor, width: 1),
+          fill: SceneFill(graticuleColor.withOpacity(0.3)),
+          stroke: const SceneStroke(color: graticuleColor, width: 1),
         ),
       );
     }
@@ -330,7 +330,7 @@ RenderScene layoutRadar(
     nodes.add(
       SceneShape(
         geometry: PathGeometry([MoveTo(center), LineTo(tip)]),
-        stroke: Stroke(color: theme.lineColor, width: 2),
+        stroke: SceneStroke(color: theme.lineColor, width: 2),
       ),
     );
     // Label anchor at factor 1.05 plus a 4px outward pad, with per-quadrant
@@ -345,16 +345,16 @@ RenderScene layoutRadar(
 
     // Horizontal anchor: start (left), end (right), or middle.
     final double left;
-    final TextAlignH align;
+    final SceneTextAlign align;
     if (cosA > 0.01) {
       left = ax; // text-anchor start
-      align = TextAlignH.left;
+      align = SceneTextAlign.left;
     } else if (cosA < -0.01) {
       left = ax - ts.width; // text-anchor end
-      align = TextAlignH.right;
+      align = SceneTextAlign.right;
     } else {
       left = ax - ts.width / 2; // middle
-      align = TextAlignH.center;
+      align = SceneTextAlign.center;
     }
     // Vertical baseline: hanging (top at anchor), auto (bottom at anchor),
     // central (centered on anchor).
@@ -394,16 +394,16 @@ RenderScene layoutRadar(
       nodes.add(
         SceneShape(
           geometry: PolygonGeometry(pts),
-          fill: Fill(color.withOpacity(0.5)),
-          stroke: Stroke(color: color, width: 2),
+          fill: SceneFill(color.withOpacity(0.5)),
+          stroke: SceneStroke(color: color, width: 2),
         ),
       );
     } else {
       nodes.add(
         SceneShape(
           geometry: PathGeometry(_closedCurve(pts, config.curveTension)),
-          fill: Fill(color.withOpacity(0.5)),
-          stroke: Stroke(color: color, width: 2),
+          fill: SceneFill(color.withOpacity(0.5)),
+          stroke: SceneStroke(color: color, width: 2),
         ),
       );
     }
@@ -419,7 +419,7 @@ RenderScene layoutRadar(
       nodes.add(
         SceneShape(
           geometry: RectGeometry(Rect.fromLTWH(legendX, ly, 12, 12)),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       );
       final ts = measurer.measure(chart.curves[ci].label, labelStyle);
@@ -429,7 +429,7 @@ RenderScene layoutRadar(
           bounds: Rect.fromLTWH(legendX + 16, ly, ts.width, ts.height),
           style: labelStyle,
           color: theme.textColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
         ),
       );
       ly += 20;

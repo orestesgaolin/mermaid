@@ -386,13 +386,13 @@ bool resolveElkStraightenEdges(String source) {
 }
 
 /// Resolves `elk.lineHops` from frontmatter or `%%{init}%%`; defaults to
-/// [ElkLineHops.arc].
-ElkLineHops resolveElkLineHops(String source) {
+/// [LineHops.arc].
+LineHops resolveElkLineHops(String source) {
   final raw = resolveDiagramConfig(source, 'elk')['lineHops'];
   return switch (raw is String ? raw.toLowerCase() : raw) {
-    false || 'false' => ElkLineHops.none,
-    'gap' => ElkLineHops.gap,
-    _ => ElkLineHops.arc,
+    false || 'false' => LineHops.none,
+    'gap' => LineHops.gap,
+    _ => LineHops.arc,
   };
 }
 

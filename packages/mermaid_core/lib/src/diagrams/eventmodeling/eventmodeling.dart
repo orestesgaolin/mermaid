@@ -387,13 +387,13 @@ RenderScene layoutEventModeling(
 }) {
   final minSwimlaneHeight = math.max(_swimlaneMinHeight, config.rowHeight);
   // Box name: bold 16px trebuchet (upstream wrapLabelConfig).
-  final nameStyle = TextStyleSpec(
+  final nameStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: _emFontSize,
     fontWeight: 700,
   );
   // Data body: monospace, left-aligned.
-  final bodyStyle = TextStyleSpec(
+  final bodyStyle = SceneTextStyle(
     fontFamily: 'monospace',
     fontSize: _emFontSize,
   );
@@ -551,8 +551,8 @@ RenderScene layoutEventModeling(
           rx: 3,
           ry: 3,
         ),
-        fill: const Fill(Color(0xfffafafa)), // rgb(250,250,250)
-        stroke: const Stroke(color: Color(0xfff0f0f0)), // rgb(240,240,240)
+        fill: const SceneFill(Color(0xfffafafa)), // rgb(250,250,250)
+        stroke: const SceneStroke(color: Color(0xfff0f0f0)), // rgb(240,240,240)
       ),
     );
     final labelSize = measurer.measure(s.label, nameStyle);
@@ -567,7 +567,7 @@ RenderScene layoutEventModeling(
         ),
         style: nameStyle,
         color: theme.textColor,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
       ),
     );
   }
@@ -582,8 +582,10 @@ RenderScene layoutEventModeling(
           rx: 3,
           ry: 3,
         ),
-        fill: Fill(_entityFill[box.block.type] ?? const Color(0xffff0000)),
-        stroke: Stroke(color: _entityStroke[box.block.type] ?? Color.black),
+        fill: SceneFill(_entityFill[box.block.type] ?? const Color(0xffff0000)),
+        stroke: SceneStroke(
+          color: _entityStroke[box.block.type] ?? Color.black,
+        ),
       ),
     );
 
@@ -601,7 +603,7 @@ RenderScene layoutEventModeling(
           ),
           style: nameStyle,
           color: theme.textColor,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     } else {
@@ -620,7 +622,7 @@ RenderScene layoutEventModeling(
           ),
           style: nameStyle,
           color: theme.textColor,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
       nodes.add(
@@ -634,7 +636,7 @@ RenderScene layoutEventModeling(
           ),
           style: bodyStyle,
           color: theme.textColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
         ),
       );
     }
@@ -668,7 +670,7 @@ RenderScene layoutEventModeling(
           MoveTo(Point(sourceX, sourceY)),
           LineTo(Point(targetX, targetY)),
         ]),
-        stroke: Stroke(color: theme.lineColor),
+        stroke: SceneStroke(color: theme.lineColor),
       ),
     );
 
@@ -690,7 +692,7 @@ RenderScene layoutEventModeling(
             base + perp * 3.5,
             base - perp * 3.5,
           ]),
-          fill: Fill(theme.lineColor),
+          fill: SceneFill(theme.lineColor),
         ),
       );
     }

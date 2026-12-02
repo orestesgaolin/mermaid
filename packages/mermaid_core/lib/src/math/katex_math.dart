@@ -118,7 +118,7 @@ void _emitGlyph(kx.GlyphNode node, double penX, double baselineY, double scale,
     (p) => Point(penX + p.x * s, baselineY - p.y * s),
   );
   if (cmds.isEmpty) return;
-  out.add(SceneShape(geometry: PathGeometry(cmds), fill: Fill(color)));
+  out.add(SceneShape(geometry: PathGeometry(cmds), fill: SceneFill(color)));
 }
 
 void _emitRule(kx.RuleNode node, double penX, double baselineY, double scale,
@@ -129,7 +129,7 @@ void _emitRule(kx.RuleNode node, double penX, double baselineY, double scale,
     node.width * scale,
     (node.height + node.depth) * scale,
   );
-  out.add(SceneShape(geometry: RectGeometry(rect), fill: Fill(color)));
+  out.add(SceneShape(geometry: RectGeometry(rect), fill: SceneFill(color)));
 }
 
 void _emitSvgPath(kx.SvgPathNode node, double penX, double baselineY,
@@ -166,7 +166,8 @@ void _emitSvgPath(kx.SvgPathNode node, double penX, double baselineY,
           (top + p.y * s).clamp(top, top + boxH),
         );
   }
-  out.add(SceneShape(geometry: PathGeometry(_mapPath(cmds, m)), fill: Fill(color)));
+  out.add(SceneShape(
+      geometry: PathGeometry(_mapPath(cmds, m)), fill: SceneFill(color)));
 }
 
 /// Maps every point of [cmds] through [m] (used to bake a glyph/path transform

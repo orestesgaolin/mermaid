@@ -139,7 +139,7 @@ RenderScene layoutGanttChart(
   required MermaidTheme theme,
   GanttConfig config = const GanttConfig(),
 }) {
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: config.fontSize,
   );
@@ -213,7 +213,7 @@ RenderScene layoutGanttChart(
             bandHeight.toDouble(),
           ),
         ),
-        fill: Fill(
+        fill: SceneFill(
           _sectionBands[(sectionIndex % config.numberSectionStyles) %
               _sectionBands.length],
         ),
@@ -232,7 +232,7 @@ RenderScene layoutGanttChart(
           ),
           style: sectionStyle,
           color: theme.titleColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
         ),
       );
     }
@@ -273,9 +273,9 @@ RenderScene layoutGanttChart(
               Point(cx, cy + r),
               Point(cx - r, cy),
             ]),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             // Milestone inherits `.task` stroke-width 2 (upstream styles.js).
-            stroke: Stroke(color: border, width: 2),
+            stroke: SceneStroke(color: border, width: 2),
           ),
         );
       } else {
@@ -286,9 +286,9 @@ RenderScene layoutGanttChart(
               rx: 3,
               ry: 3,
             ),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             // Task bars use stroke-width 2 (upstream `.task`/`.crit`/`.done`).
-            stroke: Stroke(color: border, width: 2),
+            stroke: SceneStroke(color: border, width: 2),
           ),
         );
       }
@@ -300,7 +300,7 @@ RenderScene layoutGanttChart(
       final styled = t.active || t.done || t.crit;
       final insideColor = styled ? _taskTextDark : _taskTextLight;
       final Rect labelBounds;
-      final TextAlignH labelAlign;
+      final SceneTextAlign labelAlign;
       final Color labelColor;
       if (fitsInside) {
         labelBounds = Rect.fromLTWH(
@@ -309,7 +309,7 @@ RenderScene layoutGanttChart(
           size.width,
           size.height,
         );
-        labelAlign = TextAlignH.left;
+        labelAlign = SceneTextAlign.left;
         labelColor = insideColor;
       } else {
         // Place outside-right unless it would overflow the plot, then
@@ -323,7 +323,7 @@ RenderScene layoutGanttChart(
             size.width,
             size.height,
           );
-          labelAlign = TextAlignH.right;
+          labelAlign = SceneTextAlign.right;
         } else {
           labelBounds = Rect.fromLTWH(
             rightX,
@@ -331,7 +331,7 @@ RenderScene layoutGanttChart(
             size.width,
             size.height,
           );
-          labelAlign = TextAlignH.left;
+          labelAlign = SceneTextAlign.left;
         }
         labelColor = _taskTextDark;
       }
@@ -375,8 +375,8 @@ RenderScene layoutGanttChart(
         geometry: RectGeometry(
           Rect.fromLTWH(x - width / 2, chartTop, width, chartBottom - chartTop),
         ),
-        fill: Fill(fill),
-        stroke: Stroke(color: border),
+        fill: SceneFill(fill),
+        stroke: SceneStroke(color: border),
       ),
     ];
     if (t.name.isNotEmpty) {
@@ -392,7 +392,7 @@ RenderScene layoutGanttChart(
           ),
           style: baseStyle,
           color: _taskTextDark,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -416,7 +416,7 @@ RenderScene layoutGanttChart(
           geometry: RectGeometry(
             Rect.fromLTWH(x1, chartTop - 2, x2 - x1, chartBottom - chartTop),
           ),
-          fill: const Fill(_excludeBkgColor),
+          fill: const SceneFill(_excludeBkgColor),
         ),
       );
       rangeStart = null;
@@ -447,7 +447,7 @@ RenderScene layoutGanttChart(
             LineTo(Point(x, chartBottom)),
           ]),
           // todayLineColor = red (theme-default).
-          stroke: const Stroke(color: Color(0xffff0000), width: 2),
+          stroke: const SceneStroke(color: Color(0xffff0000), width: 2),
         ),
       );
     }
@@ -483,7 +483,7 @@ RenderScene layoutGanttChart(
           MoveTo(Point(x, chartTop - config.gridLineStartPadding)),
           LineTo(Point(x, chartBottom + 4)),
         ]),
-        stroke: const Stroke(color: _gridColor, width: 1),
+        stroke: const SceneStroke(color: _gridColor, width: 1),
       ),
     );
     if (i % labelEvery != 0) continue;
@@ -528,7 +528,7 @@ RenderScene layoutGanttChart(
   // titleText at (w/2, titleTopMargin)).
   final title = chart.title;
   if (title != null && title.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: 18,
       fontWeight: 700,

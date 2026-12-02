@@ -165,8 +165,8 @@ class SceneShape extends SceneNode {
   final SceneShadow? shadow;
 
   final ShapeGeometry geometry;
-  final Fill? fill;
-  final Stroke? stroke;
+  final SceneFill? fill;
+  final SceneStroke? stroke;
 
   /// How this shape composites against what is already painted. Backends that
   /// cannot blend fall back to [SceneBlendMode.normal].
@@ -185,8 +185,8 @@ class SceneShape extends SceneNode {
   /// forward every field this class gains later.
   SceneShape copyWith({
     ShapeGeometry? geometry,
-    Fill? fill,
-    Stroke? stroke,
+    SceneFill? fill,
+    SceneStroke? stroke,
     SceneBlendMode? blendMode,
     ScenePaintRole? paintRole,
     SceneShadow? shadow,
@@ -216,7 +216,7 @@ class SceneText extends SceneNode {
     required this.bounds,
     required this.style,
     required this.color,
-    this.align = TextAlignH.center,
+    this.align = SceneTextAlign.center,
     this.rotation = 0,
     this.underline = false,
     this.paintRole = ScenePaintRole.none,
@@ -229,9 +229,9 @@ class SceneText extends SceneNode {
 
   /// The measured block the text occupies; paint inside it.
   final Rect bounds;
-  final TextStyleSpec style;
+  final SceneTextStyle style;
   final Color color;
-  final TextAlignH align;
+  final SceneTextAlign align;
 
   /// Rotation in degrees (clockwise) about the center of [bounds]. Used e.g.
   /// for vertical axis labels. 0 ⇒ horizontal.
@@ -257,9 +257,9 @@ class SceneText extends SceneNode {
   SceneText copyWith({
     String? text,
     Rect? bounds,
-    TextStyleSpec? style,
+    SceneTextStyle? style,
     Color? color,
-    TextAlignH? align,
+    SceneTextAlign? align,
     double? rotation,
     bool? underline,
     ScenePaintRole? paintRole,
@@ -291,7 +291,7 @@ class SceneTextRun {
     required this.text,
     required this.lineLeft,
     required this.lineWidth,
-    this.lineAlign = TextAlignH.center,
+    this.lineAlign = SceneTextAlign.center,
   });
 
   /// Position of this run among the painted runs of its line, from 0.
@@ -311,7 +311,7 @@ class SceneTextRun {
   final double lineWidth;
 
   /// How the line sits on its anchor: start, center or end.
-  final TextAlignH lineAlign;
+  final SceneTextAlign lineAlign;
 }
 
 /// Logical paint target retained after flowchart layout, so a later pass can
@@ -350,10 +350,10 @@ enum ScenePaintRole {
   edgeMarker,
 }
 
-enum TextAlignH { left, center, right }
+enum SceneTextAlign { left, center, right }
 
-class Fill {
-  const Fill(this.color, {this.gradient});
+class SceneFill {
+  const SceneFill(this.color, {this.gradient});
 
   /// Solid color; also the fallback if a backend ignores [gradient].
   final Color color;
@@ -373,8 +373,13 @@ class SceneGradient {
   final List<Color> colors;
 }
 
-class Stroke {
-  const Stroke({required this.color, this.width = 1, this.dash, this.gradient});
+class SceneStroke {
+  const SceneStroke({
+    required this.color,
+    this.width = 1,
+    this.dash,
+    this.gradient,
+  });
 
   /// Solid color; also the fallback if a backend ignores [gradient].
   final Color color;

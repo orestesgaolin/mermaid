@@ -149,9 +149,9 @@ class ScenePainter extends CustomPainter {
             ),
       ),
       textAlign: switch (text.align) {
-        core.TextAlignH.left => TextAlign.left,
-        core.TextAlignH.center => TextAlign.center,
-        core.TextAlignH.right => TextAlign.right,
+        core.SceneTextAlign.left => TextAlign.left,
+        core.SceneTextAlign.center => TextAlign.center,
+        core.SceneTextAlign.right => TextAlign.right,
       },
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,

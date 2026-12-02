@@ -23,6 +23,11 @@
   `MermaidParseException`, `FlowNodePaintOverride` and
   `FlowLinkPaintOverride`. An import of `mermaid_core` is necessary only for
   other core API, for example `Color`.
+- **Breaking:** follow the `mermaid_core` renames of the render scene types:
+  `Fill` → `SceneFill`, `Stroke` → `SceneStroke`, `TextAlignH` →
+  `SceneTextAlign` and `TextStyleSpec` → `SceneTextStyle`.
+  `textStyleFromSpec` and `FlutterTextMeasurer.measure` take a
+  `core.SceneTextStyle`.
 - **Breaking:** `fontWeightFromCss`, `kMermaidTextHeightFactor`, `dashPath`
   and `parseCssFontFamily` are no longer exported. They were internal
   helpers of the text measurer and the scene painter.

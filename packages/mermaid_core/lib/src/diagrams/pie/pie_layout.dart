@@ -87,11 +87,11 @@ RenderScene layoutPieChart(
   // Upstream pie1..pie12 ordinal scale (theme-derived; default theme equals the
   // precomputed default-theme hex). 1-indexed list of 12.
   final palette = theme.pie;
-  final sectionStyle = TextStyleSpec(
+  final sectionStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: _sectionTextSize,
   );
-  final legendStyle = TextStyleSpec(
+  final legendStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: _legendTextSize,
   );
@@ -137,7 +137,7 @@ RenderScene layoutPieChart(
   nodes.add(
     SceneShape(
       geometry: CircleGeometry(pieCenter, _radius + _outerStrokeWidth / 2),
-      stroke: Stroke(color: outerStrokeColor, width: _outerStrokeWidth),
+      stroke: SceneStroke(color: outerStrokeColor, width: _outerStrokeWidth),
     ),
   );
 
@@ -178,8 +178,8 @@ RenderScene layoutPieChart(
         children: [
           SceneShape(
             geometry: geometry,
-            fill: Fill(color.withOpacity(highlighted ? 1 : _pieOpacity)),
-            stroke: Stroke(color: strokeColor, width: 2),
+            fill: SceneFill(color.withOpacity(highlighted ? 1 : _pieOpacity)),
+            stroke: SceneStroke(color: strokeColor, width: 2),
           ),
           SceneText(
             text: pct,
@@ -225,8 +225,8 @@ RenderScene layoutPieChart(
               Rect.fromLTWH(legendX, legendY, _legendRectSize, _legendRectSize),
             ),
             // Upstream legend rect: fill AND stroke = slice color.
-            fill: Fill(color),
-            stroke: Stroke(color: color, width: 1),
+            fill: SceneFill(color),
+            stroke: SceneStroke(color: color, width: 1),
           ),
           SceneText(
             text: text,
@@ -238,7 +238,7 @@ RenderScene layoutPieChart(
             ),
             style: legendStyle,
             color: legendTextColor,
-            align: TextAlignH.left,
+            align: SceneTextAlign.left,
           ),
         ],
       ),
@@ -249,7 +249,7 @@ RenderScene layoutPieChart(
   final title = chart.title;
   var top = 0.0;
   if (title != null && title.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: _titleTextSize,
     );
@@ -309,7 +309,10 @@ RenderScene layoutPieChart(
     final w = measurer
         .measure(
           title,
-          TextStyleSpec(fontFamily: theme.fontFamily, fontSize: _titleTextSize),
+          SceneTextStyle(
+            fontFamily: theme.fontFamily,
+            fontSize: _titleTextSize,
+          ),
         )
         .width;
     minLeft = math.min(minLeft, center.x - w / 2);

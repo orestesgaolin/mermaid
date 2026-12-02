@@ -24,13 +24,13 @@ core.RenderScene buildTestScene() {
               rx: 6,
               ry: 6,
             ),
-            fill: core.Fill(core.Color(0xffececff)),
-            stroke: core.Stroke(color: core.Color(0xff9370db)),
+            fill: core.SceneFill(core.Color(0xffececff)),
+            stroke: core.SceneStroke(color: core.Color(0xff9370db)),
           ),
           core.SceneText(
             text: 'Hello',
             bounds: core.Rect.fromLTWH(28, 32, 104, 20),
-            style: core.TextStyleSpec(
+            style: core.SceneTextStyle(
               fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
               fontSize: 16,
             ),
@@ -45,8 +45,8 @@ core.RenderScene buildTestScene() {
           core.Point(80, 160),
           core.Point(20, 130),
         ]),
-        fill: core.Fill(core.Color(0xffffffde)),
-        stroke: core.Stroke(color: core.Color(0xffaaaa33), width: 2),
+        fill: core.SceneFill(core.Color(0xffffffde)),
+        stroke: core.SceneStroke(color: core.Color(0xffaaaa33), width: 2),
       ),
       core.SceneShape(
         geometry: core.PathGeometry([
@@ -59,7 +59,7 @@ core.RenderScene buildTestScene() {
           core.QuadTo(core.Point(170, 160), core.Point(220, 160)),
           core.LineTo(core.Point(220, 180)),
         ]),
-        stroke: core.Stroke(
+        stroke: core.SceneStroke(
           color: core.Color(0xff333333),
           width: 1.5,
           dash: [4, 4],
@@ -79,7 +79,7 @@ void main() {
         nodes: [
           core.SceneShape(
             geometry: core.RectGeometry(core.Rect.fromLTWH(10, 10, 30, 30)),
-            fill: const core.Fill(core.Color(0xffffffff)),
+            fill: const core.SceneFill(core.Color(0xffffffff)),
             shadow: shadow,
           ),
         ],
@@ -169,7 +169,7 @@ void main() {
                 core.MoveTo(core.Point(0, 10)),
                 core.LineTo(core.Point(20, 10)),
               ]),
-              stroke: const core.Stroke(
+              stroke: const core.SceneStroke(
                 color: core.Color(0x80ff0000),
                 width: 8,
                 gradient: core.SceneGradient(
@@ -185,7 +185,7 @@ void main() {
                 core.MoveTo(core.Point(10, 0)),
                 core.LineTo(core.Point(10, 20)),
               ]),
-              stroke: const core.Stroke(
+              stroke: const core.SceneStroke(
                 color: core.Color(0x800000ff),
                 width: 8,
                 gradient: core.SceneGradient(
@@ -258,7 +258,7 @@ void main() {
 
   group('FlutterTextMeasurer', () {
     const measurer = FlutterTextMeasurer();
-    const style = core.TextStyleSpec(
+    const style = core.SceneTextStyle(
       fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
       fontSize: 16,
     );
@@ -462,12 +462,12 @@ flowchart TD
 
     test('symbol fallbacks follow the source families without repeating', () {
       final symbols = textStyleFromSpec(
-        const core.TextStyleSpec(fontFamily: 'trebuchet ms', fontSize: 16),
+        const core.SceneTextStyle(fontFamily: 'trebuchet ms', fontSize: 16),
       ).fontFamilyFallback!;
       expect(symbols, isNotEmpty, reason: 'symbol families are appended');
 
       final withCss = textStyleFromSpec(
-        core.TextStyleSpec(
+        core.SceneTextStyle(
           fontFamily: '"trebuchet ms", verdana, "${symbols.first}"',
           fontSize: 16,
         ),

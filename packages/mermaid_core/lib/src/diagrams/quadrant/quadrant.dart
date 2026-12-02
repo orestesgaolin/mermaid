@@ -417,7 +417,7 @@ SceneText _anchoredText({
   required double x,
   required double y,
   required Size size,
-  required TextStyleSpec style,
+  required SceneTextStyle style,
   required Color color,
   required bool left,
   required bool top,
@@ -429,7 +429,7 @@ SceneText _anchoredText({
     bounds: Rect.fromLTWH(bx, by, size.width, size.height),
     style: style,
     color: color,
-    align: left ? TextAlignH.left : TextAlignH.center,
+    align: left ? SceneTextAlign.left : SceneTextAlign.center,
   );
 }
 
@@ -529,7 +529,7 @@ RenderScene layoutQuadrantChart(
     theme.quadrant3TextFill,
     theme.quadrant4TextFill,
   ];
-  final quadrantStyle = TextStyleSpec(
+  final quadrantStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: config.quadrantLabelFontSize,
   );
@@ -538,7 +538,7 @@ RenderScene layoutQuadrantChart(
     nodes.add(
       SceneShape(
         geometry: RectGeometry(regions[q]),
-        fill: Fill(quadrantFills[q]),
+        fill: SceneFill(quadrantFills[q]),
       ),
     );
     final label = chart.quadrantLabels[q];
@@ -571,15 +571,15 @@ RenderScene layoutQuadrantChart(
 
   // Borders: 4 external (width 2) + 2 internal divider lines (width 1).
   final halfExt = config.quadrantExternalBorderStrokeWidth / 2;
-  final extStroke = Stroke(
+  final extStroke = SceneStroke(
     color: theme.quadrantExternalBorderStrokeFill,
     width: config.quadrantExternalBorderStrokeWidth,
   );
-  final intStroke = Stroke(
+  final intStroke = SceneStroke(
     color: theme.quadrantInternalBorderStrokeFill,
     width: config.quadrantInternalBorderStrokeWidth,
   );
-  void line(double x1, double y1, double x2, double y2, Stroke stroke) {
+  void line(double x1, double y1, double x2, double y2, SceneStroke stroke) {
     nodes.add(
       SceneShape(
         geometry: PolygonGeometry([Point(x1, y1), Point(x2, y2)]),
@@ -628,7 +628,7 @@ RenderScene layoutQuadrantChart(
   );
 
   // Points: scaleLinear x∈[0,1]→[left,left+width], y∈[0,1]→[top+height,top].
-  final pointStyle = TextStyleSpec(
+  final pointStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: config.pointLabelFontSize,
   );
@@ -649,9 +649,9 @@ RenderScene layoutQuadrantChart(
         children: [
           SceneShape(
             geometry: CircleGeometry(Point(px, py), radius),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: strokeWidth > 0
-                ? Stroke(color: strokeColor, width: strokeWidth)
+                ? SceneStroke(color: strokeColor, width: strokeWidth)
                 : null,
           ),
           // Label centered below the dot (anchor center, hanging baseline).
@@ -671,11 +671,11 @@ RenderScene layoutQuadrantChart(
   }
 
   // Axis labels.
-  final axisStyle = TextStyleSpec(
+  final axisStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: config.xAxisLabelFontSize,
   );
-  final yAxisStyle = TextStyleSpec(
+  final yAxisStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: config.yAxisLabelFontSize,
   );
@@ -726,7 +726,7 @@ RenderScene layoutQuadrantChart(
         bounds: Rect.fromCenter(center, size.width, size.height),
         style: yAxisStyle,
         color: theme.quadrantYAxisTextFill,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
         rotation: -90,
       ),
     );
@@ -745,7 +745,7 @@ RenderScene layoutQuadrantChart(
 
   // Title: centered at chartWidth/2, anchored (top baseline) at titlePadding.
   if (showTitle) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: config.titleFontSize,
       fontWeight: 700,

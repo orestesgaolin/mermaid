@@ -365,15 +365,15 @@ RenderScene layoutGitGraph(
       graph.direction == GitDirection.bottomTop;
   final bt = graph.direction == GitDirection.bottomTop;
 
-  final commitLabelStyle = TextStyleSpec(
+  final commitLabelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: commitLabelSize,
   );
-  final tagLabelStyle = TextStyleSpec(
+  final tagLabelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: tagLabelSize,
   );
-  final branchLabelStyle = TextStyleSpec(
+  final branchLabelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: 12,
     fontWeight: 700,
@@ -464,7 +464,11 @@ RenderScene layoutGitGraph(
       nodes.add(
         SceneShape(
           geometry: PathGeometry([MoveTo(p1), LineTo(p2)]),
-          stroke: Stroke(color: theme.lineColor, width: 1, dash: const [2, 2]),
+          stroke: SceneStroke(
+            color: theme.lineColor,
+            width: 1,
+            dash: const [2, 2],
+          ),
         ),
       );
     }
@@ -519,23 +523,23 @@ RenderScene layoutGitGraph(
         children.add(
           SceneShape(
             geometry: RectGeometry(Rect.fromCenter(center, 20, 20)),
-            fill: Fill(gitInvColors[idx]),
-            stroke: Stroke(color: gitInvColors[idx], width: 1),
+            fill: SceneFill(gitInvColors[idx]),
+            stroke: SceneStroke(color: gitInvColors[idx], width: 1),
           ),
         );
         children.add(
           SceneShape(
             geometry: RectGeometry(Rect.fromCenter(center, 12, 12)),
-            fill: Fill(theme.primaryColor),
-            stroke: Stroke(color: theme.primaryColor, width: 1),
+            fill: SceneFill(theme.primaryColor),
+            stroke: SceneStroke(color: theme.primaryColor, width: 1),
           ),
         );
       case GitCommitType.reverse:
         children.add(
           SceneShape(
             geometry: CircleGeometry(center, commitR),
-            fill: Fill(color),
-            stroke: Stroke(color: color, width: 1),
+            fill: SceneFill(color),
+            stroke: SceneStroke(color: color, width: 1),
           ),
         );
         // Cross marker: arm 5, stroke-width 3, primaryColor.
@@ -548,7 +552,7 @@ RenderScene layoutGitGraph(
               MoveTo(Point(center.x - arm, center.y + arm)),
               LineTo(Point(center.x + arm, center.y - arm)),
             ]),
-            stroke: Stroke(color: theme.primaryColor, width: 3),
+            stroke: SceneStroke(color: theme.primaryColor, width: 3),
           ),
         );
       case GitCommitType.normal:
@@ -558,8 +562,8 @@ RenderScene layoutGitGraph(
           children.add(
             SceneShape(
               geometry: CircleGeometry(center, commitR),
-              fill: Fill(color),
-              stroke: Stroke(color: color, width: 1),
+              fill: SceneFill(color),
+              stroke: SceneStroke(color: color, width: 1),
             ),
           );
           for (final dx in const [-3.0, 3.0]) {
@@ -569,7 +573,7 @@ RenderScene layoutGitGraph(
                   Point(center.x + dx, center.y + 2),
                   2.75,
                 ),
-                fill: const Fill(Color(0xffffffff)),
+                fill: const SceneFill(Color(0xffffffff)),
               ),
             );
             children.add(
@@ -578,7 +582,7 @@ RenderScene layoutGitGraph(
                   MoveTo(Point(center.x + dx, center.y + 1)),
                   LineTo(Point(center.x, center.y - 5)),
                 ]),
-                stroke: const Stroke(color: Color(0xffffffff), width: 1),
+                stroke: const SceneStroke(color: Color(0xffffffff), width: 1),
               ),
             );
           }
@@ -586,8 +590,8 @@ RenderScene layoutGitGraph(
           children.add(
             SceneShape(
               geometry: CircleGeometry(center, commitR),
-              fill: Fill(color),
-              stroke: Stroke(color: color, width: 1),
+              fill: SceneFill(color),
+              stroke: SceneStroke(color: color, width: 1),
             ),
           );
           if (c.isMerge) {
@@ -595,8 +599,8 @@ RenderScene layoutGitGraph(
             children.add(
               SceneShape(
                 geometry: CircleGeometry(center, 6),
-                fill: Fill(theme.primaryColor),
-                stroke: Stroke(color: theme.primaryColor, width: 1),
+                fill: SceneFill(theme.primaryColor),
+                stroke: SceneStroke(color: theme.primaryColor, width: 1),
               ),
             );
           }
@@ -629,7 +633,7 @@ RenderScene layoutGitGraph(
           geometry: rotateLabel
               ? PolygonGeometry(_rotatedRectPoints(labelBounds, rl ? 45 : -45))
               : RectGeometry(labelBounds),
-          fill: Fill(theme.commitLabelBackground.withOpacity(0.5)),
+          fill: SceneFill(theme.commitLabelBackground.withOpacity(0.5)),
         ),
       );
       children.add(
@@ -693,14 +697,14 @@ RenderScene layoutGitGraph(
                         Point(bodyLeft, cy + h2 + py),
                       ],
               ),
-              fill: Fill(theme.tagLabelBackground),
-              stroke: Stroke(color: theme.tagLabelBorder, width: 1),
+              fill: SceneFill(theme.tagLabelBackground),
+              stroke: SceneStroke(color: theme.tagLabelBorder, width: 1),
             ),
           );
           children.add(
             SceneShape(
               geometry: CircleGeometry(Point(holeX, cy), 1.5),
-              fill: Fill(theme.textColor),
+              fill: SceneFill(theme.textColor),
             ),
           );
           children.add(
@@ -726,14 +730,14 @@ RenderScene layoutGitGraph(
                 Point(cx - w2, cy - h2),
                 Point(cx + w2, cy - h2),
               ]),
-              fill: Fill(theme.tagLabelBackground),
-              stroke: Stroke(color: theme.tagLabelBorder, width: 1),
+              fill: SceneFill(theme.tagLabelBackground),
+              stroke: SceneStroke(color: theme.tagLabelBorder, width: 1),
             ),
           );
           children.add(
             SceneShape(
               geometry: CircleGeometry(Point(cx + w2 + 5, cy), 1.5),
-              fill: Fill(theme.textColor),
+              fill: SceneFill(theme.textColor),
             ),
           );
           children.add(
@@ -780,7 +784,7 @@ RenderScene layoutGitGraph(
             rx: 4,
             ry: 4,
           ),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       );
       nodes.add(
@@ -796,7 +800,7 @@ RenderScene layoutGitGraph(
 
   var bounds = sceneBounds(nodes) ?? const Rect.fromLTWH(0, 0, 120, 80);
   if (graph.title != null && graph.title!.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: 18,
       fontWeight: 700,
@@ -971,7 +975,7 @@ SceneShape _arrow({
   }
   return SceneShape(
     geometry: PathGeometry(commands),
-    stroke: Stroke(color: color, width: 8),
+    stroke: SceneStroke(color: color, width: 8),
   );
 }
 

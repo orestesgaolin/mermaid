@@ -73,10 +73,10 @@ FontWeight _fontWeightFromCss(int weight) {
 /// Line-height factor shared by measurement and painting.
 const double _textHeightFactor = 1.2;
 
-/// Builds the Flutter [TextStyle] for a [core.TextStyleSpec]. Both
+/// Builds the Flutter [TextStyle] for a [core.SceneTextStyle]. Both
 /// [FlutterTextMeasurer] and the scene painter use this so measured and
 /// painted text have identical metrics.
-TextStyle textStyleFromSpec(core.TextStyleSpec spec, {Color? color}) {
+TextStyle textStyleFromSpec(core.SceneTextStyle spec, {Color? color}) {
   final families = parseCssFontFamily(spec.fontFamily);
   final parsed = families.fallback;
   // Most specs carry no CSS fallback list, so the shared const list is used
@@ -109,7 +109,11 @@ class FlutterTextMeasurer implements core.TextMeasurer {
   const FlutterTextMeasurer();
 
   @override
-  core.Size measure(String text, core.TextStyleSpec style, {double? maxWidth}) {
+  core.Size measure(
+    String text,
+    core.SceneTextStyle style, {
+    double? maxWidth,
+  }) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: textStyleFromSpec(style)),
       textDirection: TextDirection.ltr,

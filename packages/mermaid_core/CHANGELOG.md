@@ -30,7 +30,7 @@
   look and `Mermaid(layout: MermaidLayout.dagre)` the mermaid.js 11 layouts.
   A `theme`, `look` or `layout` in the diagram source still wins.
 - `theme: redux-color` and `look: neo` can be selected in a diagram source.
-- `SceneShape.shadow` paints drop shadows; `TextStyleSpec.lineHeight` sets
+- `SceneShape.shadow` paints drop shadows; `SceneTextStyle.lineHeight` sets
   the line height of label text.
 - **Breaking:** state concurrency regions (`--`) are separate dashed
   boxes with their own start states, as in mermaid.js 11 and 12.
@@ -70,7 +70,7 @@
 - **Breaking:** `package:mermaid_core/mermaid_core.dart` exports only the
   public API: `Mermaid`, the render scene types, `RenderSceneBounds`,
   `sceneBounds`, `geometryBounds`, `distanceToPath`, `renderSceneToSvg`,
-  `TextMeasurer`, `ApproximateTextMeasurer`, `TextStyleSpec`,
+  `TextMeasurer`, `ApproximateTextMeasurer`, `SceneTextStyle`,
   `MermaidTheme`, `MermaidLook`, `MermaidAppearance`, `MermaidLayout`, the
   flowchart paint overrides (`FlowNodePaintOverride`,
   `FlowLinkPaintOverride`, `applyFlowchartPaintOverrides`), `IconPack`,
@@ -92,7 +92,12 @@
     `baseThemeFor`, `defaultLookFor` and `defaultLayoutFor`;
   - the theme helpers `neoNodeShadow`, `neoSmallShadow`, `paletteBorder`,
     `paletteBackground` and `themeTextStyle`;
-  - `mathSceneGroupId`, `LabelText`, `LabelSpan` and `ElkLineHops`.
+  - `mathSceneGroupId`, `LabelText`, `LabelSpan` and `ElkLineHops` (now
+    the internal `LineHops`).
+- **Breaking:** render scene types use the `Scene` prefix: `Fill` →
+  `SceneFill`, `Stroke` → `SceneStroke`, `TextAlignH` → `SceneTextAlign`
+  and `TextStyleSpec` → `SceneTextStyle`. `TextMeasurer.measure` takes a
+  `SceneTextStyle`.
 
 ## 0.6.0
 

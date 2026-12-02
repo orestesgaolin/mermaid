@@ -416,7 +416,7 @@ RenderScene layoutVenn(
   // title text on `y = 32 * scale`; the `.venn-title` stylesheet fixes its
   // font at 32px, overriding the scaled `font-size` attribute.
   final titleText = (d.title?.isNotEmpty ?? false) ? d.title! : null;
-  final titleStyle = TextStyleSpec(fontFamily: theme.fontFamily, fontSize: 32);
+  final titleStyle = SceneTextStyle(fontFamily: theme.fontFamily, fontSize: 32);
   final titleSize = titleText == null
       ? null
       : measurer.measure(titleText, titleStyle);
@@ -496,8 +496,8 @@ RenderScene layoutVenn(
     nodes.add(
       SceneShape(
         geometry: CircleGeometry(Point(circle.x, circle.y), circle.radius),
-        fill: Fill(baseColor.withOpacity(fillOpacity)),
-        stroke: Stroke(
+        fill: SceneFill(baseColor.withOpacity(fillOpacity)),
+        stroke: SceneStroke(
           color: strokeColor.withOpacity(0.95),
           width: strokeWidth,
         ),
@@ -509,7 +509,7 @@ RenderScene layoutVenn(
         _resolveColor(custom?['color']) ??
         (themeDark ? _lighten(baseColor, 30) : _darken(baseColor, 30));
     final labelText = _setLabel(d.subsets, id);
-    final labelStyle = TextStyleSpec(
+    final labelStyle = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: 48 * scale,
     );
@@ -547,7 +547,7 @@ RenderScene layoutVenn(
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(centroid, r),
-          fill: Fill(customFill),
+          fill: SceneFill(customFill),
         ),
       );
     }
@@ -555,7 +555,7 @@ RenderScene layoutVenn(
     final label = sub.label;
     if (label != null && label.isNotEmpty) {
       final color = _resolveColor(custom?['color']) ?? setTextColor;
-      final style = TextStyleSpec(
+      final style = SceneTextStyle(
         fontFamily: theme.fontFamily,
         fontSize: 48 * scale,
       );
@@ -701,7 +701,7 @@ void _placeTextNodes(
       out.add(
         SceneShape(
           geometry: CircleGeometry(center, innerRadius),
-          stroke: Stroke(
+          stroke: SceneStroke(
             color: const Color(0xff800080),
             width: 1.5 * scale,
             dash: [6 * scale, 4 * scale],
@@ -710,7 +710,7 @@ void _placeTextNodes(
       );
     }
 
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: 40 * scale,
     );
@@ -731,7 +731,7 @@ void _placeTextNodes(
                 cellH,
               ),
             ),
-            stroke: Stroke(
+            stroke: SceneStroke(
               color: const Color(0xff008080),
               width: scale,
               dash: [4 * scale, 3 * scale],

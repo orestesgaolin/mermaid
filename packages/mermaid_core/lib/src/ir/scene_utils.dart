@@ -298,10 +298,10 @@ double _distanceToSegment(Point p, Point a, Point b) {
 }
 
 /// Translates a fill's gradient coordinates (a solid fill is returned as-is).
-Fill? _translateFill(Fill? fill, double dx, double dy) {
+SceneFill? _translateFill(SceneFill? fill, double dx, double dy) {
   final g = fill?.gradient;
   if (fill == null || g == null) return fill;
-  return Fill(
+  return SceneFill(
     fill.color,
     gradient: SceneGradient(
       Point(g.from.x + dx, g.from.y + dy),
@@ -312,10 +312,10 @@ Fill? _translateFill(Fill? fill, double dx, double dy) {
 }
 
 /// Translates a stroke's gradient coordinates (a solid stroke is unchanged).
-Stroke? _translateStroke(Stroke? stroke, double dx, double dy) {
+SceneStroke? _translateStroke(SceneStroke? stroke, double dx, double dy) {
   final g = stroke?.gradient;
   if (stroke == null || g == null) return stroke;
-  return Stroke(
+  return SceneStroke(
     color: stroke.color,
     width: stroke.width,
     dash: stroke.dash,

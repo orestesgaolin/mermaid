@@ -15,5 +15,5 @@ abstract interface class TextMeasurer {
   /// If [maxWidth] is given, lines longer than it are soft-wrapped at word
   /// boundaries (matching what the paint backend will do) and the returned
   /// size reflects the wrapped block.
-  Size measure(String text, TextStyleSpec style, {double? maxWidth});
+  Size measure(String text, SceneTextStyle style, {double? maxWidth});
 }

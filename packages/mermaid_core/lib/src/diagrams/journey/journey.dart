@@ -240,7 +240,7 @@ RenderScene layoutJourney(
   // Upstream uses a fixed pixel layout sourced from getConfig().journey.
   // taskFontFamily is '"Open Sans", sans-serif'; we keep the theme family
   // for measurement consistency but pin the size to the upstream default.
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: config.taskFontFamily ?? theme.fontFamily,
     fontSize: config.taskFontSize,
   );
@@ -282,8 +282,8 @@ RenderScene layoutJourney(
     nodes.add(
       SceneShape(
         geometry: CircleGeometry(Point(20, yPos), 7),
-        fill: Fill(actorColor[actor]!),
-        stroke: Stroke(color: const Color(0xff000000), width: 1),
+        fill: SceneFill(actorColor[actor]!),
+        stroke: SceneStroke(color: const Color(0xff000000), width: 1),
       ),
     );
     for (var li = 0; li < lines.length; li++) {
@@ -300,7 +300,7 @@ RenderScene layoutJourney(
           ),
           style: baseStyle,
           color: legendLabelColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
         ),
       );
       // Upstream: expand maxWidth when a line is wider than the running max.
@@ -362,7 +362,7 @@ RenderScene layoutJourney(
                 rx: 3,
                 ry: 3,
               ),
-              fill: Fill(fill),
+              fill: SceneFill(fill),
             ),
             SceneText(
               text: section.name,
@@ -401,7 +401,11 @@ RenderScene layoutJourney(
             MoveTo(Point(cx, taskY)),
             LineTo(Point(cx, maxHeight)),
           ]),
-          stroke: Stroke(color: theme.textColor, width: 1, dash: const [4, 2]),
+          stroke: SceneStroke(
+            color: theme.textColor,
+            width: 1,
+            dash: const [4, 2],
+          ),
         ),
         ..._face(Point(cx, faceY), t.score),
         SceneShape(
@@ -410,7 +414,7 @@ RenderScene layoutJourney(
             rx: 3,
             ry: 3,
           ),
-          fill: Fill(fill),
+          fill: SceneFill(fill),
         ),
         SceneText(
           text: t.name,
@@ -431,8 +435,8 @@ RenderScene layoutJourney(
         children.add(
           SceneShape(
             geometry: CircleGeometry(Point(dotX, taskY), 7),
-            fill: Fill(actorColor[a]!),
-            stroke: Stroke(color: const Color(0xff000000), width: 1),
+            fill: SceneFill(actorColor[a]!),
+            stroke: SceneStroke(color: const Color(0xff000000), width: 1),
           ),
         );
         dotX += 10;
@@ -466,7 +470,7 @@ RenderScene layoutJourney(
           MoveTo(Point(leftMargin, activityY)),
           LineTo(Point(lineEnd, activityY)),
         ]),
-        stroke: Stroke(color: theme.textColor, width: 4),
+        stroke: SceneStroke(color: theme.textColor, width: 4),
       ),
     );
     // Arrowhead: marker path 'M 0,0 V 4 L6,2 Z' anchored at the line tip.
@@ -478,7 +482,7 @@ RenderScene layoutJourney(
           LineTo(Point(lineEnd + 8, activityY)),
           ClosePath(),
         ]),
-        fill: Fill(const Color(0xff000000)),
+        fill: SceneFill(const Color(0xff000000)),
       ),
     );
   }
@@ -487,7 +491,7 @@ RenderScene layoutJourney(
   // 4ex ≈ 4 * (fontSize/2) → ~2*taskFontSize for a large heading.
   final title = diagram.title;
   if (title != null && title.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: config.titleFontFamily ?? theme.fontFamily,
       fontSize: config.titleFontSize ?? config.taskFontSize * 2,
       fontWeight: 700,
@@ -504,7 +508,7 @@ RenderScene layoutJourney(
         ),
         style: style,
         color: config.titleColor ?? theme.titleColor,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
       ),
     );
   }
@@ -569,7 +573,7 @@ double _fontSize(Object? value, double fallback, {double? exBase}) {
 /// over-long words (matches drawActorLegend).
 List<String> _wrapLegendLabel(
   String text,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double maxWidth,
 ) {
@@ -620,7 +624,7 @@ List<SceneNode> _face(Point c, int score) {
           Point(c.x + r / 2, c.y + 2),
         ),
       ]),
-      stroke: Stroke(color: eyeColor, width: r / 2 - r / 2.2),
+      stroke: SceneStroke(color: eyeColor, width: r / 2 - r / 2.2),
     );
   } else if (score < 3) {
     // Sad: upward crescent below centre (translate +7).
@@ -633,7 +637,7 @@ List<SceneNode> _face(Point c, int score) {
           Point(c.x + r / 2, c.y + 7),
         ),
       ]),
-      stroke: Stroke(color: eyeColor, width: r / 2 - r / 2.2),
+      stroke: SceneStroke(color: eyeColor, width: r / 2 - r / 2.2),
     );
   } else {
     // Ambivalent: flat line.
@@ -642,22 +646,22 @@ List<SceneNode> _face(Point c, int score) {
         MoveTo(Point(c.x - 5, c.y + 7)),
         LineTo(Point(c.x + 5, c.y + 7)),
       ]),
-      stroke: Stroke(color: eyeColor, width: 1),
+      stroke: SceneStroke(color: eyeColor, width: 1),
     );
   }
   return [
     SceneShape(
       geometry: CircleGeometry(c, r),
-      fill: Fill(const Color(0xffFFF8DC)),
-      stroke: Stroke(color: const Color(0xff999999), width: 2),
+      fill: SceneFill(const Color(0xffFFF8DC)),
+      stroke: SceneStroke(color: const Color(0xff999999), width: 2),
     ),
     SceneShape(
       geometry: CircleGeometry(Point(c.x - r / 3, c.y - r / 3), 1.5),
-      fill: Fill(eyeColor),
+      fill: SceneFill(eyeColor),
     ),
     SceneShape(
       geometry: CircleGeometry(Point(c.x + r / 3, c.y - r / 3), 1.5),
-      fill: Fill(eyeColor),
+      fill: SceneFill(eyeColor),
     ),
     mouth,
   ];

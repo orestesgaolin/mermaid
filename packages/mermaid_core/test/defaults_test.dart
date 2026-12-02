@@ -114,7 +114,7 @@ void main() {
         final width = _measurer
             .measure(
               text,
-              TextStyleSpec(
+              SceneTextStyle(
                 fontFamily: MermaidTheme.reduxColorTheme.fontFamily,
                 fontSize: 14,
                 fontWeight: weight,
@@ -146,7 +146,7 @@ stateDiagram-v2
       theme: mermaid.themeFor(source),
       engine: 'elk',
       elkOptions: resolveElkConfig(source),
-      lineHops: ElkLineHops.none,
+      lineHops: LineHops.none,
     );
     expect(
       sceneGeometry(

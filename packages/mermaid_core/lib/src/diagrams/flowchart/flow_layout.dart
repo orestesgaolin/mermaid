@@ -165,7 +165,7 @@ class _WrappedLabel {
 
 _WrappedLabel _wrapLabel(
   String text,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
@@ -184,7 +184,7 @@ _WrappedLabel _wrapLabel(
 
 List<String> _wrapLabelLine(
   String line,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
@@ -270,7 +270,7 @@ List<String> _wrapLabelLine(
 /// every line then fills up to that width.
 _WrappedLabel _wrapLabelAtSpaces(
   String text,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
@@ -361,14 +361,14 @@ class _IconLabel {
   final List<List<_LabelRun>> lines;
   final double lineHeight;
   final Size size;
-  final TextStyleSpec style;
+  final SceneTextStyle style;
 
   /// Lays out [source] (a label with its icon tokens kept) with lines
   /// filled up to [wrappingWidth], or to its widest word when that is wider,
   /// like the HTML label of mermaid.js. Null when no icon resolves.
   static _IconLabel? layout(
     String source,
-    TextStyleSpec style,
+    SceneTextStyle style,
     TextMeasurer measurer,
     double wrappingWidth,
   ) {
@@ -596,7 +596,7 @@ RenderScene layoutFlowchart(
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
-  ElkLineHops lineHops = ElkLineHops.arc,
+  LineHops lineHops = LineHops.arc,
   FlowchartConfig config = const FlowchartConfig(),
 }) {
   ensureBuiltinIconPacks();
@@ -711,13 +711,13 @@ _Fragment _layoutGraph(
   FlowGraph graph,
   TextMeasurer measurer,
   MermaidTheme theme,
-  TextStyleSpec baseStyle,
+  SceneTextStyle baseStyle,
   String engine, {
   required FlowchartConfig config,
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
   required bool orientFeedbackEdges,
-  required ElkLineHops lineHops,
+  required LineHops lineHops,
   required List<int> originalLinkIndices,
   required Map<String, int> clusterSlots,
 }) {
@@ -1370,7 +1370,7 @@ _Fragment _layoutGraph(
         children: [
           SceneShape(
             geometry: RectGeometry(rect),
-            fill: Fill(clusterStyle.fill),
+            fill: SceneFill(clusterStyle.fill),
             stroke: clusterStyle.sceneStroke,
             shadow: clusterStyle.shadow,
           ),
@@ -1411,7 +1411,7 @@ _Fragment _layoutGraph(
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(clusterStyle.fill),
+        fill: SceneFill(clusterStyle.fill),
         stroke: clusterStyle.sceneStroke,
         shadow: clusterStyle.shadow,
       ),
@@ -1730,7 +1730,7 @@ _Fragment _layoutGraph(
     children.add(
       SceneShape(
         geometry: strokeGeometry,
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: style.color,
           width: style.width,
           dash: style.dash,
@@ -1958,7 +1958,7 @@ SceneGroup _edgeLabelGroup(
   int linkIndex,
   Point labelCenter,
   Size labelSize,
-  TextStyleSpec baseStyle,
+  SceneTextStyle baseStyle,
   MermaidTheme theme, {
   MathLayout? math,
   MarkdownLabelLayout? rich,
@@ -1987,7 +1987,7 @@ SceneGroup _edgeLabelGroup(
         // the line bleed through and the text becomes unreadable. Force the
         // label background fully opaque so it always reads cleanly.
         geometry: RectGeometry(bg, rx: radius, ry: radius),
-        fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
+        fill: SceneFill(theme.edgeLabelBackground.withOpacity(1)),
       ),
       if (math != null)
         ...math.render(
@@ -2235,7 +2235,11 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
   children.add(
     SceneShape(
       geometry: PathGeometry([MoveTo(strokeStart), CubicTo(c1, c2, strokeEnd)]),
-      stroke: Stroke(color: style.color, width: style.width, dash: style.dash),
+      stroke: SceneStroke(
+        color: style.color,
+        width: style.width,
+        dash: style.dash,
+      ),
       paintRole: ScenePaintRole.edgeStroke,
     ),
   );
@@ -2307,8 +2311,8 @@ class _NodeStyle {
   /// or `style` restyle the node.
   SceneShadow? shadow;
 
-  Stroke get sceneStroke =>
-      Stroke(color: stroke, width: strokeWidth, dash: dash);
+  SceneStroke get sceneStroke =>
+      SceneStroke(color: stroke, width: strokeWidth, dash: dash);
 
   /// Applies CSS-like `classDef`/`style` properties over the current values.
   void apply(Map<String, String>? props) {
@@ -2909,7 +2913,7 @@ class _RectShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: RectGeometry(Rect.fromCenter(c, width, height), rx: rx, ry: rx),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -2939,7 +2943,7 @@ class _SubroutineShape implements _Shape {
     return [
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3027,7 +3031,7 @@ class _CylinderShape implements _Shape {
     return [
       SceneShape(
         geometry: PathGeometry(cmds),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3071,7 +3075,7 @@ class _CircleShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: CircleGeometry(c, radius),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3100,13 +3104,13 @@ class _DoubleCircleShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: CircleGeometry(c, outerRadius),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
     SceneShape(
       geometry: CircleGeometry(c, outerRadius - gap),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3135,7 +3139,7 @@ class _EllipseShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: EllipseGeometry(c, rx, ry),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3164,7 +3168,7 @@ class _PolygonShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: PolygonGeometry([for (final p in points) p + c]),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3195,7 +3199,7 @@ class _DecoratedRectShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: RectGeometry(Rect.fromCenter(c, width, height)),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3255,7 +3259,7 @@ class _DocumentShape implements _Shape {
             for (final point in wave) LineTo(point),
             const ClosePath(),
           ]),
-          fill: Fill(style.fill),
+          fill: SceneFill(style.fill),
           stroke: style.sceneStroke,
           shadow: style.shadow,
         ),
@@ -3275,7 +3279,7 @@ class _DocumentShape implements _Shape {
           ),
           const ClosePath(),
         ]),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3308,7 +3312,7 @@ class _CrossedCircleShape implements _Shape {
     return [
       SceneShape(
         geometry: CircleGeometry(c, radius),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3345,7 +3349,7 @@ class _ForkJoinShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: RectGeometry(Rect.fromCenter(c, width, height)),
-      fill: Fill(style.stroke), // filled bar
+      fill: SceneFill(style.stroke), // filled bar
       stroke: style.sceneStroke,
     ),
   ];
@@ -3508,7 +3512,7 @@ List<SceneNode> _neoMarker(
             base + perp * (7 * scale),
             base - perp * (7 * scale),
           ]),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.circle:
@@ -3518,7 +3522,7 @@ List<SceneNode> _neoMarker(
       return [
         SceneShape(
           geometry: CircleGeometry(end - dir * inset, 7),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.cross:
@@ -3537,7 +3541,7 @@ List<SceneNode> _neoMarker(
             MoveTo(center - d2),
             LineTo(center + d2),
           ]),
-          stroke: Stroke(color: color, width: 2.5 * 0.8),
+          stroke: SceneStroke(color: color, width: 2.5 * 0.8),
         ),
       ];
     case ArrowHead.none:
@@ -3586,14 +3590,14 @@ List<SceneNode> _marker(ArrowHead head, Point tip, Point dir, Color color) {
       return [
         SceneShape(
           geometry: PolygonGeometry([tip, base + perp * 4, base - perp * 4]),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.circle:
       return [
         SceneShape(
           geometry: CircleGeometry(tip - dir * 5, 5),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.cross:
@@ -3609,7 +3613,7 @@ List<SceneNode> _marker(ArrowHead head, Point tip, Point dir, Color color) {
             MoveTo(center - d2),
             LineTo(center + d2),
           ]),
-          stroke: Stroke(color: color, width: 2),
+          stroke: SceneStroke(color: color, width: 2),
         ),
       ];
     case ArrowHead.none:

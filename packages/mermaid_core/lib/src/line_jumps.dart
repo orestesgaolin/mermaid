@@ -8,7 +8,7 @@ import 'geometry.dart';
 import 'ir/scene.dart';
 
 /// How an ELK edge is drawn where it crosses another (`elk.lineHops`).
-enum ElkLineHops {
+enum LineHops {
   /// A half-circle hop (`true` or `"arc"`, the default).
   arc,
 
@@ -43,10 +43,10 @@ class LineJumpEdge {
 /// The rounded path, with hops, for each of [edges].
 List<List<PathCommand>> roundedEdgePathsWithJumps(
   List<LineJumpEdge> edges, {
-  ElkLineHops hops = ElkLineHops.arc,
+  LineHops hops = LineHops.arc,
 }) {
   final jumpsByEdge = List.generate(edges.length, (_) => <_Crossing>[]);
-  if (hops != ElkLineHops.none) {
+  if (hops != LineHops.none) {
     for (final c in _findCrossings(edges)) {
       jumpsByEdge[c.edge].add(c);
     }
@@ -173,7 +173,7 @@ List<_Crossing> _findCrossings(List<LineJumpEdge> edges) {
 List<PathCommand> _rewritePath(
   List<Point> points,
   List<_Crossing> crossings,
-  ElkLineHops hops,
+  LineHops hops,
 ) {
   if (points.length < 2) {
     return [if (points.isNotEmpty) MoveTo(points.first)];
@@ -224,7 +224,7 @@ List<PathCommand> _rewritePath(
       final pre = j.point - u * j.r;
       final post = j.point + u * j.r;
       out.add(LineTo(pre));
-      if (hops == ElkLineHops.gap) {
+      if (hops == LineHops.gap) {
         out.add(MoveTo(post));
       } else {
         out.addAll(_halfCircle(pre, j.point, post, u, bulge, j.r));

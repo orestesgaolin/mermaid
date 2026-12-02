@@ -32,7 +32,7 @@ void main() {
 
   test('the redux-color font family resolves to the bundled font', () {
     final style = textStyleFromSpec(
-      const core.TextStyleSpec(
+      const core.SceneTextStyle(
         fontFamily: '"Recursive Variable", arial, sans-serif',
         fontSize: 14,
       ),
@@ -51,7 +51,7 @@ void main() {
     test('"$text" at weight $weight measures like Chrome', () {
       final size = const FlutterTextMeasurer().measure(
         text,
-        core.TextStyleSpec(
+        core.SceneTextStyle(
           fontFamily: '"Recursive Variable", arial, sans-serif',
           fontSize: 14,
           fontWeight: weight,
