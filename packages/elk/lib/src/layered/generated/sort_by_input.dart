@@ -618,17 +618,24 @@ class SortByInputModelProcessor implements ILayoutProcessor {
     for (var i = 0; i < graph.layers.length; i++) {
       final layer = graph.layers[i]..id = i;
       final previousLayer = graph.layers[i == 0 ? 0 : i - 1];
-      insertionSort(
-        layer.nodes,
-        _NodeComparator(graph, List.of(previousLayer.nodes), strategy, true),
-      );
+      final explicitOrder =
+          strategy != ModelOrderStrategy.preferEdges &&
+          _sortByExplicitOrder(layer.nodes);
+      if (!explicitOrder) {
+        insertionSort(
+          layer.nodes,
+          _NodeComparator(graph, List.of(previousLayer.nodes), strategy, true),
+        );
+      }
+      // Port comparisons never change the previous layer's node order.
+      final referenceNodes = previousLayer.nodes;
       for (final node in layer.nodes) {
         final constraints = node.getProperty(portConstraints);
         if (constraints != PortConstraints.fixedOrder &&
             constraints != PortConstraints.fixedPos) {
           final comparator = _PortComparator(
             graph,
-            List.of(previousLayer.nodes),
+            referenceNodes,
             strategy,
             _targets(node),
             false,
@@ -636,11 +643,41 @@ class SortByInputModelProcessor implements ILayoutProcessor {
           _sortPorts(node.ports, comparator.compare);
         }
       }
-      insertionSort(
-        layer.nodes,
-        _NodeComparator(graph, List.of(previousLayer.nodes), strategy, false),
-      );
+      if (!explicitOrder) {
+        insertionSort(
+          layer.nodes,
+          _NodeComparator(graph, List.of(previousLayer.nodes), strategy, false),
+        );
+      }
     }
+  }
+
+  // With an explicit model index on every node, the upstream comparator
+  // only compares those indices. Its insertion sort preserves tied nodes'
+  // input order and port sorting cannot change its result.
+  static bool _sortByExplicitOrder(List<LNode> nodes) {
+    var sorted = true;
+    int? previous;
+    for (final node in nodes) {
+      if (!_hasOrder(node)) return false;
+      final order = node.getProperty(modelOrder);
+      if (previous != null && previous > order) sorted = false;
+      previous = order;
+    }
+    if (!sorted) {
+      final entries = [
+        for (var i = 0; i < nodes.length; i++)
+          (order: nodes[i].getProperty(modelOrder), index: i, node: nodes[i]),
+      ];
+      entries.sort((a, b) {
+        final comparison = a.order.compareTo(b.order);
+        return comparison == 0 ? a.index.compareTo(b.index) : comparison;
+      });
+      for (var i = 0; i < nodes.length; i++) {
+        nodes[i] = entries[i].node;
+      }
+    }
+    return true;
   }
 
   static Map<LNode, int> _targets(LNode node) {
