@@ -1063,8 +1063,9 @@ class _StateLayout {
     ];
     final included = <String>{};
     for (final t in diagram.transitions) {
-      if (diagram.states[t.from]?.parent == diagram.states[t.to]?.parent)
+      if (diagram.states[t.from]?.parent == diagram.states[t.to]?.parent) {
         continue;
+      }
       final from = ancestors(t.from);
       final to = ancestors(t.to);
       final common = from.where(to.contains).firstOrNull;
