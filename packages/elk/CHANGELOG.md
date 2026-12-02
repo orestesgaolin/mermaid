@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.0
 
 - Give every graph in the hierarchy its own random generator, seeded like
   ELK's `GraphConfigurator`. A nested `INCLUDE_CHILDREN` graph no longer draws

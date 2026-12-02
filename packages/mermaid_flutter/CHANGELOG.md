@@ -1,5 +1,6 @@
-## Unreleased
+## 0.7.0
 
+- Require `mermaid_core` 0.7.0.
 - **Breaking:** diagrams follow the mermaid.js 12 defaults (see the
   `mermaid_core` changelog): the `redux-color` theme and `neo` look for
   flowchart, class, ER, requirement, sequence, state and venn diagrams, and

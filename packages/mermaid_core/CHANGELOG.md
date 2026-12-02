@@ -1,5 +1,10 @@
-## Unreleased
+## 0.7.0
 
+- Require `elk` 0.4.0. ELK layouts now match elkjs more often: each graph of
+  a hierarchy has its own random tie-breaker (class `cls-ns` no longer
+  mirrors a layer), state concurrency regions pack in rows, and a separate
+  compound without a direction uses RIGHT. Some flowchart, state and class
+  layouts change in both looks.
 - **Breaking:** follow the mermaid.js 12 defaults per diagram type.
   Flowchart, class, ER, requirement, sequence, state and venn diagrams use
   the `redux-color` theme and the `neo` look (white nodes, dark 2 px
