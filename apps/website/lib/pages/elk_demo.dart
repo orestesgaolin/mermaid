@@ -57,25 +57,16 @@ class ElkDemoPage extends StatelessComponent {
         ]),
         p(classes: 'subtitle', [
           .text(
-            'A pure-Dart layered graph layout beside a precomputed elkjs '
-            'reference.',
+            'Mermaid flowcharts and state diagrams use this pure Dart port of '
+            'ELK 0.12.2 by default.',
           ),
         ]),
       ]),
       section(classes: 'intro', [
         p([
-          .text('Each example runs through the standalone '),
-          strong([.text('elk')]),
-          .text(' package and is shown beside a precomputed '),
-          strong([.text('elkjs')]),
-          .text(' result for the same graph, options, and SVG renderer — '),
-          strong([.text('no mermaid, no diagram DSL')]),
-          .text(
-            '. Both panels use the same coordinate scale, so spacing and '
-            'routing differences stay visible. Arrowheads mark confirmed '
-            'target endpoints in both panels. This is a behavioral comparison, '
-            'not a claim of pixel or layout parity.',
-          ),
+          .text('The Dart engine computes every example below. Select '),
+          strong([.text('Compare with elkjs')]),
+          .text(' to see the stored reference layout at the same scale.'),
         ]),
         p(classes: 'elk-bounds-note', [
           .text(
@@ -103,13 +94,17 @@ class ElkDemoPage extends StatelessComponent {
                   ],
                 ]),
               label(classes: 'elk-size-control', [
+                input(type: InputType.checkbox, classes: 'elk-show-reference'),
+                .text(' Compare with elkjs'),
+              ]),
+              label(classes: 'elk-size-control', [
                 input(type: InputType.checkbox, classes: 'elk-actual-size'),
-                .text(' Actual size (both panels)'),
+                .text(' Actual size'),
               ]),
             ]),
             div(classes: 'elk-compare', [
               _enginePanel(
-                label: 'Dart ELK',
+                label: 'Dart ELK 0.12.2',
                 dimensions: d.dimensions,
                 svg: d.svg,
               ),
@@ -238,7 +233,7 @@ class ElkDemoPage extends StatelessComponent {
     css('.elk-compare').styles(
       display: .grid,
       gridTemplate: GridTemplate(
-        columns: GridTracks([GridTrack(.fr(1)), GridTrack(.fr(1))]),
+        columns: GridTracks([GridTrack(.fr(1))]),
       ),
       gap: .all(1.px),
       backgroundColor: const Color('#e3ddf5'),
@@ -248,6 +243,14 @@ class ElkDemoPage extends StatelessComponent {
       ),
       raw: {'min-width': '0'},
     ),
+    css('.elk-card:has(.elk-show-reference:checked) .elk-compare').styles(
+      raw: {'grid-template-columns': 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))'},
+    ),
+    css('.elk-card:not(:has(.elk-show-reference:checked)) .elk-engine-panel + .elk-engine-panel').styles(
+      display: .none,
+    ),
+    css('.elk-size-control + .elk-size-control').styles(margin: .only(left: 14.px)),
+    css('.elk-readme img').styles(raw: {'max-width': '100%', 'height': 'auto'}),
     css('.elk-engine-panel').styles(
       backgroundColor: Colors.white,
       overflow: .hidden,

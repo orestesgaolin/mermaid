@@ -79,17 +79,9 @@ class Home extends StatelessComponent {
           ),
         ]),
         p([
-          .text('The '),
-          strong([.text('ELK layout')]),
-          .text(' option is powered by '),
-          strong([.text('elk')]),
-          .text(
-            ' - a standalone, Dart port of the Eclipse Layout '
-            'Kernel\'s layered algorithm (orthogonal edges, clusters, no '
-            'elkjs, no JavaScript). It\'s mostly an approximation. It is reusable on its own for any graph '
-            'layout, such as package dependency visualizations. Explore it '
-            'on the ',
-          ),
+          .text('Flowcharts and state diagrams use the native Dart ELK '
+              'layered engine by default. Explore graphs, routed edges and '
+              'performance measurements on the '),
           a([.text('ELK layout')], href: 'elk'),
           .text(' page.'),
         ]),

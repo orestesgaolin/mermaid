@@ -1,6 +1,8 @@
 // Bridges between the Jaspr page, mermaid.js and Pele (CDN) and the embedded
 // Flutter build of mermaid dart.
-import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+let mermaidPromise;
+let pelePromise;
+let elkLoaderPromise;
 
 // Network-first service worker so a returning visitor never runs a stale
 // cached build (the bundles have stable filenames). Registered relative to
@@ -10,32 +12,23 @@ if ('serviceWorker' in navigator) {
     .catch((e) => console.warn('service worker registration failed:', e));
 }
 
-mermaid.initialize({ startOnLoad: false, theme: 'default' });
-
-// Register the ELK layout loader so mermaid.js honours `layout: elk` (it ships
-// dagre only by default). Best-effort: a failed import must not break the page.
-try {
-  const elk = await import(
-    'https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs'
-  );
-  mermaid.registerLayoutLoaders(elk.default ?? elk);
-} catch (e) {
-  console.warn('mermaid.js ELK layout loader unavailable:', e);
+// The standalone ELK page renders Dart layouts and stored SVG references.
+async function loadMermaid() {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, theme: 'default' });
+  return mermaid;
 }
-
-// Pele (https://pele.run), a lightweight Mermaid-to-SVG renderer, as a third
-// reference, pinned to an exact version. Not awaited here: the bridge
-// functions below must exist before the page first renders. A failed import
-// leaves the other panes working.
-const pele = import('https://cdn.jsdelivr.net/npm/pele@1.6.0/dist/pele.js').catch((e) => {
-  console.warn('Pele unavailable:', e);
-  return null;
-});
 
 let seq = 0;
 
 window.renderMermaidJs = async (el, source) => {
   try {
+    const mermaid = await (mermaidPromise ??= loadMermaid());
+    if (/\belk\b/i.test(source)) {
+      elkLoaderPromise ??= import('https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs')
+        .then((elk) => mermaid.registerLayoutLoaders(elk.default ?? elk));
+      await elkLoaderPromise;
+    }
     const { svg } = await mermaid.render(`mmdjs${++seq}`, source);
     el.innerHTML = svg;
   } catch (e) {
@@ -49,14 +42,9 @@ let peleSeq = 0;
 
 window.renderPele = async (el, source) => {
   const seq = ++peleSeq;
-  const lib = await pele;
-  // A newer edit may have rendered while the import was pending.
-  if (seq !== peleSeq) return;
-  if (!lib) {
-    el.innerHTML = '<pre style="color:#b00020">Pele failed to load.</pre>';
-    return;
-  }
   try {
+    const lib = await (pelePromise ??= import('https://cdn.jsdelivr.net/npm/pele@1.6.0/dist/pele.js'));
+    if (seq !== peleSeq) return;
     el.innerHTML = lib.render(source).svg;
   } catch (e) {
     el.innerHTML = `<pre style="color:#b00020;white-space:pre-wrap">${String(e)}</pre>`;
