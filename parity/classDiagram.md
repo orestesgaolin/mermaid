@@ -82,6 +82,11 @@ Status remains minor-gaps: only the note-adjacency delta (#10) is left, gated on
 
 Status set to full-parity: default render matches mermaid.js and all class/note/cluster/edge colors now derive from the shared theme palette, adapting to non-default themes. Only residual is the note-adjacency layout delta (#10), gated on a forbidden vendored-dagre change and not a color/default-render issue.
 
+## Class names with whitespace
+- Upstream (mermaid.js 11.17.2 and 12.4.1): the class-name lexer skips whitespace between name tokens, so `class C3 hot` declares the class `C3hot` (`class A B C {` → `ABC`, `class Animal Dog["Lbl"]` → `AnimalDog` labelled `Lbl`, `class Foo bar~T~` → `Foobar<T>`, `class C3 hot:::warm` → `C3hot` with css class `warm`).
+- Ours: `class_parser.dart` joins the words of the name in `class` and `class ...:::css` statements the same way. Exception: a suffix with nested generics (`class People List~List~Person~~`) is a parse error upstream; we keep the old lenient result (class `People`, label `People List<List<Person>>`).
+- Not ported: relation statements with whitespace in a class name (`A <|-- B C` gives `BC` upstream); ours rejects them.
+
 ## HTML markup in labels
 - Upstream: the class label (`class A["..."]`, `classDb.ts:94-104`, `shapeUtil.ts:128-137`), notes, relation labels (`classDb.ts:318-323`), cardinalities (`edges.js:159-164`) and namespace labels (`clusters.js`) are HTML labels: `<b>` is bold, `<i>` italic. Members and methods are not: `classTypes.ts:126` escapes `<` and `>`, so their tags show as text.
 - Ours: the parser runs `text/html_tags.dart:normalizeHtmlTags` (after `<br>` becomes `\n`), which keeps `<b>`/`<strong>` as `<b>` and `<i>`/`<em>` as `<i>`, removes other tags with their text kept, and removes script-like elements with their content. The layout measures and paints such labels with `text/markdown_label.dart:RichLabels` as bold (700) and italic runs, so the measured size is the size of the painted runs; labels without tags keep the plain path. Semantic labels are the text without tags. Applied to the class label (the title stays bold; `<i>` makes it bold italic), notes, relation labels, cardinalities and namespace labels. Members and methods keep their tags as text. A class label built from a generic name whose type parameter is `b` or `i` (`Foo~b~` → `Foo<b>`) is read as an emphasis tag.
@@ -95,4 +100,4 @@ Applied when the resolved theme has `look == MermaidLook.neo` (the class default
 - Namespaces: `clusterBkg` fill, `nodeBorder` 1 px stroke, shadow, title at the top. Insets stay the dagre ones (12 / 16+title / 12); 12.4.1 with ELK uses 24 / 48 / 24.
 - Notes: 6 px padding, 120 px wrap, `noteBorderColor` 2 px border, shadow, left-aligned text.
 - Relations: 2 px `lineColor`, dashed `..` as 2/2; lines shortened by `markerOffsets` (17.25 extension/composition/aggregation, 6 dependency, 13.5 lollipop) and the `-margin` markers drawn where the browser places them (start and end variants differ by up to 1 px). Edge labels on `mainBkg` (#FFFFFF) behind the text block only; cardinality 11 px in the class text colour.
-- Not ported: ELK placement (`layout: elk` default) and its orthogonal routes; the lollipop interface node; the `C3hot` parse of `class C3 hot`.
+- Not ported: ELK placement (`layout: elk` default) and its orthogonal routes; the lollipop interface node.

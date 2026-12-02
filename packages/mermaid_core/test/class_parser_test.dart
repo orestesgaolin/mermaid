@@ -35,6 +35,25 @@ void main() {
       final d = parse('class People List~List~Person~~');
       expect(d.classes['People']!.label.text, 'People List<List<Person>>');
     });
+    // mermaid.js 11 and 12 lex the words of a class name without the
+    // whitespace between them: `class C3 hot` declares `C3hot`.
+    test('words of a class name join without whitespace', () {
+      final d = parse('class C3 hot\nC1 --> C3hot');
+      expect(d.classes.keys, ['C3hot', 'C1']);
+      expect(d.classes['C3hot']!.label.text, 'C3hot');
+      expect(d.relations.single.to, 'C3hot');
+    });
+    test('joined class name with body, label, generic and css class', () {
+      final d = parse('class A B C {\n+x int\n}\n'
+          'class Animal Dog["Lbl"]\n'
+          'class Foo bar~T~\n'
+          'class C3 hot:::warm');
+      expect(d.classes.keys, ['ABC', 'AnimalDog', 'Foobar', 'C3hot']);
+      expect(d.classes['ABC']!.attributes.single.text, '+x int');
+      expect(d.classes['AnimalDog']!.label.text, 'Lbl');
+      expect(d.classes['Foobar']!.label.text, 'Foobar<T>');
+      expect(d.classes['C3hot']!.cssClasses, ['warm']);
+    });
     test('classDiagram-v2 header accepted', () {
       expect(parseClassDiagram('classDiagram-v2\nclass A').classes.keys, ['A']);
     });
