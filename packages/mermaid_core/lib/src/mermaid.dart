@@ -91,6 +91,7 @@ class Mermaid {
           engine: resolveLayout(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
           lineHops: resolveElkLineHops(source),
           config: FlowchartConfig.fromSource(source),
         );
@@ -114,8 +115,9 @@ class Mermaid {
           measurer: measurer,
           theme: theme,
           engine: resolveLayout(source, flowchartRenderer: false),
-          elkOptions: resolveElkConfig(source, defaultPreset: 'legacy'),
+          elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
+          orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
           config: StateConfig.fromSource(source),
         );
       case DiagramType.er:

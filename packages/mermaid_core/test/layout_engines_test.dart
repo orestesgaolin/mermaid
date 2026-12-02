@@ -10,6 +10,7 @@ import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
 import 'package:mermaid_core/src/diagrams/flowchart/layout_engines.dart';
 import 'package:mermaid_core/src/directives.dart';
 import 'package:mermaid_core/src/geometry.dart';
+import 'package:mermaid_core/src/ir/scene_utils.dart' show sceneNodeBounds;
 import 'package:mermaid_core/src/ir/scene.dart';
 import 'package:mermaid_core/src/text/approximate_text_measurer.dart';
 import 'package:mermaid_core/src/theme/theme.dart';
@@ -228,6 +229,42 @@ void main() {
       // (the bug routed both on the same line → near-identical centroids).
       final dx = bd.x - db.x, dy = bd.y - db.y;
       expect(dx * dx + dy * dy, greaterThan(15 * 15));
+    });
+
+    test('feedback across groups keeps its arrow on the original target', () {
+      // Mermaid 12.4.1 lays Frontend above Backend when orientFeedbackEdges
+      // is on and below it when off. Renderer → Preview keeps its direction.
+      const source = '''
+flowchart TD
+  subgraph Frontend
+    Editor --> Preview
+  end
+  subgraph Backend
+    Parser --> Layout --> Renderer
+  end
+  Editor --> Parser
+  Renderer --> Preview''';
+      for (final orient in [true, false]) {
+        final scene = const Mermaid(measurer: measurer).render(
+          '%%{init: {"elk": {"orientFeedbackEdges": $orient}}}%%\n$source',
+        );
+        final route = elkEdgeRoutes(scene)['edge_Renderer_Preview_4']!;
+        final nodes = {
+          for (final g in groupsOf(scene.nodes))
+            if (g.id == 'Renderer' || g.id == 'Preview')
+              g.id!: sceneNodeBounds(g)!.center,
+        };
+        expect(route.first.y > route.last.y, orient);
+        for (final (point, near, far) in [
+          (route.first, 'Renderer', 'Preview'),
+          (route.last, 'Preview', 'Renderer'),
+        ]) {
+          expect(
+            point.distanceTo(nodes[near]!),
+            lessThan(point.distanceTo(nodes[far]!)),
+          );
+        }
+      }
     });
 
     test(

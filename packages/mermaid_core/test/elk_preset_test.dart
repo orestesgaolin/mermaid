@@ -88,7 +88,7 @@ void main() {
     expect(_boxes(_elk(_hops, preset: 'Legacy')), _boxes(_elk(_hops)));
   });
 
-  test('root port spacing keeps the nested frame size in this layout', () {
+  test('port margins bring incoming arrows away from the node corners', () {
     const src = '''
 flowchart LR
   a1 --> b1
@@ -97,28 +97,41 @@ flowchart LR
   subgraph S
     b1
   end''';
-    Rect frame(elk.ElkLayoutOptions options) => groupsOf(
-      layoutFlowchart(
+    List<double> arrivals(elk.ElkLayoutOptions options) {
+      final scene = layoutFlowchart(
         parseFlowchart(src),
         measurer: const ApproximateTextMeasurer(),
         theme: MermaidTheme.defaultTheme,
         engine: 'elk',
         elkOptions: options,
-      ).nodes,
-    ).where((g) => g.id == 'S').map(sceneNodeBounds).single!;
-    final options = resolveElkConfig(src);
-    expect(options.spacingPortsSurroundingTop, 12);
-    expect(options.spacingPortsSurroundingBottom, 12);
-    final without = frame(
-      options.copyWith(
+      );
+      return [
+        for (final group in groupsOf(scene.nodes))
+          if ((group.id ?? '').startsWith('edge_'))
+            for (final shape in group.children.whereType<SceneShape>())
+              if (shape.paintRole == ScenePaintRole.edgeStroke)
+                edgeRoute((shape.geometry as PathGeometry).commands).last.y,
+      ];
+    }
+
+    // Java ELK 0.12.2 on Mermaid's measured input gives relative arrival
+    // positions of −12, 0, 12 without margins and −11.7, 0, 11.7 with them.
+    final defaults = resolveElkConfig(src);
+    final withMargin = arrivals(defaults);
+    final withoutMargin = arrivals(
+      defaults.copyWith(
         spacingPortsSurroundingTop: 0,
         spacingPortsSurroundingBottom: 0,
       ),
     );
-    // ELK 0.12.2 gives S the same 102 × 99 layout rectangle for both
-    // configurations. Mermaid adds its own frame decoration after layout.
-    final withSpacing = frame(options);
-    expect(withSpacing.width, without.width);
-    expect(withSpacing.height, without.height);
+    for (final ys in [withMargin, withoutMargin]) {
+      expect(ys, hasLength(3));
+      expect(ys[0], lessThan(ys[1]));
+      expect(ys[1], closeTo((ys[0] + ys[2]) / 2, 0.01));
+    }
+    expect(
+      withMargin.last - withMargin.first,
+      lessThan(withoutMargin.last - withoutMargin.first),
+    );
   });
 }

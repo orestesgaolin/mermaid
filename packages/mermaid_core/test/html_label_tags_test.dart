@@ -241,20 +241,23 @@ kanban
     });
   });
 
-  test('a long rich state label wraps at the 200px state label width', () {
-    final scene = _renderer.render(
-      'stateDiagram-v2\n'
-      '  s1 : <b>Endpoint</b> receives external requests and knows about '
-      'the service layer',
-    );
-    final texts = textsOf(_group(scene, 's1').children).toList();
-    final lines = {for (final t in texts) t.bounds.top}.length;
-    expect(lines, greaterThan(1));
-    for (final t in texts) {
-      expect(t.bounds.width, lessThanOrEqualTo(200));
-    }
-    _expectRunsFit(scene, [for (final t in texts) t.text]);
-  });
+  test(
+    'a long rich state label wraps at the default 120px state label width',
+    () {
+      final scene = _renderer.render(
+        'stateDiagram-v2\n'
+        '  s1 : <b>Endpoint</b> receives external requests and knows about '
+        'the service layer',
+      );
+      final texts = textsOf(_group(scene, 's1').children).toList();
+      final lines = {for (final t in texts) t.bounds.top}.length;
+      expect(lines, greaterThan(1));
+      for (final t in texts) {
+        expect(t.bounds.width, lessThanOrEqualTo(120));
+      }
+      _expectRunsFit(scene, [for (final t in texts) t.text]);
+    },
+  );
 
   test('sequence messages keep tags as text, as mermaid.js draws SVG text', () {
     final scene = _renderer.render('sequenceDiagram\n  A->>B: <b>call</b>\n');
@@ -288,6 +291,7 @@ kanban
     test('a styled line is one <text> with a tspan per run and its spaces', () {
       final svg = renderSceneToSvg(
         _renderer.render(
+          "%%{init: {'state': {'wrappingWidth': 200}}}%%\n"
           'stateDiagram-v2\n  s1 : <b>Bold</b> state and <i>italic</i>\n',
         ),
       );

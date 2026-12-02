@@ -410,6 +410,31 @@ Initiator --> Done
   });
 
   group('layout', () {
+    test('ELK keeps both directions of nested transitions readable', () {
+      final s = layout('''
+[*] --> Idle
+Idle --> Active : open
+state Active {
+  [*] --> Reading
+  Reading --> Writing : update
+  Writing --> Reading : saved
+}
+Active --> Idle : close
+''');
+      Rect bounds(String id) => sceneNodeBounds(sceneGroup(s, id))!;
+      expect(bounds('Idle').bottom, lessThan(bounds('Active').top));
+      expect(bounds('Reading').bottom, lessThan(bounds('Writing').top));
+      // Compare the painted label backgrounds, including their padding.
+      expect(
+        bounds('translabel_1').right,
+        lessThan(bounds('translabel_5').left),
+      );
+      expect(
+        bounds('translabel_4').right,
+        lessThan(bounds('translabel_3').left),
+      );
+    });
+
     test('start is filled circle, end is double circle', () {
       final s = layout('[*] --> A\nA --> [*]');
       final start = flattenScene(
@@ -542,7 +567,10 @@ Initiator --> Done
         expect((inner.center.x - firstState.center.x).abs(), lessThan(25));
         expect(first.bottom - inner.bottom, greaterThan(5));
         expect(second.top, greaterThan(first.bottom));
-        expect(third.left, greaterThan(first.right));
+        // The upstream ELK fixture places both targets below First, with
+        // Third to the right of Second.
+        expect(third.top, greaterThan(first.bottom));
+        expect(third.left, greaterThan(second.right));
 
         // Composite bodies alternate with depth: a root composite shows the
         // theme background, a nested one a slight tint of it.
@@ -570,8 +598,8 @@ Initiator --> Done
                 .single;
         final start = (rootBranch.commands.first as MoveTo).p;
         final end = (rootBranch.commands.last as LineTo).p;
-        expect(start.x, closeTo(first.right, 0.001));
-        expect(third.left - end.x, inInclusiveRange(0, 8.1));
+        expect(start.y, closeTo(first.bottom, 0.001));
+        expect(third.top - end.y, inInclusiveRange(0, 8.1));
 
         for (final id in [
           'trans___start_innerFirst_1st1st_4',

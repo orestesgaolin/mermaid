@@ -308,7 +308,9 @@ elk.ElkLayoutOptions resolveElkConfig(
         ? _elkAlignment(alignment)
         : preset.alignment,
     mergeEdges: elkCfg['mergeEdges'] == true,
-    considerModelOrder: _elkModelOrder(elkCfg['considerModelOrder']),
+    considerModelOrder: _elkModelOrder(
+      elkCfg['considerModelOrder'] ?? 'NODES_AND_EDGES',
+    ),
     cycleBreaking: cycleBreaking is String
         ? _elkCycleBreaking(cycleBreaking)
         : preset.cycleBreaking,
@@ -351,6 +353,12 @@ const Map<String, _ElkPreset> _elkPresets = {
     cycleBreaking: elk.ElkCycleBreaking.depthFirst,
   ),
 };
+
+/// Orient feedback edges between subgraphs during layout.
+bool resolveElkOrientFeedbackEdges(String source) {
+  final value = resolveDiagramConfig(source, 'elk')['orientFeedbackEdges'];
+  return value != false && value != 'false';
+}
 
 /// Resolves `config.elk.straightenEdges`; on unless set to `false`.
 bool resolveElkStraightenEdges(String source) {

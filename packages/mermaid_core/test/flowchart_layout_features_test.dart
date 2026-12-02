@@ -696,6 +696,7 @@ flowchart TD
   PROMISE --> ENGINE
   REFEED --> LOAD
 '''),
+        engine: 'dagre',
       );
       final points = pathOf(scene, 'edge_RECORD_ENGINE');
       final tail = points.sublist(points.length - 4);
@@ -718,6 +719,7 @@ flowchart TD
   F --> N
   A -.->|writes| M
 '''),
+        engine: 'dagre',
       );
       final points = pathOf(scene, 'edge_A_M');
       final end = points.last;

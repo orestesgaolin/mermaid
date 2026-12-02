@@ -260,6 +260,7 @@ RenderScene layoutFlowchart(
   String engine = 'elk',
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
+  bool orientFeedbackEdges = true,
   ElkLineHops lineHops = ElkLineHops.arc,
   FlowchartConfig config = const FlowchartConfig(),
 }) {
@@ -277,6 +278,7 @@ RenderScene layoutFlowchart(
     config: config,
     elkOptions: elkOptions ?? resolveElkConfig(''),
     straightenElkEdges: straightenElkEdges,
+    orientFeedbackEdges: orientFeedbackEdges,
     lineHops: lineHops,
     originalLinkIndices: List<int>.generate(graph.edges.length, (i) => i),
   );
@@ -375,6 +377,7 @@ _Fragment _layoutGraph(
   required FlowchartConfig config,
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
+  required bool orientFeedbackEdges,
   required ElkLineHops lineHops,
   required List<int> originalLinkIndices,
 }) {
@@ -478,6 +481,7 @@ _Fragment _layoutGraph(
       config: config,
       elkOptions: elkOptions,
       straightenElkEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
       lineHops: lineHops,
       originalLinkIndices: subLinkIndices,
     );
@@ -792,12 +796,21 @@ _Fragment _layoutGraph(
       direction: graph.direction,
       options: effectiveElkOptions,
       clusterLabels: clusterLabels,
+      clusterOptions: {
+        for (var i = 0; i < sgs.length; i++)
+          if (!removedSubgraphs.contains(i))
+            sgs[i].id: mermaidElkClusterOptions(
+              effectiveElkOptions,
+              hierarchy: elk.ElkHierarchyHandling.includeChildren,
+            ),
+      },
       clusterTitleMargins:
           config.subGraphTitleMarginTop + config.subGraphTitleMarginBottom,
       edgeLabelText: {
         for (final i in edgeLabelSizes.keys) 'e$i': graph.edges[i].label!.text,
       },
       straightenEdges: straightenElkEdges,
+      orientFeedbackEdges: orientFeedbackEdges,
     );
     for (final p in placed.values) {
       final c = elkResult.center(p.node.id);

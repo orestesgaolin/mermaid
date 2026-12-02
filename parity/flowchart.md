@@ -1,7 +1,6 @@
 # flowchart — parity analysis
-**Status:** full-parity
 
-The Dart renderer defaults to native ELK. Select `config.layout: dagre` to reproduce the upstream Dagre comparisons below.
+The Dart renderer defaults to native ELK. Eight flowcharts in the [Mermaid.js 12.4.1 reference test](../packages/mermaid_core/test/mermaid_elk_reference_test.dart) check layer and sibling order. Node sizes, fonts and edge styling can differ. Select `config.layout: dagre` to reproduce the upstream Dagre comparisons below.
 
 ## How mermaid.js implements it
 - Entry/render: `flowchart/flowRenderer-v3-unified.ts:draw` builds `LayoutData` from `flowDb.getData()`, selects the registered layout algorithm (`getRegisteredLayoutAlgorithm(layout)`), and calls the unified `rendering-util/render.ts`. `nodeSpacing`/`rankSpacing` default 50; markers `['point','circle','cross']`; `diagramPadding` default 8 (`setupViewPortForSVG`).
