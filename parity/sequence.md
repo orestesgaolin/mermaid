@@ -121,9 +121,13 @@ mermaid.js 12.4.1 renders sequence diagrams with the `redux-color` theme and the
 - **No shadow** on notes, label tabs and `rect` blocks: upstream references `url(#drop-shadow)`, which does not exist, so mermaid.js 12.4.1 draws none. Activations have no shadow either.
 - **Diagram size:** 30px extra below the bottom actors (`sequenceRenderer.ts:1461`).
 
+- **Participant types** (`participant X@{ "type": "..." }`): the glyph sits in the 44px band above the label (`actorBands.ts`), in the palette colours of its slot, with the node shadow. Boundary: r=22 circle, bar 55px left of the centre. Control: r=22 circle with the `filled-head-control` marker (orient 172.5°, scaled ×2) on top. Entity: r=22 circle on a 44px line. Database: cylinder `width / 3` wide and 44 tall. Collections: two rects, the front one 6px down and left, height = row - 6. Queue: horizontal cylinder as wide as the column, `rx = ry / (2.5 + h / 50)`, label centred.
+
 Remaining differences against 12.4.1 (they exist in the classic look too, not caused by `neo`):
-- `participant X@{ "type": "database" }` and the other participant types are not parsed; they render as a box with the raw text, which also moves later palette slots.
-- `autonumber` turned on in the middle of a diagram counts from 1; upstream counts every message before it.
-- Self-message label sits right of the loop; upstream centres it above the loop.
-- Single-side notes use text width + margins; upstream uses at least `width` (150).
 - Frame tops sit about 4px lower after a message than upstream.
+
+### 2026-12-02 — fixes shared with mermaid.js 11 (classic and `neo`)
+- **Autonumber:** one index from the first message; every message advances it, numbered or not. `autonumber N` restarts at N with step 1; a bare `autonumber` continues (`sequenceRenderer.ts` draw loop).
+- **Participant types:** the parser reads the `@{ ... }` object after the id (`actor_with_config`): `type` sets the shape and overrides the keyword, `alias` gives the label unless `as` does, an unknown type draws a box. After `as` the object is alias text, as upstream. Classic glyphs use the mermaid.js 11 offsets (`drawActorType*` without bands); their lifelines start at 80 (boundary) or 75 (control, entity, database).
+- **Self message:** label centred on the lifeline above the line height, loop `M x,y C x+60,y-10 x+60,y+30 x,y+20`, 30px extra height, frames take at least half the participant width on each side (`boundMessage`, `drawMessage`).
+- **Notes:** right of, left of and over one participant are at least the participant width (`buildNoteModel`).
