@@ -596,6 +596,29 @@ end
         );
         expect(badges(s), ['3', '5', '100', '101']);
       });
+
+      test('$name: a self message label sits above the loop, centred on '
+          'the lifeline', () {
+        final s = draw('participant A\nparticipant B\nA->>A: think\nA->>B: x');
+        final ax = groupBounds(
+          groups(s, 'actor_A').firstWhere((g) => g.id == 'actor_A'),
+        ).center.x;
+        final msg = groups(s, 'msg_A_A').single;
+        final label = flattenScene(
+          msg.children,
+        ).whereType<SceneText>().single.bounds;
+        final path =
+            shapesOf(msg.children).firstWhere((n) => n.fill == null).geometry
+                as PathGeometry;
+        final start = (path.commands.first as MoveTo).p;
+        final loop = geometryBounds(path);
+        expect(label.center.x, closeTo(ax, 0.5));
+        // The label is above the point where the loop leaves the lifeline.
+        expect(label.bottom, lessThanOrEqualTo(start.y));
+        // The loop leaves the lifeline to the right and comes back to it.
+        expect(start.x, closeTo(ax, 0.5));
+        expect(loop.right, greaterThan(ax + 30));
+      });
     }
 
     test('participant types draw their own glyph, labelled with the id', () {

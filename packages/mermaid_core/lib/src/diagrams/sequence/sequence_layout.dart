@@ -1263,26 +1263,51 @@ class _SequenceLayout {
                 : measurer.measure(msg.text, messageStyle),
           );
     final textSize = text.size;
-    y += _messageMargin;
+    // Upstream `boundMessage` / `drawMessage`: the label sits above the loop,
+    // centred on the lifeline, as for a message between two participants;
+    // the loop leaves the lifeline at the line height of such a message and
+    // takes 30px more below it.
+    y += math.max(_messageMargin, textSize.height + 14);
     final x = col.x;
-    const out = 34.0;
-    final h = math.max(20.0, textSize.height + 6);
+    const loopHeight = 20.0;
     final children = <SceneNode>[
+      if (msg.text.isNotEmpty)
+        SceneText(
+          text: text.text,
+          bounds: Rect.fromLTWH(
+            x - textSize.width / 2,
+            y - textSize.height - 4,
+            textSize.width,
+            textSize.height,
+          ),
+          style: messageStyle,
+          color: theme.signalTextColor,
+        ),
       SceneShape(
         geometry: PathGeometry(
           config.rightAngles
               ? [
                   MoveTo(Point(x, y)),
-                  LineTo(Point(x + out, y)),
-                  LineTo(Point(x + out, y + h)),
-                  LineTo(Point(x + 4, y + h)),
+                  LineTo(
+                    Point(
+                      x + math.max(_actorMinWidth / 2, textSize.width / 2),
+                      y,
+                    ),
+                  ),
+                  LineTo(
+                    Point(
+                      x + math.max(_actorMinWidth / 2, textSize.width / 2),
+                      y + 25,
+                    ),
+                  ),
+                  LineTo(Point(x, y + 25)),
                 ]
               : [
                   MoveTo(Point(x, y)),
                   CubicTo(
-                    Point(x + out, y - 6),
-                    Point(x + out, y + h + 6),
-                    Point(x + 4, y + h),
+                    Point(x + 60, y - 10),
+                    Point(x + 60, y + 30),
+                    Point(x, y + loopHeight),
                   ),
                 ],
         ),
@@ -1292,20 +1317,11 @@ class _SequenceLayout {
           dash: msg.arrow.dotted ? _messageDash : null,
         ),
       ),
-      ..._head(msg.arrow, Point(x + 2, y + h), const Point(-1, 0.2)),
-      if (msg.text.isNotEmpty)
-        SceneText(
-          text: text.text,
-          bounds: Rect.fromLTWH(
-            x + out * 0.85,
-            y + h / 2 - textSize.height / 2,
-            textSize.width,
-            textSize.height,
-          ),
-          style: messageStyle,
-          color: theme.signalTextColor,
-          align: TextAlignH.left,
-        ),
+      ...(config.rightAngles
+          ? _head(msg.arrow, Point(x, y + 25), const Point(-1, 0))
+          // The marker follows the curve end tangent, (x + 60, y + 30) to
+          // (x, y + 20).
+          : _head(msg.arrow, Point(x, y + loopHeight), const Point(-6, -1))),
       if (number != null) ..._numberBadge(number, Point(x, y)),
     ];
     eventNodes.add(
@@ -1316,8 +1332,9 @@ class _SequenceLayout {
         children: children,
       ),
     );
-    include(x, x + out + textSize.width);
-    y += h + 4;
+    final dx = math.max(textSize.width / 2, _actorMinWidth / 2);
+    include(x - dx, x + dx);
+    y += 30 + 4;
   }
 
   /// Dotted message dash: the inline `stroke-dasharray: 3, 3` wins under
