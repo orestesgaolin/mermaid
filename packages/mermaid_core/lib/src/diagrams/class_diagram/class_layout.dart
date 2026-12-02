@@ -26,6 +26,16 @@ import '../flowchart/flow_model.dart' show FlowDirection;
 import 'class_model.dart';
 
 const double _memberGap = 4;
+
+/// Interface node padding and wrap width (upstream `rect` shape with the
+/// default label padding, `max-width: 120px`).
+const double _interfacePaddingX = 16;
+const double _interfacePaddingY = 12;
+const double _interfaceMaxWidth = 120;
+
+/// One end of a relation.
+enum _Side { from, to }
+
 const double _markerSize = 14;
 
 /// Layout values resolved from `config.class`.
@@ -242,6 +252,19 @@ class _ClassLayout {
         [],
       );
     }
+    // A relation with a lollipop at one end and nothing at the other ends
+    // at an interface node named after that end (upstream `classDb.ts`
+    // `addRelation` / `addInterface`), not at a class.
+    for (var i = 0; i < diagram.relations.length; i++) {
+      final r = diagram.relations[i];
+      final end = _interfaceEnd(r);
+      if (end == null) continue;
+      final name = end == _Side.from ? r.from : r.to;
+      _interfaceBoxes[i] = _measureInterface(
+        '__interface${_interfaceBoxes.length}',
+        name,
+      );
+    }
 
     final g = dagre.DagreGraph();
     final parentOf = <String, String>{};
@@ -275,6 +298,9 @@ class _ClassLayout {
     noteBoxes.forEach((i, b) {
       g.addNode(dagre.DagreNode(b.node.id, width: b.width, height: b.height));
     });
+    for (final b in _interfaceBoxes.values) {
+      g.addNode(dagre.DagreNode(b.node.id, width: b.width, height: b.height));
+    }
 
     void addNoteEdges() {
       for (var i = 0; i < diagram.notes.length; i++) {
@@ -301,8 +327,8 @@ class _ClassLayout {
       }
       g.addEdge(
         dagre.DagreEdge(
-          r.from,
-          r.to,
+          _nodeId(i, _Side.from),
+          _nodeId(i, _Side.to),
           id: 'e$i',
           minLen: 1,
           width: size?.width ?? 0,
@@ -321,7 +347,11 @@ class _ClassLayout {
     final nodeOffsets = <String, Point>{};
     if (_useElk) {
       elkResult = _runElk(g, namespaces, labelSizes);
-      for (final b in [...boxes.values, ...noteBoxes.values]) {
+      for (final b in [
+        ...boxes.values,
+        ...noteBoxes.values,
+        ..._interfaceBoxes.values,
+      ]) {
         final c = elkResult.center(b.node.id);
         if (c != null) b.center = c;
       }
@@ -381,8 +411,10 @@ class _ClassLayout {
     final roundedRoutes = <int, LineJumpEdge>{};
     for (var i = 0; i < diagram.relations.length; i++) {
       final r = diagram.relations[i];
-      final from = boxes[r.from]!;
-      final to = boxes[r.to]!;
+      final fromId = _nodeId(i, _Side.from);
+      final toId = _nodeId(i, _Side.to);
+      final from = _endBox(i, _Side.from);
+      final to = _endBox(i, _Side.to);
       List<Point> points;
       if (elkResult != null) {
         final route = elkResult.edgePoints('e$i');
@@ -397,8 +429,8 @@ class _ClassLayout {
         final dagreEdge = result!.graph.findEdgeById('e$i')!;
         points = List<Point>.from(dagreEdge.points);
         if (points.length < 2) points = [from.center, to.center];
-        final fromOffset = nodeOffsets[r.from] ?? Point.zero;
-        final toOffset = nodeOffsets[r.to] ?? Point.zero;
+        final fromOffset = nodeOffsets[fromId] ?? Point.zero;
+        final toOffset = nodeOffsets[toId] ?? Point.zero;
         if (fromOffset != Point.zero || toOffset != Point.zero) {
           points = [
             for (var pi = 0; pi < points.length; pi++)
@@ -413,9 +445,9 @@ class _ClassLayout {
         // axis -- which is horizontal under `direction LR`/`RL` -- but only when
         // the pass actually displaced one of the endpoints.
         if ((fromOffset != Point.zero || toOffset != Point.zero) &&
-            parentOf[r.from] != null &&
-            parentOf[r.to] != null &&
-            parentOf[r.from] != parentOf[r.to] &&
+            parentOf[fromId] != null &&
+            parentOf[toId] != null &&
+            parentOf[fromId] != parentOf[toId] &&
             points.length >= 3) {
           points[points.length - 2] = _rankApproachPoint(to, from.center);
         }
@@ -662,6 +694,9 @@ class _ClassLayout {
     for (final b in boxes.values) {
       boxNodes.add(_buildBox(b));
     }
+    for (final b in _interfaceBoxes.values) {
+      boxNodes.add(_buildInterface(b));
+    }
 
     var nodes = <SceneNode>[
       ...clusterNodes,
@@ -723,7 +758,11 @@ class _ClassLayout {
         rankSep: _rankSpacing,
       ),
     );
-    for (final b in [...boxes.values, ...noteBoxes.values]) {
+    for (final b in [
+      ...boxes.values,
+      ...noteBoxes.values,
+      ..._interfaceBoxes.values,
+    ]) {
       b.center = result.graph.nodeMap[b.node.id]!.position!.center;
     }
 
@@ -819,6 +858,73 @@ class _ClassLayout {
       },
       straightenEdges: straightenElkEdges,
       orientFeedbackEdges: orientFeedbackEdges,
+    );
+  }
+
+  /// Interface nodes of lollipop relations, by relation index.
+  final _interfaceBoxes = <int, _Box>{};
+
+  /// The end of [r] that is an interface node: the lollipop end when the
+  /// other end has no marker (upstream checks the start end first).
+  static _Side? _interfaceEnd(ClassRelation r) {
+    if (r.endFrom == RelationEnd.lollipop && r.endTo == RelationEnd.none) {
+      return _Side.from;
+    }
+    if (r.endTo == RelationEnd.lollipop && r.endFrom == RelationEnd.none) {
+      return _Side.to;
+    }
+    return null;
+  }
+
+  /// The layout node at [side] of relation [i]: its interface node or the
+  /// class.
+  String _nodeId(int i, _Side side) {
+    final r = diagram.relations[i];
+    if (_interfaceEnd(r) == side) return _interfaceBoxes[i]!.node.id;
+    return side == _Side.from ? r.from : r.to;
+  }
+
+  _Box _endBox(int i, _Side side) {
+    final r = diagram.relations[i];
+    if (_interfaceEnd(r) == side) return _interfaceBoxes[i]!;
+    return boxes[side == _Side.from ? r.from : r.to]!;
+  }
+
+  /// An interface node: an invisible rect around its name with 16 / 12 px
+  /// padding, the name wrapping at 120 px (upstream `shape: 'rect'`,
+  /// `opacity: 0`).
+  _Box _measureInterface(String id, String name) {
+    final label = LabelText(name);
+    final size = labels.measure(label, baseStyle, maxWidth: _interfaceMaxWidth);
+    return _Box(
+      ClassNode(id: id, label: label),
+      size.width + 2 * _interfacePaddingX,
+      size.height + 2 * _interfacePaddingY,
+      [_BoxLine(name, baseStyle, size, _interfacePaddingY, centered: true)],
+    );
+  }
+
+  SceneGroup _buildInterface(_Box b) {
+    final rect = b.rectAt(b.center);
+    final line = b.lines.single;
+    return SceneGroup(
+      id: b.node.id,
+      semanticLabel: b.node.label.text,
+      children: [
+        // The node box stays in the layout but is not painted.
+        SceneShape(geometry: RectGeometry(rect)),
+        ...labels.paint(
+          b.node.label,
+          bounds: Rect.fromCenter(
+            rect.center,
+            line.size.width,
+            line.size.height,
+          ),
+          style: baseStyle,
+          color: theme.textColor,
+          maxWidth: _interfaceMaxWidth,
+        ),
+      ],
     );
   }
 
