@@ -460,6 +460,26 @@ Active --> Idle : close
       ).whereType<SceneShape>();
       expect(shapes.single.geometry, isA<PolygonGeometry>());
     });
+    // mermaid.js 11.17.2 and 12.4.1 pick the shape at the first mention: a
+    // pseudo-state declared after its first use is a plain labelled state.
+    test('choice and fork declared after their first use are plain states', () {
+      final s = layout(
+        '[*] --> IsPositive\nIsPositive --> F : no\n'
+        'state IsPositive <<choice>>\nnote right of N : n\n'
+        'state N <<fork>>\nF --> N',
+      );
+      for (final id in ['IsPositive', 'N']) {
+        final group = sceneGroup(s, id);
+        final box = flattenScene(group.children).whereType<SceneShape>().single;
+        expect(box.geometry, isA<RectGeometry>(), reason: id);
+        // A labelled state box, not the 70 px fork bar or 28 px diamond.
+        expect((box.geometry as RectGeometry).rect.height, greaterThan(20));
+        expect(
+          flattenScene(group.children).whereType<SceneText>().single.text,
+          id,
+        );
+      }
+    });
     test('fork renders a filled bar', () {
       final s = layout('state f <<fork>>\n[*] --> f\nf --> A\nf --> B');
       final bar = flattenScene(
