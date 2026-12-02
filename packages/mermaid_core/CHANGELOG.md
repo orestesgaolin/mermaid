@@ -40,6 +40,11 @@
   for words wider than the wrap width (kept whole). `fa:fa-car` in node
   labels draws the icon `fa:car` when an app registers an `fa` pack.
 - `IconPack`, `IconDef` and `registerIconPack` are public.
+  `IconPack.fromIconifyJson` reads an `@iconify-json/*` icon set. The
+  README has an icons guide.
+- **Breaking:** mindmap `::icon(fa fa-book)` now looks up `fa:book`, as
+  flowchart `fa:fa-book` does (was `fa:fa-book`). `fas`, `far`, `fab` and
+  `fa-solid`-style prefixes use the `fa` pack.
 
 ## 0.6.0
 

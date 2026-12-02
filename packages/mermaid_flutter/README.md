@@ -173,6 +173,31 @@ fonts before export. Parse, layout, rasterization, and encoding failures are
 preserved. Runtime renderer limits may be lower than the API's preflight size
 limits.
 
+## Icons
+
+Icons in diagrams (flowchart `fa:fa-car`, mindmap `::icon(fa fa-book)`,
+architecture `service db(logos:aws)`) come from icon packs that the app
+registers. The package does not ship Font Awesome. Register an Iconify set
+from an asset before `runApp`:
+
+```dart
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:mermaid_core/mermaid_core.dart' as core;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final json = jsonDecode(await rootBundle.loadString('assets/fa7-solid.json'));
+  core.registerIconPack(core.IconPack.fromIconifyJson(json, prefix: 'fa'));
+  runApp(const MyApp());
+}
+```
+
+The icons are SVG paths, so the same packs also apply to `renderToPng`. See
+the `mermaid_core` README for the icon syntax per diagram type and for
+registering icons by hand.
+
 ## Themes and errors
 
 Diagrams follow the mermaid.js 12 defaults per diagram type: flowchart,

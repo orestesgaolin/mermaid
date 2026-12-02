@@ -32,6 +32,43 @@ class IconDef {
 class IconPack {
   const IconPack({required this.prefix, required this.icons});
 
+  /// Reads an Iconify icon set (the `icons.json` of an `@iconify-json/*`
+  /// package, as mermaid.js `registerIconPacks` loads it).
+  ///
+  /// Each icon's `width`/`height` falls back to the set's, then to 16 (the
+  /// Iconify default). Aliases without transformations are resolved to their
+  /// parent's body. [prefix] replaces the set's own `prefix`, for example to
+  /// serve the legacy `fa:` syntax from an `fa7-solid` set.
+  factory IconPack.fromIconifyJson(
+    Map<String, dynamic> json, {
+    String? prefix,
+  }) {
+    double size(Map<dynamic, dynamic> m, String key, double fallback) =>
+        (m[key] as num?)?.toDouble() ?? fallback;
+    final width = size(json, 'width', 16);
+    final height = size(json, 'height', 16);
+    final raw = (json['icons'] as Map?) ?? const {};
+    final icons = <String, IconDef>{
+      for (final MapEntry(:key, :value) in raw.entries)
+        if (value case {'body': final String body})
+          key as String: IconDef(
+            body,
+            width: size(value, 'width', width),
+            height: size(value, 'height', height),
+          ),
+    };
+    final aliases = (json['aliases'] as Map?) ?? const {};
+    for (final MapEntry(:key, :value) in aliases.entries) {
+      if (value is! Map) continue;
+      // Skip aliases that rotate or flip their parent: IconDef has no
+      // transform.
+      if (value.keys.any((k) => k != 'parent')) continue;
+      final parent = icons[value['parent']];
+      if (parent != null) icons[key as String] = parent;
+    }
+    return IconPack(prefix: prefix ?? json['prefix'] as String, icons: icons);
+  }
+
   final String prefix;
   final Map<String, IconDef> icons;
 }
