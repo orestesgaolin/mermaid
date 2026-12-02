@@ -57,6 +57,8 @@
 - **Breaking:** mindmap `::icon(fa fa-book)` now looks up `fa:book`, as
   flowchart `fa:fa-book` does (was `fa:fa-book`). `fas`, `far`, `fab` and
   `fa-solid`-style prefixes use the `fa` pack.
+- **Breaking:** `MermaidParseException` no longer has the `column` and
+  `source` parameters and fields. No parser set them; `line` stays.
 
 ## 0.6.0
 
