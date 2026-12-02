@@ -46,8 +46,7 @@ List<ElkStressExample> buildElkExamples() {
   return [
     _example(
       'Branch & merge',
-      'A directed graph laid out in layers, top-to-bottom. Note the '
-          'right-angle (orthogonal) edge routing — the ELK signature.',
+      'The graph runs from top to bottom. Edges turn at right angles.',
       const ElkGraph(
         layoutOptions: ElkLayoutOptions(direction: ElkDirection.down),
         children: [
@@ -75,9 +74,7 @@ List<ElkStressExample> buildElkExamples() {
     ),
     _example(
       'Nested cluster',
-      'Compound nodes (clusters) are sized and positioned by the layout; '
-          'children stay inside their parent. Edges cross cluster borders '
-          'orthogonally.',
+      'The worker pool contains two nodes. Edges cross its border at right angles.',
       const ElkGraph(
         layoutOptions: ElkLayoutOptions(direction: ElkDirection.down),
         children: [
@@ -108,9 +105,7 @@ List<ElkStressExample> buildElkExamples() {
     ),
     _example(
       'Left-to-right dependency graph',
-      'The same algorithm with horizontal flow — exactly the shape a package '
-          'dependency visualization needs. Each node is a package; edges are '
-          '“depends on”.',
+      'Each arrow points from a package to one of its dependencies.',
       const ElkGraph(
         layoutOptions: ElkLayoutOptions(direction: ElkDirection.right),
         children: [

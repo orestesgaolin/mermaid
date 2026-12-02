@@ -20,7 +20,7 @@ final result = const ElkLayered().layout(ElkGraph(
   ],
 ));
 
-// Place each node as a real Flutter widget at ELK's coordinates…
+// Position the node cards at their ELK coordinates.
 Stack(children: [
   for (final spec in nodes)
     if (result.nodesById[spec.id] case final n?)
@@ -29,7 +29,7 @@ Stack(children: [
         width: n.width, height: n.height,
         child: NodeCard(spec),      // a Material card
       ),
-  // …and stroke ELK's orthogonal edge routes.
+  // Draw the edge routes.
   CustomPaint(painter: EdgePainter(result.edges)),
 ]);''';
 
@@ -64,14 +64,14 @@ class ElkDemoPage extends StatelessComponent {
       ]),
       section(classes: 'intro', [
         p([
-          .text('The Dart engine computes every example below. Select '),
+          .text('Examples below are generated using the Dart engine. Select '),
           strong([.text('Compare with elkjs')]),
           .text(' to see the stored reference layout at the same scale.'),
         ]),
         p(classes: 'elk-bounds-note', [
           .text(
-            'The dashed amber rectangle marks the bounds returned by '
-            'each layout engine. Select Actual size to inspect routes closely; large diagrams then scroll inside their panel.',
+            'The dashed amber rectangle shows the layout bounds. '
+            'Select Actual size to view a diagram without scaling.',
           ),
         ]),
       ]),
@@ -126,21 +126,11 @@ class ElkDemoPage extends StatelessComponent {
           ]),
       ]),
       section(classes: 'intro', [
-        h2([.text('Laid out as live Flutter widgets')]),
+        h2([.text('Flutter example')]),
         p([
-          .text('Because '),
-          strong([.text('elk')]),
-          .text(
-            ' is pure Dart, it runs inside Flutter too. Below, ELK '
-            'positions ',
-          ),
-          em([.text('real, interactive Flutter widgets')]),
-          .text(
-            ' — each card is a Material widget placed at the coordinates '
-            'ELK computes, with the orthogonal edges drawn by a ',
-          ),
+          .text('ELK positions the node cards. A '),
           code([.text('CustomPainter')]),
-          .text('. Drag to pan, scroll to zoom, tap a node to select it.'),
+          .text(' draws the edges. Drag to pan, scroll to zoom, or tap a node to select it.'),
         ]),
       ]),
       div(classes: 'elk-flutter-row', [
