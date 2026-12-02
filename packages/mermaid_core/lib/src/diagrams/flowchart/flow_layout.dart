@@ -25,6 +25,7 @@ import '../../math/tex_math.dart';
 import '../../text/markdown_label.dart';
 import '../../text/text_measurer.dart';
 import '../../text/text_style.dart';
+import '../../theme/neo.dart';
 import '../../theme/theme.dart';
 
 import 'package:elk/elk.dart' as elk;
@@ -42,6 +43,11 @@ const double _clusterPadding = 8;
 const double _doubleCircleGap = 5;
 const double _subroutineFrame = 8;
 
+/// mermaid.js 12 flowchart defaults (`flowchart.wrappingWidth`,
+/// `flowchart.minNodeWidth`), applied with the `neo` look.
+const double _neoWrappingWidth = 120;
+const double _neoMinNodeWidth = 120;
+
 /// Extra width offered to the painter from space already reserved inside a
 /// node. Flutter web can resolve a fallback font between measurement and
 /// paint; without a little tolerance, a label measured as one line can wrap
@@ -58,13 +64,16 @@ class FlowchartConfig {
     double? rankSpacing,
     this.curve = 'basis',
     this.padding = 15,
-    this.wrappingWidth = 200,
+    double? wrappingWidth,
+    this.minNodeWidth,
     this.diagramPadding = 8,
     this.titleTopMargin = 0,
     this.subGraphTitleMarginTop = 0,
     this.subGraphTitleMarginBottom = 0,
   }) : nodeSpacing = nodeSpacing ?? 50,
        rankSpacing = rankSpacing ?? 50,
+       wrappingWidth = wrappingWidth ?? 200,
+       _wrappingWidthOverride = wrappingWidth,
        _nodeSpacingOverride = nodeSpacing,
        _rankSpacingOverride = rankSpacing;
 
@@ -73,12 +82,29 @@ class FlowchartConfig {
   final String curve;
   final double padding;
   final double wrappingWidth;
+
+  /// Explicit `flowchart.minNodeWidth`; null uses the look's default (120
+  /// for `neo`, none for `classic`).
+  final double? minNodeWidth;
   final double diagramPadding;
   final double titleTopMargin;
   final double subGraphTitleMarginTop;
   final double subGraphTitleMarginBottom;
+  final double? _wrappingWidthOverride;
   final double? _nodeSpacingOverride;
   final double? _rankSpacingOverride;
+
+  /// Wrap width of node labels and subgraph titles. mermaid.js 12 lowers the
+  /// `flowchart.wrappingWidth` default from 200 to 120; the `neo` look of
+  /// this port stands for that default, so an unset value follows it.
+  double nodeWrappingWidth(MermaidTheme theme) =>
+      _wrappingWidthOverride ??
+      (theme.look == MermaidLook.neo ? _neoWrappingWidth : wrappingWidth);
+
+  /// Smallest label-box width a node shape is sized from (mermaid.js 12
+  /// `flowchart.minNodeWidth`, 120). Only the `neo` look applies it.
+  double effectiveMinNodeWidth(MermaidTheme theme) =>
+      theme.look == MermaidLook.neo ? minNodeWidth ?? _neoMinNodeWidth : 0;
 
   factory FlowchartConfig.fromSource(String source) {
     final values = resolveDiagramConfig(source, 'flowchart');
@@ -106,7 +132,11 @@ class FlowchartConfig {
         'rounded',
       }, 'basis'),
       padding: nonNegativeDouble(values, 'padding', 15),
-      wrappingWidth: positiveDouble(values, 'wrappingWidth', 200),
+      // Null when unset, so the look can pick its own default.
+      wrappingWidth: values.containsKey('wrappingWidth')
+          ? positiveDouble(values, 'wrappingWidth', 200)
+          : null,
+      minNodeWidth: nonNegativeDoubleOrNull(values, 'minNodeWidth'),
       diagramPadding: nonNegativeDouble(values, 'diagramPadding', 8),
       titleTopMargin: nonNegativeDouble(values, 'titleTopMargin', 0),
       subGraphTitleMarginTop: nonNegativeDouble(subGraphTitleMargin, 'top', 0),
@@ -230,6 +260,86 @@ List<String> _wrapLabelLine(
   return result.isEmpty ? [''] : result;
 }
 
+/// Wraps [text] like the HTML labels of mermaid.js 12 (`max-width` on a
+/// `<div>`): lines break only at the browser's break opportunities (see
+/// [_cssLineSegments]), and a word longer than [wrappingWidth] stays whole
+/// on its own line and widens the label. One deliberate difference: such a
+/// word still breaks after its underscores (`snake_case` identifiers), as
+/// the classic wrap does, so identifiers do not stretch a node.
+_WrappedLabel _wrapLabelAtSpaces(
+  String text,
+  TextStyleSpec style,
+  TextMeasurer measurer,
+  double wrappingWidth,
+) {
+  List<String> fill(Iterable<String> segments) {
+    final lines = <String>[];
+    var line = '';
+    for (final segment in segments) {
+      final candidate = line + segment;
+      if (line.isEmpty ||
+          measurer.measure(candidate.trimRight(), style).width <=
+              wrappingWidth) {
+        line = candidate;
+      } else {
+        lines.add(line.trimRight());
+        line = segment;
+      }
+    }
+    lines.add(line.trimRight());
+    return lines;
+  }
+
+  final lines = <String>[];
+  for (final hardLine in text.split('\n')) {
+    for (final line in fill(_cssLineSegments(hardLine))) {
+      final tooWide =
+          line.contains('_') &&
+          measurer.measure(line, style).width > wrappingWidth;
+      lines.addAll(tooWide ? fill(_underscoreSegments(line)) : [line]);
+    }
+  }
+  final resolved = lines.join('\n');
+  return _WrappedLabel(resolved, measurer.measure(resolved, style));
+}
+
+/// Splits [line] after each line-break opportunity of a simplified Unicode
+/// line breaking algorithm (UAX #14), as a browser applies it: after spaces
+/// (which stay on the segment before), after a hyphen not followed by a
+/// digit, and before an opening bracket that follows punctuation (`].[`).
+List<String> _cssLineSegments(String line) {
+  final chars = line.runes.map(String.fromCharCode).toList();
+  bool isWordChar(String c) =>
+      RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(c);
+  final segments = <String>[];
+  var current = StringBuffer();
+  for (var i = 0; i < chars.length; i++) {
+    final c = chars[i];
+    current.write(c);
+    final next = i + 1 < chars.length ? chars[i + 1] : null;
+    if (next == null) break;
+    final breakAfter =
+        (c == ' ' && next != ' ') ||
+        (c == '-' && next != ' ' && !RegExp(r'\d').hasMatch(next)) ||
+        ('([{'.contains(next) &&
+            c != ' ' &&
+            !isWordChar(c) &&
+            !'([{'.contains(c));
+    if (breakAfter) {
+      segments.add(current.toString());
+      current = StringBuffer();
+    }
+  }
+  if (current.isNotEmpty) segments.add(current.toString());
+  return segments;
+}
+
+/// Splits [line] after each underscore that is followed by more text.
+List<String> _underscoreSegments(String line) => [
+  for (final match in RegExp(r'[^_]*_+(?=.)|[^_]+$|_+$').allMatches(line))
+    match[0]!,
+];
+
 /// Shortest label fragment a hard break may leave on its own line.
 const int _minimumFragment = 4;
 
@@ -265,10 +375,8 @@ RenderScene layoutFlowchart(
   FlowchartConfig config = const FlowchartConfig(),
 }) {
   ensureBuiltinIconPacks();
-  final baseStyle = TextStyleSpec(
-    fontFamily: theme.fontFamily,
-    fontSize: theme.fontSize,
-  );
+  // The theme's font, size and line height (redux-color: 1.5).
+  final baseStyle = themeTextStyle(theme);
   final fragment = _layoutGraph(
     graph,
     measurer,
@@ -281,6 +389,12 @@ RenderScene layoutFlowchart(
     orientFeedbackEdges: orientFeedbackEdges,
     lineHops: lineHops,
     originalLinkIndices: List<int>.generate(graph.edges.length, (i) => i),
+    // mermaid.js 12 (flowDb.ts) gives each subgraph a palette slot in
+    // declaration order, a parent before its children; that is the order of
+    // [FlowGraph.subgraphs].
+    clusterSlots: {
+      for (var i = 0; i < graph.subgraphs.length; i++) graph.subgraphs[i].id: i,
+    },
   );
   var sceneNodes = fragment.nodes;
   var bounds = fragment.bounds;
@@ -380,7 +494,21 @@ _Fragment _layoutGraph(
   required bool orientFeedbackEdges,
   required ElkLineHops lineHops,
   required List<int> originalLinkIndices,
+  required Map<String, int> clusterSlots,
 }) {
+  final neo = theme.look == MermaidLook.neo;
+  final nodeWrap = config.nodeWrappingWidth(theme);
+  final minNodeWidth = config.effectiveMinNodeWidth(theme);
+  final wrapFor = neo ? _wrapLabelAtSpaces : _wrapLabel;
+  _Shape shapeFor(FlowNodeShape shape, Size label) => neo
+      ? _Shape.forNeoNode(
+          shape,
+          label,
+          padding: config.padding,
+          minWidth: minNodeWidth,
+          radius: theme.nodeRadius,
+        )
+      : _Shape.forNode(shape, label, padding: config.padding);
   // --- 0. Subgraphs with their own direction become recursive fragments. ---
   // dagre has no per-cluster rankdir, so (like upstream mermaid) such a
   // subgraph is laid out separately and inserted into the parent layout as a
@@ -484,23 +612,19 @@ _Fragment _layoutGraph(
       orientFeedbackEdges: orientFeedbackEdges,
       lineHops: lineHops,
       originalLinkIndices: subLinkIndices,
+      clusterSlots: clusterSlots,
     );
     final titleRich = layoutHtmlLabel(
       sgs[root].title,
       baseStyle,
       measurer,
-      wrappingWidth: config.wrappingWidth,
+      wrappingWidth: nodeWrap,
     );
     final wrappedTitle = sgs[root].title.isEmpty
         ? const _WrappedLabel('', Size.zero)
         : titleRich != null
         ? _WrappedLabel(titleRich.plainText, titleRich.size)
-        : _wrapLabel(
-            sgs[root].title.text,
-            baseStyle,
-            measurer,
-            config.wrappingWidth,
-          );
+        : wrapFor(sgs[root].title.text, baseStyle, measurer, nodeWrap);
     final titleSize = wrappedTitle.size;
     final cluster = _IsolatedCluster(
       subgraph: sgs[root],
@@ -550,18 +674,14 @@ _Fragment _layoutGraph(
         node.label,
         baseStyle,
         measurer,
-        wrappingWidth: config.wrappingWidth,
+        wrappingWidth: nodeWrap,
       );
       placed[node.id] = _PlacedNode(
         node: node,
         style: style,
         labelSize: richLabel.size,
         richLabel: richLabel,
-        shape: _Shape.forNode(
-          node.shape,
-          richLabel.size,
-          padding: config.padding,
-        ),
+        shape: shapeFor(node.shape, richLabel.size),
       );
       continue;
     }
@@ -578,16 +698,16 @@ _Fragment _layoutGraph(
         style: style,
         labelSize: ml.size,
         math: ml,
-        shape: _Shape.forNode(node.shape, ml.size, padding: config.padding),
+        shape: shapeFor(node.shape, ml.size),
       );
       continue;
     }
-    final wrappedLabel = _wrapLabel(
+    final wrappedLabel = wrapFor(
       // Icon nodes paint the label as one plain text block.
       node.label.text,
       baseStyle,
       measurer,
-      config.wrappingWidth,
+      nodeWrap,
     );
     final textSize = wrappedLabel.size;
     // An icon reserves a square area above the label; inflate the sizing box.
@@ -604,7 +724,7 @@ _Fragment _layoutGraph(
       labelSize: boxSize,
       textSize: hasIcon ? textSize : null,
       paintText: wrappedLabel.text,
-      shape: _Shape.forNode(node.shape, boxSize, padding: config.padding),
+      shape: shapeFor(node.shape, boxSize),
     );
   }
   for (final cluster in isolatedClusters.values) {
@@ -728,7 +848,7 @@ _Fragment _layoutGraph(
         edgeRich[i] = rich;
         labelSize = rich.size;
       } else {
-        final wrapped = _wrapLabel(
+        final wrapped = wrapFor(
           label.text,
           baseStyle,
           measurer,
@@ -965,12 +1085,9 @@ _Fragment _layoutGraph(
             0,
           )
         : useElk
-        ? Rect.fromLTRB(
-            pos.left - _clusterPadding,
-            pos.top - _clusterPadding,
-            pos.right + _clusterPadding,
-            pos.bottom + _clusterPadding,
-          )
+        // mermaid.js 12 draws the `neo` cluster at ELK's own bounds (24px
+        // padding round the members, observed `fc-sub`).
+        ? pos.inflate(neo ? 0 : _clusterPadding)
         : Rect.fromLTRB(
             pos.left - _clusterPadding,
             visibleClusterTops[sg.id] ??
@@ -988,7 +1105,12 @@ _Fragment _layoutGraph(
         config.subGraphTitleMarginTop +
         _clusterTitleOffset(clusterTitleStyle.fontSize, titleSize);
     clusterRects[sg.id] = rect;
-    final clusterStyle = _resolveClusterStyle(sg, graph, theme);
+    final clusterStyle = _resolveClusterStyle(
+      sg,
+      graph,
+      theme,
+      clusterSlots[sg.id],
+    );
     clusterGroups.add(
       SceneGroup(
         id: sg.id,
@@ -999,6 +1121,7 @@ _Fragment _layoutGraph(
             geometry: RectGeometry(rect),
             fill: Fill(clusterStyle.fill),
             stroke: clusterStyle.sceneStroke,
+            shadow: clusterStyle.shadow,
           ),
           if (clusterTitleRich[sg.id] case final rich?)
             ...rich.render(
@@ -1028,12 +1151,18 @@ _Fragment _layoutGraph(
   for (final cluster in isolatedClusters.values) {
     final p = placed[cluster.subgraph.id]!;
     final rect = Rect.fromCenter(p.center, cluster.width, cluster.height);
-    final clusterStyle = _resolveClusterStyle(cluster.subgraph, graph, theme);
+    final clusterStyle = _resolveClusterStyle(
+      cluster.subgraph,
+      graph,
+      theme,
+      clusterSlots[cluster.subgraph.id],
+    );
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
         fill: Fill(clusterStyle.fill),
         stroke: clusterStyle.sceneStroke,
+        shadow: clusterStyle.shadow,
       ),
       if (cluster.titleRich case final rich?)
         ...rich.render(
@@ -1158,6 +1287,7 @@ _Fragment _layoutGraph(
         style,
         loopIndex,
         edgeLabelSizes[i],
+        neo: neo,
       );
       edgeGroups.add(
         SceneGroup(
@@ -1287,16 +1417,26 @@ _Fragment _layoutGraph(
     final children = <SceneNode>[];
 
     // Arrow markers shorten the path so the line does not poke through them.
+    // The `neo` look shortens the path less (upstream `markerOffsets`) and
+    // instead leaves the stroke out under the marker (see [_neoMarkerGap]).
     final endTip = points.last;
     final endDir = _direction(points[points.length - 2], endTip);
     if (e.headTo != ArrowHead.none) {
-      points[points.length - 1] = endTip - endDir * _markerShorten(e.headTo);
+      points[points.length - 1] =
+          endTip -
+          endDir *
+              (neo ? _neoMarkerOffset(e.headTo) : _markerShorten(e.headTo));
     }
     final startTip = points.first;
     final startDir = _direction(points[1], startTip);
     if (e.headFrom != ArrowHead.none) {
-      points[0] = startTip - startDir * _markerShorten(e.headFrom);
+      points[0] =
+          startTip -
+          startDir *
+              (neo ? _neoMarkerOffset(e.headFrom) : _markerShorten(e.headFrom));
     }
+    final markerEnd = points.last;
+    final markerStart = points.first;
 
     // Dagre can place the first routing bend on the side opposite the target
     // when a short edge competes with several long skip edges. A basis curve
@@ -1308,22 +1448,36 @@ _Fragment _layoutGraph(
       points = _softenBasisStart(points);
     }
 
+    final drawPoints = neo
+        ? _trimPolyline(
+            points,
+            start: _neoMarkerGap(e.headFrom),
+            end: _neoMarkerGap(e.headTo),
+          )
+        : points;
     if (useElk) {
       elkRoutes.add((
         edgeGroups.length,
         LineJumpEdge(
           points: [startTip, ...points.sublist(1, points.length - 1), endTip],
-          drawPoints: List.of(points),
+          drawPoints: List.of(drawPoints),
         ),
       ));
     }
+    // The label anchors to the full route; the stroke may leave out the
+    // ends under `neo` markers.
     final pathGeometry = PathGeometry(
-      // Rounded and hopped below, once every route is known.
       _edgeCurve(points, useElk ? 'linear' : interpolation),
     );
+    final strokeGeometry = identical(drawPoints, points)
+        ? pathGeometry
+        : PathGeometry(
+            // Rounded and hopped below, once every route is known.
+            _edgeCurve(drawPoints, useElk ? 'linear' : interpolation),
+          );
     children.add(
       SceneShape(
-        geometry: pathGeometry,
+        geometry: strokeGeometry,
         stroke: Stroke(
           color: style.color,
           width: style.width,
@@ -1335,7 +1489,15 @@ _Fragment _layoutGraph(
     if (e.headTo != ArrowHead.none) {
       children.addAll(
         _withPaintRole(
-          _marker(e.headTo, endTip, endDir, style.markerColor),
+          neo
+              ? _neoMarker(
+                  e.headTo,
+                  markerEnd,
+                  endDir,
+                  style.markerColor,
+                  atStart: false,
+                )
+              : _marker(e.headTo, endTip, endDir, style.markerColor),
           ScenePaintRole.edgeMarker,
         ),
       );
@@ -1343,7 +1505,15 @@ _Fragment _layoutGraph(
     if (e.headFrom != ArrowHead.none) {
       children.addAll(
         _withPaintRole(
-          _marker(e.headFrom, startTip, startDir, style.markerColor),
+          neo
+              ? _neoMarker(
+                  e.headFrom,
+                  markerStart,
+                  startDir,
+                  style.markerColor,
+                  atStart: true,
+                )
+              : _marker(e.headFrom, startTip, startDir, style.markerColor),
           ScenePaintRole.edgeMarker,
         ),
       );
@@ -1527,7 +1697,11 @@ SceneGroup _edgeLabelGroup(
   // edge's raw label.
   String? paintText,
 }) {
-  const pad = 2.0;
+  // mermaid.js 12 `neo`: an opaque box exactly the size of the text, with
+  // square corners (`.labelBkg` / `.edgeLabel` background).
+  final neo = theme.look == MermaidLook.neo;
+  final pad = neo ? 0.0 : 2.0;
+  final radius = neo ? 0.0 : 2.0;
   final bg = Rect.fromCenter(
     labelCenter,
     labelSize.width + 2 * pad,
@@ -1543,7 +1717,7 @@ SceneGroup _edgeLabelGroup(
         // translucent box (upstream's `.edgeLabel rect { opacity: 0.5 }`) lets
         // the line bleed through and the text becomes unreadable. Force the
         // label background fully opaque so it always reads cleanly.
-        geometry: RectGeometry(bg, rx: 2, ry: 2),
+        geometry: RectGeometry(bg, rx: radius, ry: radius),
         fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
       ),
       if (math != null)
@@ -1752,8 +1926,9 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
   FlowEdge e,
   _EdgeStyle style,
   int loopIndex,
-  Size? labelSize,
-) {
+  Size? labelSize, {
+  required bool neo,
+}) {
   final c = p.center;
   final start = p.shape.intersect(
     c,
@@ -1771,16 +1946,26 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
   var pathEnd = end;
   final endDir = _direction(c2, end);
   if (e.headTo != ArrowHead.none) {
-    pathEnd = end - endDir * _markerShorten(e.headTo);
+    pathEnd =
+        end -
+        endDir * (neo ? _neoMarkerOffset(e.headTo) : _markerShorten(e.headTo));
   }
   var pathStart = start;
   final startDir = _direction(c1, start);
   if (e.headFrom != ArrowHead.none) {
-    pathStart = start - startDir * _markerShorten(e.headFrom);
+    pathStart =
+        start -
+        startDir *
+            (neo ? _neoMarkerOffset(e.headFrom) : _markerShorten(e.headFrom));
   }
+  // `neo` leaves the stroke out under the markers.
+  final strokeStart = neo
+      ? pathStart - startDir * _neoMarkerGap(e.headFrom)
+      : pathStart;
+  final strokeEnd = neo ? pathEnd - endDir * _neoMarkerGap(e.headTo) : pathEnd;
   children.add(
     SceneShape(
-      geometry: PathGeometry([MoveTo(pathStart), CubicTo(c1, c2, pathEnd)]),
+      geometry: PathGeometry([MoveTo(strokeStart), CubicTo(c1, c2, strokeEnd)]),
       stroke: Stroke(color: style.color, width: style.width, dash: style.dash),
       paintRole: ScenePaintRole.edgeStroke,
     ),
@@ -1788,7 +1973,15 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
   if (e.headTo != ArrowHead.none) {
     children.addAll(
       _withPaintRole(
-        _marker(e.headTo, end, endDir, style.markerColor),
+        neo
+            ? _neoMarker(
+                e.headTo,
+                pathEnd,
+                endDir,
+                style.markerColor,
+                atStart: false,
+              )
+            : _marker(e.headTo, end, endDir, style.markerColor),
         ScenePaintRole.edgeMarker,
       ),
     );
@@ -1796,7 +1989,15 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
   if (e.headFrom != ArrowHead.none) {
     children.addAll(
       _withPaintRole(
-        _marker(e.headFrom, start, startDir, style.markerColor),
+        neo
+            ? _neoMarker(
+                e.headFrom,
+                pathStart,
+                startDir,
+                style.markerColor,
+                atStart: true,
+              )
+            : _marker(e.headFrom, start, startDir, style.markerColor),
         ScenePaintRole.edgeMarker,
       ),
     );
@@ -1833,6 +2034,10 @@ class _NodeStyle {
   Color textColor;
   List<double>? dash;
 
+  /// Drop shadow of the body shapes (the `neo` look), kept when `classDef`
+  /// or `style` restyle the node.
+  SceneShadow? shadow;
+
   Stroke get sceneStroke =>
       Stroke(color: stroke, width: strokeWidth, dash: dash);
 
@@ -1864,9 +2069,10 @@ _NodeStyle _resolveNodeStyle(
   final style = _NodeStyle(
     fill: theme.mainBkg,
     stroke: theme.nodeBorder,
-    strokeWidth: 1,
+    // mermaid.js 12 `neo`: every node outline is `strokeWidth` (2px).
+    strokeWidth: theme.look == MermaidLook.neo ? theme.strokeWidth : 1,
     textColor: theme.textColor,
-  );
+  )..shadow = neoNodeShadow(theme);
 
   style.apply(graph.classDefs['default']);
   for (final c in node.classes) {
@@ -1879,17 +2085,29 @@ _NodeStyle _resolveNodeStyle(
 /// The chrome of a subgraph box. As in mermaid.js FlowDB.getData, a cluster
 /// takes the classes assigned to it (not `default`) and the `style` of the
 /// vertex with its id; `color` styles the title.
+///
+/// In the mermaid.js 12 `neo` look the cluster takes palette slot [slot]
+/// (`flowchart/styles.ts`, border and background of `color-<slot % 12>`),
+/// without a palette the `neo` border `nodeBorder`, and a drop shadow. The
+/// user's classes and style still win over the palette.
 _NodeStyle _resolveClusterStyle(
   FlowSubgraph sg,
   FlowGraph graph,
   MermaidTheme theme,
+  int? slot,
 ) {
+  final neo = theme.look == MermaidLook.neo;
   final style = _NodeStyle(
-    fill: theme.clusterBkg,
-    stroke: theme.clusterBorder,
+    fill: neo && slot != null
+        ? paletteBackground(theme, slot) ?? theme.clusterBkg
+        : theme.clusterBkg,
+    stroke: !neo
+        ? theme.clusterBorder
+        : (slot == null ? null : paletteBorder(theme, slot)) ??
+              theme.nodeBorder,
     strokeWidth: 1,
     textColor: theme.titleColor,
-  );
+  )..shadow = neoNodeShadow(theme);
   final vertex = graph.nodes[sg.id];
   for (final c in {...sg.classes, ...?vertex?.classes}) {
     style.apply(graph.classDefs[c]);
@@ -1919,7 +2137,10 @@ _EdgeStyle _resolveEdgeStyle(FlowEdge edge, MermaidTheme theme) {
     EdgeStroke.thick => 3.5,
     _ => 2.0,
   };
-  List<double>? dash = edge.stroke == EdgeStroke.dotted ? const [3, 3] : null;
+  // mermaid.js 12 `neo` draws dotted edges as 2px dashes with 2px gaps.
+  List<double>? dash = edge.stroke == EdgeStroke.dotted
+      ? (theme.look == MermaidLook.neo ? const [2, 2] : const [3, 3])
+      : null;
   edge.styles.forEach((key, value) {
     switch (key.trim()) {
       case 'stroke':
@@ -2246,6 +2467,160 @@ sealed class _Shape {
         return _TextShape(lw + 2 * p, lh + 2 * p);
     }
   }
+
+  /// Shape sizes of the mermaid.js 12 `neo` look: fixed paddings per shape
+  /// (`rendering-elements/shapes/*.ts`, `node.look === 'neo' ? a : b`) and a
+  /// label box at least [minWidth] wide (`flowchart.minNodeWidth`, skipped
+  /// for circles, `shapes/util.ts`). Shapes without neo constants keep their
+  /// classic size from [_Shape.forNode].
+  factory _Shape.forNeoNode(
+    FlowNodeShape shape,
+    Size label, {
+    required double padding,
+    required double minWidth,
+    required double radius,
+  }) {
+    final p = padding;
+    final lh = label.height;
+    // circle.ts / doubleCircle.ts: the label diagonal plus 16, no min width.
+    final labelRadius = math.sqrt(label.width * label.width + lh * lh) / 2;
+    final lw = math.max(label.width, minWidth);
+    switch (shape) {
+      case FlowNodeShape.rect:
+      case FlowNodeShape.plain:
+        // squareRect.ts: labelPaddingX 16, labelPaddingY 12.
+        return _RectShape(lw + 32, lh + 24);
+      case FlowNodeShape.rounded:
+        // roundedRect.ts: padding on both axes, rx = theme radius.
+        return _RectShape(lw + 2 * p, lh + 2 * p, rx: radius);
+      case FlowNodeShape.stadium:
+        // stadium.ts stadiumDimensions: paddingX 40, paddingY 24; the
+        // sampled end arcs (50 points) sit inside the pill's circles.
+        final h = lh + 24;
+        final inscribed = h * math.cos(math.pi / 98);
+        final capWidth = math.sqrt(
+          math.max(0, inscribed * inscribed - lh * lh),
+        );
+        final w = math.max(
+          math.max(lw + h / 4 + 40, 1.5 * h + (h - inscribed)),
+          lw + 40 + h - capWidth,
+        );
+        return _RectShape(w, h, rx: h / 2);
+      case FlowNodeShape.subroutine:
+        // subroutine.ts: labelPaddingX 28 (once), labelPaddingY 12 (once).
+        return _SubroutineShape(lw + 2 * _subroutineFrame + 28, lh + 12);
+      case FlowNodeShape.cylinder:
+        // cylinder.ts: padding 24 on both axes; body lh + 24 + ry plus caps.
+        final w = lw + 24;
+        final rx = w / 2;
+        final ry = rx / (2.5 + w / 50);
+        return _CylinderShape(w, lh + 24 + 3 * ry, ry);
+      case FlowNodeShape.circle:
+        return _CircleShape(labelRadius + 16);
+      case FlowNodeShape.doubleCircle:
+        // Gap 12 between the rings (classic 5).
+        return _DoubleCircleShape(labelRadius + 16 + 12, 12);
+      case FlowNodeShape.hexagon:
+        // hexagon.ts: f = 3.5, h = lh + 70, w = lw + 2m + 32.
+        final h = lh + 70;
+        final m = h / 3.5;
+        final w = lw + 2 * m + 32;
+        return _PolygonShape(w, h, [
+          Point(-w / 2 + m, -h / 2),
+          Point(w / 2 - m, -h / 2),
+          Point(w / 2, 0),
+          Point(w / 2 - m, h / 2),
+          Point(-w / 2 + m, h / 2),
+          Point(-w / 2, 0),
+        ]);
+      case FlowNodeShape.leanRight:
+      case FlowNodeShape.leanLeft:
+      case FlowNodeShape.trapezoid:
+        // leanRight.ts / leanLeft.ts / trapezoid.ts: labelPaddingX = 2P,
+        // each padding added once; the slant adds h.
+        return _Shape.forNode(shape, Size(lw + p, lh), padding: p);
+      case FlowNodeShape.invTrapezoid:
+        // invertedTrapezoid.ts adds both paddings twice: w = lw + 4P,
+        // h = lh + 2P.
+        return _Shape.forNode(shape, Size(lw + 3 * p, lh + p), padding: p);
+      case FlowNodeShape.asymmetric:
+        // rectLeftInvArrow.ts: X 21, Y 12 (both twice), notch h / 4.
+        final h = lh + 24;
+        final w = lw + 42;
+        final tw = w + h / 4;
+        return _PolygonShape(tw, h, [
+          Point(-tw / 2, -h / 2),
+          Point(-tw / 2 + h / 4, 0),
+          Point(-tw / 2, h / 2),
+          Point(tw / 2, h / 2),
+          Point(tw / 2, -h / 2),
+        ]);
+      case FlowNodeShape.document:
+        // waveEdgedRectangle.ts: X 16, Y 12, wave amplitude h / 4.
+        final h = lh + 24;
+        final amplitude = h / 4;
+        return _DocumentShape(
+          lw + 32,
+          h + 2 * amplitude,
+          amplitude: amplitude,
+          labelOffset: p - 12 - amplitude,
+        );
+      case FlowNodeShape.card:
+        // card.ts: X 28, Y 24 (both twice), notch 12.
+        final w = lw + 56;
+        final h = lh + 48;
+        const n = 12.0;
+        return _PolygonShape(w, h, [
+          Point(-w / 2 + n, -h / 2),
+          Point(w / 2, -h / 2),
+          Point(w / 2, h / 2),
+          Point(-w / 2, h / 2),
+          Point(-w / 2, -h / 2 + n),
+        ]);
+      case FlowNodeShape.triangle:
+      case FlowNodeShape.flippedTriangle:
+        // triangle.ts / flippedTriangle.ts: w = lw + 2P, h = w + lh.
+        final w = lw + 2 * p;
+        final h = w + lh;
+        final apexDown = shape == FlowNodeShape.flippedTriangle;
+        return _PolygonShape(
+          w,
+          h,
+          apexDown
+              ? [Point(-w / 2, -h / 2), Point(w / 2, -h / 2), Point(0, h / 2)]
+              : [Point(0, -h / 2), Point(w / 2, h / 2), Point(-w / 2, h / 2)],
+        );
+      case FlowNodeShape.slopedRect:
+      case FlowNodeShape.notchedPentagon:
+        // slopedRect.ts / trapezoidalPentagon.ts: 16 / 12 on both sides.
+        return _Shape.forNode(
+          shape,
+          Size(lw + 32 - 2 * p, lh + 24 - 2 * p),
+          padding: p,
+        );
+      case FlowNodeShape.windowPane:
+        // windowPane.ts: 16 / 12 on both sides plus the 10px pane offset.
+        final w = lw + 32 + 10;
+        final h = lh + 24 + 10;
+        return _DecoratedRectShape(w, h, [
+          [Point(-w / 2 + 10, -h / 2), Point(-w / 2 + 10, h / 2)],
+          [Point(-w / 2, -h / 2 + 10), Point(w / 2, -h / 2 + 10)],
+        ]);
+      case FlowNodeShape.linedRect:
+        // shadedProcess.ts: 16 / 12 on both sides, one 8px frame.
+        final w = lw + 32 + 8;
+        final h = lh + 24;
+        return _DecoratedRectShape(w, h, [
+          [Point(-w / 2 + 8, -h / 2), Point(-w / 2 + 8, h / 2)],
+        ]);
+      case FlowNodeShape.forkJoin:
+      case FlowNodeShape.crossedCircle:
+        // No minimum width: a bar and a round shape.
+        return _Shape.forNode(shape, label, padding: p);
+      default:
+        return _Shape.forNode(shape, Size(lw, lh), padding: p);
+    }
+  }
 }
 
 class _RectShape implements _Shape {
@@ -2263,6 +2638,7 @@ class _RectShape implements _Shape {
       geometry: RectGeometry(Rect.fromCenter(c, width, height), rx: rx, ry: rx),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
   ];
 
@@ -2292,6 +2668,7 @@ class _SubroutineShape implements _Shape {
         geometry: RectGeometry(rect),
         fill: Fill(style.fill),
         stroke: style.sceneStroke,
+        shadow: style.shadow,
       ),
       SceneShape(
         geometry: PathGeometry([
@@ -2379,6 +2756,7 @@ class _CylinderShape implements _Shape {
         geometry: PathGeometry(cmds),
         fill: Fill(style.fill),
         stroke: style.sceneStroke,
+        shadow: style.shadow,
       ),
     ];
   }
@@ -2422,6 +2800,7 @@ class _CircleShape implements _Shape {
       geometry: CircleGeometry(c, radius),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
   ];
 
@@ -2450,11 +2829,13 @@ class _DoubleCircleShape implements _Shape {
       geometry: CircleGeometry(c, outerRadius),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
     SceneShape(
       geometry: CircleGeometry(c, outerRadius - gap),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
   ];
 
@@ -2483,6 +2864,7 @@ class _EllipseShape implements _Shape {
       geometry: EllipseGeometry(c, rx, ry),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
   ];
 
@@ -2511,6 +2893,7 @@ class _PolygonShape implements _Shape {
       geometry: PolygonGeometry([for (final p in points) p + c]),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
   ];
 
@@ -2541,6 +2924,7 @@ class _DecoratedRectShape implements _Shape {
       geometry: RectGeometry(Rect.fromCenter(c, width, height)),
       fill: Fill(style.fill),
       stroke: style.sceneStroke,
+      shadow: style.shadow,
     ),
     for (final seg in lines)
       SceneShape(
@@ -2559,17 +2943,51 @@ class _DecoratedRectShape implements _Shape {
 
 /// A rectangle with a wavy bottom edge (v11 `document`).
 class _DocumentShape implements _Shape {
-  _DocumentShape(this.width, this.height);
+  _DocumentShape(this.width, this.height, {this.amplitude, this.labelOffset});
 
   @override
   final double width;
   @override
   final double height;
 
+  /// Sine amplitude of the bottom edge in the `neo` look
+  /// (waveEdgedRectangle.ts, 0.8 cycles); null draws the classic curve.
+  final double? amplitude;
+
+  /// Vertical label offset from the centre, with [amplitude].
+  final double? labelOffset;
+
   @override
   List<SceneNode> build(Point c, _NodeStyle style) {
     final l = c.x - width / 2, r = c.x + width / 2;
     final t = c.y - height / 2, b = c.y + height / 2;
+    if (amplitude case final a?) {
+      // The wave runs around a base line `a` above the bottom, from the
+      // right corner back to the left one.
+      final base = b - a;
+      const steps = 50;
+      final frequency = 2 * math.pi * 0.8 / width;
+      final wave = [
+        for (var i = steps; i >= 0; i--)
+          Point(
+            l + width * i / steps,
+            base + a * math.sin(frequency * width * i / steps),
+          ),
+      ];
+      return [
+        SceneShape(
+          geometry: PathGeometry([
+            MoveTo(Point(l, t)),
+            LineTo(Point(r, t)),
+            for (final point in wave) LineTo(point),
+            const ClosePath(),
+          ]),
+          fill: Fill(style.fill),
+          stroke: style.sceneStroke,
+          shadow: style.shadow,
+        ),
+      ];
+    }
     final wave = height * 0.12;
     return [
       SceneShape(
@@ -2586,6 +3004,7 @@ class _DocumentShape implements _Shape {
         ]),
         fill: Fill(style.fill),
         stroke: style.sceneStroke,
+        shadow: style.shadow,
       ),
     ];
   }
@@ -2595,7 +3014,9 @@ class _DocumentShape implements _Shape {
       _intersectRect(c, width, height, outside);
 
   @override
-  Point labelCenter(Point c) => Point(c.x, c.y - height * 0.05);
+  Point labelCenter(Point c) => labelOffset == null
+      ? Point(c.x, c.y - height * 0.05)
+      : Point(c.x, c.y + labelOffset!);
 }
 
 /// A circle with an inscribed X (v11 `crossed-circle` / `summary`).
@@ -2616,6 +3037,7 @@ class _CrossedCircleShape implements _Shape {
         geometry: CircleGeometry(c, radius),
         fill: Fill(style.fill),
         stroke: style.sceneStroke,
+        shadow: style.shadow,
       ),
       SceneShape(
         geometry: PathGeometry([
@@ -2780,6 +3202,109 @@ double _markerShorten(ArrowHead head) => switch (head) {
   ArrowHead.cross => 9,
   ArrowHead.none => 0,
 };
+
+/// Path shortening at an arrow end in the `neo` look (upstream
+/// `markerOffsets` in `utils/lineWithOffset.ts`).
+double _neoMarkerOffset(ArrowHead head) => head == ArrowHead.point ? 4 : 0;
+
+/// Length of the stroke left out under an arrow end in the `neo` look
+/// (upstream `markerOffsets2`, written as the inline `stroke-dasharray`
+/// `0 S (len - S - E) E`), so the line stops under the arrowhead.
+double _neoMarkerGap(ArrowHead head) => switch (head) {
+  ArrowHead.point => 4,
+  ArrowHead.circle || ArrowHead.cross => 12.5,
+  ArrowHead.none => 0,
+};
+
+/// The `neo` look's `-margin` markers (`edgeMarker.ts`, `markers.js`), all
+/// `userSpaceOnUse`. [end] is the path end the marker's ref point sits on
+/// and [dir] the unit tangent pointing out of the path there.
+List<SceneNode> _neoMarker(
+  ArrowHead head,
+  Point end,
+  Point dir,
+  Color color, {
+  required bool atStart,
+}) {
+  final perp = Point(-dir.y, dir.x);
+  switch (head) {
+    case ArrowHead.point:
+      // viewBox 0 0 11.5 14 in a 10.5 x 14 box (scale 10.5 / 11.5): 10.5 px
+      // long, 12.78 px wide. The end marker's tip is on the path end
+      // (refX 11.5); the start marker's tip is 1 unit past it (refX 1).
+      const scale = 10.5 / 11.5;
+      final tip = atStart ? end + dir * scale : end;
+      final base = tip - dir * 10.5;
+      return [
+        SceneShape(
+          geometry: PolygonGeometry([
+            tip,
+            base + perp * (7 * scale),
+            base - perp * (7 * scale),
+          ]),
+          fill: Fill(color),
+        ),
+      ];
+    case ArrowHead.circle:
+      // viewBox 0 0 10 10 in a 14 x 14 box (scale 1.4), r 5: centre at
+      // (refX - 5) units inside the path (end refX 12.25, start refX -2).
+      final inset = (atStart ? 7.0 : 7.25) * 1.4;
+      return [
+        SceneShape(
+          geometry: CircleGeometry(end - dir * inset, 7),
+          fill: Fill(color),
+        ),
+      ];
+    case ArrowHead.cross:
+      // viewBox 0 0 15 15 in a 12 x 12 box (scale 0.8), arms 1..14, stroke
+      // 2.5 units: centre at 10.2 (end refX 17.7) or 11 (start refX -3.5)
+      // units inside the path.
+      final center = end - dir * ((atStart ? 11.0 : 10.2) * 0.8);
+      const arm = 6.5 * 0.8;
+      final d1 = dir * arm + perp * arm;
+      final d2 = dir * arm - perp * arm;
+      return [
+        SceneShape(
+          geometry: PathGeometry([
+            MoveTo(center - d1),
+            LineTo(center + d1),
+            MoveTo(center - d2),
+            LineTo(center + d2),
+          ]),
+          stroke: Stroke(color: color, width: 2.5 * 0.8),
+        ),
+      ];
+    case ArrowHead.none:
+      return const [];
+  }
+}
+
+/// [pts] without the first [start] and the last [end] px of its length.
+/// Only the end points move, so the point count stays (line hops index the
+/// segments); a cut never passes the neighbouring point.
+List<Point> _trimPolyline(
+  List<Point> pts, {
+  required double start,
+  required double end,
+}) {
+  if (pts.length < 2 || (start == 0 && end == 0)) return pts;
+  final out = List.of(pts);
+  Point cut(Point from, Point towards, double by) {
+    final length = from.distanceTo(towards);
+    if (length == 0) return from;
+    final t = math.min(by, length * 0.9) / length;
+    return Point(
+      from.x + (towards.x - from.x) * t,
+      from.y + (towards.y - from.y) * t,
+    );
+  }
+
+  if (end > 0) {
+    out[out.length - 1] = cut(out.last, out[out.length - 2], end);
+  }
+  if (start > 0) out[0] = cut(out.first, out[1], start);
+  return out;
+}
 
 /// Marker geometry. [tip] is on the shape boundary, [dir] is the unit
 /// tangent of the path pointing towards the tip.
