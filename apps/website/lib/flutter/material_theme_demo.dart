@@ -66,10 +66,16 @@ class MaterialThemeDemo extends StatefulWidget {
     super.key,
     required this.source,
     this.onRequestFullscreen,
+    this.viewResets = 0,
   });
 
   final String source;
   final VoidCallback? onRequestFullscreen;
+
+  /// Increment to fit the new diagram into the view again, dropping any pan
+  /// or zoom. The host page does this when another sample is picked; edits
+  /// keep the user's view.
+  final int viewResets;
 
   @override
   State<MaterialThemeDemo> createState() => _MaterialThemeDemoState();
@@ -78,6 +84,22 @@ class MaterialThemeDemo extends StatefulWidget {
 class _MaterialThemeDemoState extends State<MaterialThemeDemo> {
   ThemeMode _themeMode = ThemeMode.light;
   bool _useMaterialTheme = false;
+  final _viewController = MermaidViewController();
+
+  @override
+  void didUpdateWidget(MaterialThemeDemo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.viewResets != oldWidget.viewResets) {
+      // Waits for the new diagram's layout, then fits it.
+      _viewController.fitAll(animate: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _viewController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +131,7 @@ class _MaterialThemeDemoState extends State<MaterialThemeDemo> {
                 Positioned.fill(
                   child: MermaidView(
                     source: widget.source,
+                    controller: _viewController,
                     theme: mermaidTheme,
                     backgroundColor: diagramBackground,
                     keepLastGoodSceneOnError: false,
