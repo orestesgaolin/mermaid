@@ -58,7 +58,10 @@ def translate(source):
         ".ordinal()": ".index", "Float.compare(port1Bary, port2Bary)": "port1Bary.compareTo(port2Bary)",
     }
     # Supply the direct public graph representation before the upstream dummy path.
-    rules["if (!_orderIsFixed(node)) {"] = "if (!_orderIsFixed(node)) {\n_prepareDirectNorthSouthPorts(node);"
+    rules["if (!_orderIsFixed(node)) {"] = (
+        "if (!_portOrderIsUnambiguous(node) && !_orderIsFixed(node)) {\n"
+        "_prepareDirectNorthSouthPorts(node);"
+    )
     for java, dart in rules.items():
         methods = methods.replace(java, dart)
     for name in ("inLayerPorts", "nodePositions", "portBarycenter", "minBarycenter", "maxBarycenter",

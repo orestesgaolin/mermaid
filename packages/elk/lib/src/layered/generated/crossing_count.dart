@@ -21,6 +21,14 @@ class CrossingCount {
   final List<int> portPositions;
   final _ends = <int>[];
 
+  // Most layered ports have edges in one direction. Reuse that list when
+  // counting crossings. Mixed ports retain incoming-then-outgoing ordering.
+  Iterable<LEdge> _edgesOf(LPort port) {
+    if (port.incomingEdges.isEmpty) return port.outgoingEdges;
+    if (port.outgoingEdges.isEmpty) return port.incomingEdges;
+    return port.connectedEdges;
+  }
+
   int countCrossingsOnPorts(
     Iterable<LPort> ports,
     BinaryIndexedTree indexTree,
@@ -29,7 +37,7 @@ class CrossingCount {
     for (final port in ports) {
       indexTree.removeAll(_positionOf(port));
       // First get crossings for all edges.
-      for (final edge in port.connectedEdges) {
+      for (final edge in _edgesOf(port)) {
         int endPosition = _positionOf(_otherEndOf(edge, port));
         if (endPosition > _positionOf(port)) {
           crossings += indexTree.rank(endPosition);
@@ -54,7 +62,7 @@ class CrossingCount {
       indexTree.removeAll(_positionOf(port));
       int numBetweenLayerEdges = 0;
       // First get crossings for all edges.
-      for (final edge in port.connectedEdges) {
+      for (final edge in _edgesOf(port)) {
         if (_isInLayer(edge)) {
           int endPosition = _positionOf(_otherEndOf(edge, port));
           if (endPosition > _positionOf(port)) {

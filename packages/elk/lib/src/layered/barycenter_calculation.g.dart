@@ -48,12 +48,11 @@ extension GeneratedBarycenterMethods on BarycenterCalculation {
     _stateOf(node).barycenter = null;
 
     for (final freePort in node.ports) {
-      Iterable<LPort> portIterable = forward
-          ? freePort.incomingEdges.map((edge) => edge.source).whereType<LPort>()
-          : freePort.outgoingEdges
-                .map((edge) => edge.target)
-                .whereType<LPort>();
-      for (final fixedPort in portIterable) {
+      final edges = forward ? freePort.incomingEdges : freePort.outgoingEdges;
+      for (final edge in edges) {
+        final fixedPort = forward ? edge.source : edge.target;
+        if (fixedPort == null) continue;
+
         LNode fixedNode = fixedPort.node;
 
         if (fixedNode.layer == node.layer) {

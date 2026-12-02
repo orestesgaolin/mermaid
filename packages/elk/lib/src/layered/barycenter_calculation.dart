@@ -15,6 +15,7 @@ class BarycenterState {
   int degree = 0;
   double? barycenter;
   bool visited = false;
+  int priorIndex = 0;
 }
 
 /// Adapter for the generated ELK methods operating on one free layer.

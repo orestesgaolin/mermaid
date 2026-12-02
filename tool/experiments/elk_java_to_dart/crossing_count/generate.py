@@ -40,7 +40,7 @@ def translate(source):
         "final LPort ": "LPort ",
         "final LEdge ": "LEdge ",
         "for (LPort port : ports)": "for (final port in ports)",
-        "for (LEdge edge : port.getConnectedEdges())": "for (final edge in port.connectedEdges)",
+        "for (LEdge edge : port.getConnectedEdges())": "for (final edge in _edgesOf(port))",
         "ends.push(": "_ends.add(",
         "!ends.isEmpty()": "_ends.isNotEmpty",
         "ends.pop()": "_ends.removeLast()",
@@ -67,6 +67,14 @@ class CrossingCount {{
   CrossingCount(this.portPositions);
   final List<int> portPositions;
   final _ends = <int>[];
+
+  // Most layered ports have edges in one direction. Reuse that list when
+  // counting crossings. Mixed ports retain incoming-then-outgoing ordering.
+  Iterable<LEdge> _edgesOf(LPort port) {{
+    if (port.incomingEdges.isEmpty) return port.outgoingEdges;
+    if (port.outgoingEdges.isEmpty) return port.incomingEdges;
+    return port.connectedEdges;
+  }}
 
 {methods}
 }}

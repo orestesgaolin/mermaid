@@ -489,12 +489,14 @@ class _BarycenterHeuristic {
     if (_forceModelOrder) {
       _ordering.sort(layer, states);
     } else {
-      final positions = <LNode, int>{
-        for (var i = 0; i < layer.length; i++) layer[i]: i,
-      };
+      for (var i = 0; i < layer.length; i++) {
+        states[layer[i].id].priorIndex = i;
+      }
       layer.sort((a, b) {
         final result = _ordering.compare(a, b, states);
-        return result == 0 ? positions[a]!.compareTo(positions[b]!) : result;
+        return result == 0
+            ? states[a.id].priorIndex - states[b.id].priorIndex
+            : result;
       });
       _resolver.processConstraints(layer);
     }

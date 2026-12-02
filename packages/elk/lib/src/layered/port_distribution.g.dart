@@ -49,7 +49,7 @@ extension GeneratedPortDistribution on PortDistributor {
   }
 
   void _distributePorts(LNode node, PortSide side) {
-    if (!_orderIsFixed(node)) {
+    if (!_portOrderIsUnambiguous(node) && !_orderIsFixed(node)) {
       _prepareDirectNorthSouthPorts(node);
 
       _distributeSide(node, _portsOnSide(node, side));

@@ -69,6 +69,14 @@ class PortDistributor {
 final _floatStorage = Float32List(1);
 double _float32(double value) => (_floatStorage..[0] = value)[0];
 
+// Node ports sort by side before barycenter. A single port or an already
+// ordered pair on different sides keeps its order for the entire sweep.
+bool _portOrderIsUnambiguous(LNode node) {
+  final ports = node.ports;
+  return ports.length < 2 ||
+      (ports.length == 2 && ports[0].side.index < ports[1].side.index);
+}
+
 bool _orderIsFixed(LNode node) =>
     node.getProperty(portDistributionOrderFixed) ||
     node.getProperty(portConstraints).isOrderFixed;

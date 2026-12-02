@@ -48,9 +48,15 @@ def translate(source):
         "final LNode": "LNode", "Double ": "double? ", "0.0f": "0.0",
         "for (LNode node : nodes)": "for (final node in nodes)",
         "for (LPort freePort : node.getPorts())": "for (final freePort in node.ports)",
-        "for (LPort fixedPort : portIterable)": "for (final fixedPort in portIterable)",
-        "freePort.getPredecessorPorts()": "freePort.incomingEdges.map((edge) => edge.source).whereType<LPort>()",
-        "freePort.getSuccessorPorts()": "freePort.outgoingEdges.map((edge) => edge.target).whereType<LPort>()",
+        # Walk the backing edge lists directly so a port scan allocates no
+        # mapped or filtered iterables. Unattached endpoints are skipped.
+        "Iterable<LPort> portIterable =": "final edges =",
+        "freePort.getPredecessorPorts()": "freePort.incomingEdges",
+        "freePort.getSuccessorPorts()": "freePort.outgoingEdges",
+        "for (LPort fixedPort : portIterable) {":
+            "for (final edge in edges) {\n"
+            "final fixedPort = forward ? edge.source : edge.target;\n"
+            "if (fixedPort == null) continue;",
         ".getLayer()": ".layer", ".getNode()": ".node",
         "portRanks[fixedPort.id]": "_float32(portRanks[fixedPort.id])",
         "stateOf(": "_stateOf(", "calculateBarycenter(": "_calculateBarycenter(",
