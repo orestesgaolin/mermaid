@@ -464,23 +464,7 @@ class _StateLayout {
   double get _nodeSpacing => config.nodeSpacing;
   double get _rankSpacing => config.rankSpacing + rankSpacingDelta;
 
-  // An extracted composite has no children here: it is one box, not a
-  // nested cluster.
-  bool get hasNestedComposite => diagram.states.values.any((state) {
-    if (state.kind != StateKind.composite ||
-        state.parent == null ||
-        _isEmptyComposite(state)) {
-      return false;
-    }
-    return diagram.states[state.parent]?.kind == StateKind.composite;
-  });
-
-  // Dagre's compound layout flattens the ranks of nested clusters through the
-  // representative leaf nodes used for cross-cluster transitions. That places
-  // sibling states beside nested composites and produces indirect curves.
-  // The legacy explicit 'auto' option uses ELK for these composites.
-  bool get useElk =>
-      engine == 'elk' || (engine == 'auto' && hasNestedComposite);
+  bool get useElk => engine == 'elk';
 
   final placed = <String, _Placed>{};
   final clusterRects = <String, Rect>{};
