@@ -381,10 +381,14 @@ class _Engine {
         }
         if (_endpointInSubtree(n, e.source) &&
             _endpointInSubtree(n, e.target)) {
-          final touchesBoundaryPort = n.ports.any(
-            (port) => port.id == e.source || port.id == e.target,
-          );
-          if (touchesBoundaryPort) break;
+          // An edge on one of the compound's own ports, or from the compound
+          // itself to one of its descendants, crosses the compound's border.
+          // Keep it at this level, where the compound node resolves.
+          final touchesBoundary =
+              e.source == n.id ||
+              e.target == n.id ||
+              n.ports.any((port) => port.id == e.source || port.id == e.target);
+          if (touchesBoundary) break;
           owner = n;
           break;
         }
@@ -708,12 +712,29 @@ class _Engine {
       if (sn == tn) {
         final node = byId[sn];
         final childElk = nodes.firstWhere((candidate) => candidate.id == sn);
-        final sourceBoundary = node == null
+        var sourceBoundary = node == null
             ? null
             : declaredPortsById[node]?[e.source];
-        final targetBoundary = node == null
+        var targetBoundary = node == null
             ? null
             : declaredPortsById[node]?[e.target];
+        // An edge between a compound node and one of its descendants (ELK
+        // importer: the compound is the edge's container). Give it an external
+        // port: on the first-layer side when the compound is the source, on
+        // the last-layer side when it is the target. Its route is stitched
+        // like any cross-hierarchy chain, not as a declared-port route.
+        var implicitBoundary = false;
+        if (node?.nestedGraph != null &&
+            sourceBoundary == null &&
+            targetBoundary == null &&
+            e.source != e.target) {
+          implicitBoundary = e.source == sn || e.target == sn;
+          if (e.source == sn) {
+            sourceBoundary = LPort(node!)..side = PortSide.west;
+          } else if (e.target == sn) {
+            targetBoundary = LPort(node!)..side = PortSide.east;
+          }
+        }
         if (node?.nestedGraph != null &&
             (sourceBoundary == null) != (targetBoundary == null)) {
           final boundaryIsSource = sourceBoundary != null;
@@ -733,7 +754,7 @@ class _Engine {
             outerPort: sourceBoundary ?? targetBoundary,
           );
           if (chain.isNotEmpty) {
-            if (chain.length == 1) {
+            if (chain.length == 1 && !implicitBoundary) {
               final segment = chain.single;
               final segmentGraph = segment.source!.node.graph;
               final nestedMap = edgesByGraph[segmentGraph]!;

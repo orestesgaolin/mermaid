@@ -1052,15 +1052,28 @@ _Fragment _layoutGraph(
     return null;
   }
 
+  bool isInside(String id, String subgraph) {
+    for (var p = parentOf[id]; p != null; p = parentOf[p]) {
+      if (p == subgraph) return true;
+    }
+    return false;
+  }
+
   /// For edge endpoints that name a compound subgraph: (dagre node id,
-  /// cluster id to clip against).
-  (String, String?) resolveEndpoint(String rawId) {
+  /// cluster id to clip against). [otherRawId] is the edge's other endpoint.
+  (String, String?) resolveEndpoint(String rawId, String otherRawId) {
     final id = resolveId(rawId);
     if (placed.containsKey(id)) return (id, null);
     final sgIndex = subgraphIndexById[id];
     if (sgIndex != null && !removedSubgraphs.contains(sgIndex)) {
-      // An empty subgraph has no member to stand in for it; it is a plain
-      // dagre node itself, so the edge ends there, clipped to its rect.
+      // An edge between a subgraph and a node inside it goes to ELK as it is,
+      // as mermaid-layout-elk passes it: a member cannot stand in for the
+      // subgraph there. Otherwise a member stands in for the subgraph and the
+      // route is cut back at the cluster border. An empty subgraph has no
+      // member to stand in for it; it is a plain node itself.
+      if (engine == 'elk' && isInside(resolveId(otherRawId), id)) {
+        return (id, id);
+      }
       return (representativeOf(sgIndex) ?? id, id);
     }
     return (id, null);
@@ -1103,8 +1116,8 @@ _Fragment _layoutGraph(
       }
       edgeLabelSizes[i] = labelSize;
     }
-    final (from, clusterFrom) = resolveEndpoint(e.from);
-    final (to, clusterTo) = resolveEndpoint(e.to);
+    final (from, clusterFrom) = resolveEndpoint(e.from, e.to);
+    final (to, clusterTo) = resolveEndpoint(e.to, e.from);
     // Self-loops are routed manually after layout (dagre would thread them
     // through a degenerate dummy chain).
     if (from == to && clusterFrom == null && clusterTo == null) continue;
@@ -1526,8 +1539,13 @@ _Fragment _layoutGraph(
       );
       continue;
     }
-    final (fromId, clusterFrom) = resolveEndpoint(e.from);
-    final (toId, clusterTo) = resolveEndpoint(e.to);
+    final (fromId, clusterFrom) = resolveEndpoint(e.from, e.to);
+    final (toId, clusterTo) = resolveEndpoint(e.to, e.from);
+    // An ELK edge between a subgraph and its own member ends on the
+    // subgraph's border already (see [resolveEndpoint]).
+    final elkFrom =
+        useElk && clusterFrom != null && isInside(toId, clusterFrom);
+    final elkTo = useElk && clusterTo != null && isInside(fromId, clusterTo);
     final source = clusterFrom != null
         ? _clusterEndpointNode(clusterRects[clusterFrom]!)
         : placed[fromId]!;
@@ -1606,8 +1624,8 @@ _Fragment _layoutGraph(
           // both to the same side and overlapping them. A shared axis fans
           // them to opposite sides.
           final ref = graph.edges[group.first];
-          final refFrom = placed[resolveEndpoint(ref.from).$1]?.center;
-          final refTo = placed[resolveEndpoint(ref.to).$1]?.center;
+          final refFrom = placed[resolveEndpoint(ref.from, ref.to).$1]?.center;
+          final refTo = placed[resolveEndpoint(ref.to, ref.from).$1]?.center;
           final dir = (refFrom != null && refTo != null)
               ? direction(refFrom, refTo)
               : direction(source.center, target.center);
@@ -1622,10 +1640,10 @@ _Fragment _layoutGraph(
     }
     // Cluster endpoints: the dagre path runs to a representative node deep
     // inside the cluster; cut it back so it meets the cluster border.
-    if (clusterTo != null) {
+    if (clusterTo != null && !elkTo) {
       points = _cutAtRect(points, clusterRects[clusterTo]!, fromEnd: true);
     }
-    if (clusterFrom != null) {
+    if (clusterFrom != null && !elkFrom) {
       points = _cutAtRect(points, clusterRects[clusterFrom]!, fromEnd: false);
     }
     // Dagre sizes a compound node around its members, while the painted
@@ -1655,13 +1673,14 @@ _Fragment _layoutGraph(
     // keep the centre-based clip.
     final next0 = points.length > 1 ? points[1] : target.center;
     final prevN = points.length > 1 ? points[points.length - 2] : source.center;
-    // A cluster end is already on the border (see [_cutAtRect]).
-    if (clusterFrom == null || useElk) {
+    // A cluster end is already on the border (see [_cutAtRect] and
+    // [resolveEndpoint]).
+    if (clusterFrom == null || (useElk && !elkFrom)) {
       points[0] = useElk
           ? _clipPerpendicular(source.shape, source.center, points[0], next0)
           : source.shape.intersect(source.center, next0);
     }
-    if (clusterTo == null || useElk) {
+    if (clusterTo == null || (useElk && !elkTo)) {
       points[points.length - 1] = useElk
           ? _clipPerpendicular(
               target.shape,
