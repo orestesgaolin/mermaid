@@ -1,3 +1,9 @@
+## Unreleased
+
+- Route an edge between a compound node and one of its own descendants, as
+  elkjs does: from the compound's border to the descendant (or back) inside
+  the compound. Before, such edges got no route.
+
 ## 0.4.0
 
 - **Breaking:** spacings that ELK derives from `spacing.baseValue` are now

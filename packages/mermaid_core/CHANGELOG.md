@@ -1,3 +1,10 @@
+## Unreleased
+
+- Flowchart (ELK): an edge between a subgraph and a node inside it (for
+  example `two --> c2` with `c2` in `two`) enters the subgraph through its
+  border and ends on the node, as in mermaid.js 12. Before, it was drawn
+  under the node from the opposite border.
+
 ## 0.7.0
 
 - Require `elk` 0.4.0. ELK layouts now match elkjs more often: each graph of
