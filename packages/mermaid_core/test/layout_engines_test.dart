@@ -49,29 +49,19 @@ void main() {
     test('flowchart-elk keyword selects elk', () {
       expect(resolveLayout('flowchart-elk TD\nA-->B'), 'elk');
     });
-    test('flowchart.defaultRenderer in init directive selects elk', () {
+    test('flowchart.defaultRenderer is ignored, as in mermaid 12', () {
       expect(
         resolveLayout(
-          "%%{init: {'flowchart': {'defaultRenderer': 'elk'}}}%%\n"
+          "%%{init: {'flowchart': {'defaultRenderer': 'dagre-wrapper'}}}%%\n"
           'flowchart TD\nA-->B',
         ),
         'elk',
       );
-    });
-    test('flowchart.defaultRenderer in frontmatter selects elk', () {
       expect(
         resolveLayout(
           '---\nconfig:\n  flowchart:\n'
           '    defaultRenderer: elk\n---\nflowchart TD\nA-->B',
-        ),
-        'elk',
-      );
-    });
-    test('another diagram defaultRenderer does not select flowchart elk', () {
-      expect(
-        resolveLayout(
-          '---\nconfig:\n  layout: dagre\n  state:\n'
-          '    defaultRenderer: elk\n---\nstateDiagram-v2\n[*] --> A',
+          defaultLayout: 'dagre',
         ),
         'dagre',
       );
@@ -123,14 +113,12 @@ void main() {
         final dagre = svg('---\nconfig:\n  layout: dagre\n---\n$source');
         expect(defaultSvg, svg("%%{init: {'layout':'elk'}}%%\n$source"));
         expect(defaultSvg, isNot(dagre));
-        if (source.startsWith('flowchart')) {
-          expect(
-            svg(
-              "%%{init: {'flowchart':{'defaultRenderer':'dagre-wrapper'}}}%%\n$source",
-            ),
-            dagre,
-          );
-        }
+        expect(
+          svg(
+            "%%{init: {'flowchart':{'defaultRenderer':'dagre-wrapper'}}}%%\n$source",
+          ),
+          defaultSvg,
+        );
       }
     });
 
