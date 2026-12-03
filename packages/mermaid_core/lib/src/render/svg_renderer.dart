@@ -15,6 +15,10 @@ import '../ir/scene.dart';
 import '../math/katex_fonts.dart';
 import '../text/text_style.dart';
 
+/// Writes [scene] as a standalone SVG document string.
+///
+/// The SVG size equals [RenderScene.size] in user units, so one logical pixel
+/// is one SVG unit.
 String renderSceneToSvg(RenderScene scene) {
   final b = _SvgWriter.reused()
     ..write('<svg xmlns="http://www.w3.org/2000/svg" ')
@@ -574,12 +578,7 @@ void _writeNode(_SvgWriter b, SceneNode node, _IdGen ids) {
         _writeNum(b, y);
         b
           ..write('">')
-          ..writeEscaped(
-            text,
-            attribute: false,
-            start: lineStart,
-            end: lineEnd,
-          )
+          ..writeEscaped(text, attribute: false, start: lineStart, end: lineEnd)
           ..write('</tspan>');
         lineStart = lineEnd + 1;
       }

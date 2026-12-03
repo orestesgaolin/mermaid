@@ -145,6 +145,41 @@ void main() {
       }
     });
 
+    test('%%{init}%% sets lineHops as frontmatter does', () {
+      String init(String value) =>
+          '%%{init: {"layout": "elk", "elk": {"lineHops": $value}}}%%\n'
+          '$_crossingEdges';
+      String svg(String source) => renderSceneToSvg(_mermaid.render(source));
+      final gaps = _edgePaths(init('"gap"')).expand(_gaps);
+      expect(gaps, isNotEmpty);
+      expect(svg(init('"gap"')), svg(_elk('gap')));
+      expect(svg(init('false')), svg(_elk('false')));
+      expect(svg(init('false')), isNot(svg(_elk('gap'))));
+    });
+
+    for (final (name, arrow) in [
+      ('a start marker', '<-->'),
+      ('a dashed edge', '-.->'),
+      ('a thick edge', '==>'),
+    ]) {
+      test('hops sit on the crossed edge for $name', () {
+        final source = _elk('true').replaceAll('-->', arrow);
+        final paths = _edgePaths(source);
+        final hops = [
+          for (final path in paths)
+            for (final hop in _arcHops(path)) (path, hop),
+        ];
+        expect(
+          hops,
+          hasLength(_edgePaths(_elk('true')).expand(_arcHops).length),
+        );
+        for (final (path, (pre, post, _)) in hops) {
+          final center = Point((pre.x + post.x) / 2, pre.y);
+          expect(_distanceToOthers(paths, path, center), lessThan(0.5));
+        }
+      });
+    }
+
     test('dagre layout is unchanged by elk.lineHops', () {
       const dagre = 'flowchart TD\n    A --> C\n    B --> C\n';
       String svg(String s) => renderSceneToSvg(_mermaid.render(s));

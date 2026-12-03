@@ -9,6 +9,7 @@ library;
 import '../geometry.dart';
 import 'text_style.dart';
 
+/// Measures text so layout can size labels before painting.
 abstract interface class TextMeasurer {
   /// Measures [text], which may contain `\n` for explicit line breaks.
   ///

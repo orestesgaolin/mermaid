@@ -6,9 +6,13 @@ final _colorFunction = RegExp(r'^(rgb|rgba|hsl|hsla)\(([^)]*)\)$');
 final _whitespaceRun = RegExp(r'\s+');
 final _whitespaceChar = RegExp(r'\s');
 
+/// An immutable 32-bit ARGB color. Alpha 0 is fully transparent and 255 is opaque.
 class Color {
+  /// Creates a color from a packed `0xAARRGGBB` [value].
   const Color(this.value);
 
+  /// Creates a color from alpha, red, green and blue channels. Only the low 8
+  /// bits of each argument are used.
   const Color.fromARGB(int a, int r, int g, int b)
     : value =
           ((a & 0xff) << 24) |
@@ -17,17 +21,32 @@ class Color {
           (b & 0xff);
 
   /// 0xAARRGGBB
+  /// The color packed as `0xAARRGGBB`.
   final int value;
 
+  /// Alpha channel, from 0 (transparent) to 255 (opaque).
   int get alpha => (value >> 24) & 0xff;
+
+  /// Red channel, from 0 to 255.
   int get red => (value >> 16) & 0xff;
+
+  /// Green channel, from 0 to 255.
   int get green => (value >> 8) & 0xff;
+
+  /// Blue channel, from 0 to 255.
   int get blue => value & 0xff;
 
+  /// Fully transparent black, `0x00000000`.
   static const transparent = Color(0x00000000);
+
+  /// Opaque black.
   static const black = Color(0xff000000);
+
+  /// Opaque white.
   static const white = Color(0xffffffff);
 
+  /// This color with its alpha replaced by [opacity], from 0 to 1. Values
+  /// outside that range are clamped.
   Color withOpacity(double opacity) =>
       Color.fromARGB((opacity.clamp(0, 1) * 255).round(), red, green, blue);
 

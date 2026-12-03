@@ -11,6 +11,7 @@ import '../../ir/scene.dart';
 /// size, and position come from the laid-out scene they are applied to. Pass
 /// them to [applyFlowchartPaintOverrides].
 class FlowNodePaintOverride {
+  /// Creates a node override. Each null argument keeps the base scene value.
   const FlowNodePaintOverride({
     this.fill,
     this.stroke,
@@ -19,13 +20,20 @@ class FlowNodePaintOverride {
     this.textColor,
   }) : assert(strokeWidth == null || strokeWidth >= 0);
 
+  /// Replacement fill color of the node body.
   final Color? fill;
+
+  /// Replacement outline color of the node body.
   final Color? stroke;
+
+  /// Replacement outline width in logical pixels. Must not be negative.
   final double? strokeWidth;
 
   /// Replacement dash pattern. An empty list makes the stroke solid; null
   /// keeps the base scene pattern.
   final List<double>? strokeDash;
+
+  /// Replacement color of the node label text.
   final Color? textColor;
 
   @override
@@ -54,10 +62,14 @@ class FlowNodePaintOverride {
 /// paints. The stroke color applies to the routed line and its arrowheads.
 /// Pass them to [applyFlowchartPaintOverrides].
 class FlowLinkPaintOverride {
+  /// Creates a link override. Each null argument keeps the base scene value.
   const FlowLinkPaintOverride({this.stroke, this.strokeWidth, this.strokeDash})
     : assert(strokeWidth == null || strokeWidth >= 0);
 
+  /// Replacement color of the link line and its arrowheads.
   final Color? stroke;
+
+  /// Replacement line width in logical pixels. Must not be negative.
   final double? strokeWidth;
 
   /// Replacement dash pattern. An empty list makes the stroke solid; null

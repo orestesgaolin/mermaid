@@ -234,17 +234,10 @@ Map<String, Object?> resolveDiagramConfig(String source, String diagramKey) {
 }
 
 /// Resolves the layout engine from frontmatter or init directives.
-String resolveLayout(
-  String source, {
-  String defaultLayout = 'elk',
-  bool flowchartRenderer = true,
-}) {
-  String rendererLayout(Object? renderer, String current) =>
-      switch (renderer is String ? renderer.toLowerCase() : null) {
-        'elk' => 'elk',
-        'dagre' || 'dagre-wrapper' || 'dagre-d3' => 'dagre',
-        _ => current,
-      };
+///
+/// Only `layout` and the `flowchart-elk` keyword select the engine. As in
+/// mermaid 12, `flowchart.defaultRenderer` is ignored (mermaid-js/mermaid#8211).
+String resolveLayout(String source, {String defaultLayout = 'elk'}) {
   var layout = defaultLayout;
   final meta = _metadata(source);
   // The `flowchart-elk` keyword selects the elk engine.
@@ -256,19 +249,10 @@ String resolveLayout(
   if (body != null) {
     final lm = _frontmatterLayout.firstMatch(body);
     if (lm != null) layout = lm.group(1)!;
-    // Only `config.flowchart.defaultRenderer` selects the flowchart engine.
-    // Other diagram blocks also use a `defaultRenderer` key.
-    if (flowchartRenderer) {
-      final flow = _frontmatterConfigBlock(body, 'flowchart');
-      layout = rendererLayout(flow['defaultRenderer'], layout);
-    }
   }
   for (final config in meta.inits) {
     if (config is Map && config['layout'] is String) {
       layout = config['layout'] as String;
-    }
-    if (flowchartRenderer && config is Map && config['flowchart'] is Map) {
-      layout = rendererLayout(config['flowchart']['defaultRenderer'], layout);
     }
   }
   return layout;

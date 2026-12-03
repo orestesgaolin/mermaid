@@ -13,22 +13,37 @@ import '../text/text_style.dart';
 /// being sketched into illegibility.
 const String mathSceneGroupId = '__mermaid_math__';
 
+/// A finished, laid-out diagram: a tree of paint primitives in scene space.
+///
+/// Coordinates are in logical pixels with the origin at the top left and y
+/// increasing downward. Renderers only translate this tree; they make no
+/// layout decisions.
 class RenderScene {
+  /// Creates a scene of [size] holding [nodes], painted over [background].
   const RenderScene({required this.size, required this.nodes, this.background});
 
   /// Tight bounding size of the diagram including padding.
   final Size size;
+
+  /// Color painted behind all [nodes] over the full [size]. Null leaves the
+  /// area transparent.
   final Color? background;
+
+  /// Top-level nodes in paint order: later nodes paint over earlier ones.
   final List<SceneNode> nodes;
 }
 
+/// An element of the scene tree: a [SceneGroup], a [SceneShape] or a
+/// [SceneText].
 sealed class SceneNode {
+  /// Creates a scene node.
   const SceneNode();
 }
 
 /// Logical grouping (a diagram node, an edge with its label, a cluster).
 /// Purely structural: children use absolute scene coordinates.
 class SceneGroup extends SceneNode {
+  /// Creates a group of [children], with the optional interaction metadata.
   const SceneGroup({
     required this.children,
     this.id,
@@ -59,6 +74,8 @@ class SceneGroup extends SceneNode {
 
   /// Typed flow edge identity used by interaction layers.
   final SceneEdgeMetadata? edge;
+
+  /// Child nodes in paint order, in absolute scene coordinates.
   final List<SceneNode> children;
 }
 
@@ -67,6 +84,7 @@ class SceneGroup extends SceneNode {
 /// Attached to edge groups (and their labels) so interaction layers can map a
 /// hit back to the parsed link without re-parsing the group id.
 class SceneEdgeMetadata {
+  /// Creates the identity of the link from [fromId] to [toId] at [linkIndex].
   const SceneEdgeMetadata({
     required this.fromId,
     required this.toId,
@@ -127,6 +145,8 @@ enum SceneGroupRole {
 /// filled with [color], moved by ([dx], [dy]) and blurred with a Gaussian of
 /// standard deviation [blur] (SVG `feDropShadow`).
 class SceneShadow {
+  /// Creates a drop shadow of [color], offset by ([dx], [dy]) and blurred by
+  /// [blur].
   const SceneShadow({
     required this.color,
     this.dx = 0,
@@ -134,9 +154,17 @@ class SceneShadow {
     this.blur = 0,
   });
 
+  /// Color of the shadow, including its opacity.
   final Color color;
+
+  /// Horizontal shadow offset in logical pixels. Positive moves right.
   final double dx;
+
+  /// Vertical shadow offset in logical pixels. Positive moves down.
   final double dy;
+
+  /// Standard deviation of the Gaussian blur, in logical pixels. 0 gives a
+  /// hard shadow.
   final double blur;
 
   @override
@@ -151,7 +179,11 @@ class SceneShadow {
   int get hashCode => Object.hash(color, dx, dy, blur);
 }
 
+/// A filled and/or stroked shape.
+///
+/// A shape with neither [fill] nor [stroke] paints nothing.
 class SceneShape extends SceneNode {
+  /// Creates a shape of [geometry] with the optional paint settings.
   const SceneShape({
     required this.geometry,
     this.fill,
@@ -164,8 +196,13 @@ class SceneShape extends SceneNode {
   /// Drop shadow painted beneath the shape (the `neo` look), if any.
   final SceneShadow? shadow;
 
+  /// Outline of the shape, in absolute scene coordinates.
   final ShapeGeometry geometry;
+
+  /// Interior paint. Null leaves the interior unpainted.
   final SceneFill? fill;
+
+  /// Outline paint. Null leaves the outline unpainted.
   final SceneStroke? stroke;
 
   /// How this shape composites against what is already painted. Backends that
@@ -210,7 +247,9 @@ enum SceneBlendMode {
   multiply,
 }
 
+/// A block of text painted inside a measured rectangle.
 class SceneText extends SceneNode {
+  /// Creates a text block of [text] painted in [bounds].
   const SceneText({
     required this.text,
     required this.bounds,
@@ -229,8 +268,14 @@ class SceneText extends SceneNode {
 
   /// The measured block the text occupies; paint inside it.
   final Rect bounds;
+
+  /// Font settings used to paint the text.
   final SceneTextStyle style;
+
+  /// Color of the glyphs.
   final Color color;
+
+  /// Horizontal alignment of each line inside [bounds].
   final SceneTextAlign align;
 
   /// Rotation in degrees (clockwise) about the center of [bounds]. Used e.g.
@@ -285,6 +330,7 @@ class SceneText extends SceneNode {
 /// SVG backend writes the runs of a line as one `<text>` with a `<tspan>`
 /// per run and lets the browser place them.
 class SceneTextRun {
+  /// Creates the position of one run: [index] of [count] in its line.
   const SceneTextRun({
     required this.index,
     required this.count,
@@ -350,9 +396,21 @@ enum ScenePaintRole {
   edgeMarker,
 }
 
-enum SceneTextAlign { left, center, right }
+/// Horizontal alignment of text lines inside a [SceneText.bounds].
+enum SceneTextAlign {
+  /// Lines start at the left edge of the bounds.
+  left,
 
+  /// Lines are centered between the left and right edges of the bounds.
+  center,
+
+  /// Lines end at the right edge of the bounds.
+  right,
+}
+
+/// Interior paint of a [SceneShape]: a solid color with an optional gradient.
 class SceneFill {
+  /// Creates a fill of [color], or of [gradient] when a backend supports it.
   const SceneFill(this.color, {this.gradient});
 
   /// Solid color; also the fallback if a backend ignores [gradient].
@@ -365,15 +423,23 @@ class SceneFill {
 
 /// A linear gradient between two points, with evenly-spaced color stops.
 class SceneGradient {
+  /// Creates a gradient from [from] to [to] through [colors].
   const SceneGradient(this.from, this.to, this.colors);
+
+  /// Start point of the gradient axis, in absolute scene coordinates.
   final Point from;
+
+  /// End point of the gradient axis, in absolute scene coordinates.
   final Point to;
 
   /// Two or more stops, distributed evenly from [from] to [to].
   final List<Color> colors;
 }
 
+/// Outline paint of a [SceneShape]: color, width and optional dash pattern.
 class SceneStroke {
+  /// Creates a stroke of [color] and [width], with optional [dash] and
+  /// [gradient].
   const SceneStroke({
     required this.color,
     this.width = 1,
@@ -383,6 +449,8 @@ class SceneStroke {
 
   /// Solid color; also the fallback if a backend ignores [gradient].
   final Color color;
+
+  /// Stroke width in logical pixels, centered on the outline.
   final double width;
 
   /// Optional linear gradient (in absolute scene coordinates). When set,
@@ -394,72 +462,127 @@ class SceneStroke {
   final List<double>? dash;
 }
 
+/// The outline of a [SceneShape]: a rectangle, circle, ellipse, polygon or
+/// path.
 sealed class ShapeGeometry {
+  /// Creates a shape geometry.
   const ShapeGeometry();
 }
 
+/// An axis-aligned rectangle, with optional rounded corners.
 class RectGeometry extends ShapeGeometry {
+  /// Creates a rectangle of [rect] with corner radii [rx] and [ry].
   const RectGeometry(this.rect, {this.rx = 0, this.ry = 0});
 
+  /// Bounds of the rectangle, before corner rounding.
   final Rect rect;
+
+  /// Horizontal corner radius in logical pixels. 0 gives square corners.
   final double rx;
+
+  /// Vertical corner radius in logical pixels. 0 gives square corners.
   final double ry;
 }
 
+/// A circle.
 class CircleGeometry extends ShapeGeometry {
+  /// Creates a circle at [center] with [radius].
   const CircleGeometry(this.center, this.radius);
 
+  /// Center of the circle, in absolute scene coordinates.
   final Point center;
+
+  /// Radius of the circle in logical pixels.
   final double radius;
 }
 
+/// An axis-aligned ellipse.
 class EllipseGeometry extends ShapeGeometry {
+  /// Creates an ellipse at [center] with radii [rx] and [ry].
   const EllipseGeometry(this.center, this.rx, this.ry);
 
+  /// Center of the ellipse, in absolute scene coordinates.
   final Point center;
+
+  /// Horizontal radius in logical pixels.
   final double rx;
+
+  /// Vertical radius in logical pixels.
   final double ry;
 }
 
+/// A closed polygon.
 class PolygonGeometry extends ShapeGeometry {
+  /// Creates a polygon through [points].
   const PolygonGeometry(this.points);
 
+  /// Vertices in drawing order, in absolute scene coordinates. The last
+  /// vertex connects back to the first.
   final List<Point> points;
 }
 
+/// A path made of [PathCommand]s. It is open unless it has a [ClosePath].
 class PathGeometry extends ShapeGeometry {
+  /// Creates a path from [commands].
   const PathGeometry(this.commands);
 
+  /// Path commands in drawing order, in absolute scene coordinates.
   final List<PathCommand> commands;
 }
 
+/// One drawing command of a [PathGeometry].
 sealed class PathCommand {
+  /// Creates a path command.
   const PathCommand();
 }
 
+/// Starts a new subpath at [p] without drawing.
 class MoveTo extends PathCommand {
+  /// Creates a move to [p].
   const MoveTo(this.p);
+
+  /// Target point, in absolute scene coordinates.
   final Point p;
 }
 
+/// Draws a straight line from the current point to [p].
 class LineTo extends PathCommand {
+  /// Creates a line to [p].
   const LineTo(this.p);
+
+  /// End point of the line, in absolute scene coordinates.
   final Point p;
 }
 
+/// Draws a cubic Bezier curve from the current point to [p].
 class CubicTo extends PathCommand {
+  /// Creates a cubic curve to [p] with control points [c1] and [c2].
   const CubicTo(this.c1, this.c2, this.p);
+
+  /// Control point that pulls the start of the curve.
   final Point c1;
+
+  /// Control point that pulls the end of the curve.
   final Point c2;
+
+  /// End point of the curve, in absolute scene coordinates.
   final Point p;
 }
 
+/// Draws a quadratic Bezier curve from the current point to [p].
 class QuadTo extends PathCommand {
+  /// Creates a quadratic curve to [p] with control point [c].
   const QuadTo(this.c, this.p);
+
+  /// Control point of the curve, in absolute scene coordinates.
   final Point c;
+
+  /// End point of the curve, in absolute scene coordinates.
   final Point p;
 }
 
+/// Closes the current subpath with a straight line to its start point.
 class ClosePath extends PathCommand {
+  /// Creates a close-path command.
   const ClosePath();
 }

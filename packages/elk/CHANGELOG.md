@@ -10,6 +10,9 @@
 - Match Java ELK 0.12.2 on additional hierarchy, root shape, declared port,
   label, and multi-endpoint cases. Add Java reference fixtures and an option
   comparison runner covering the 14 built-in providers.
+- Route an edge between a compound node and one of its own descendants, as
+  elkjs does: from the compound's border to the descendant (or back) inside
+  the compound. Before, such edges got no route.
 
 ## 0.4.0
 

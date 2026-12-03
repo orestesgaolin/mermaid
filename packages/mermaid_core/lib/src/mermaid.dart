@@ -45,7 +45,12 @@ import 'text/text_measurer.dart';
 import 'defaults.dart';
 import 'theme/theme.dart';
 
+/// Entry point that turns diagram source into a [RenderScene].
+///
+/// Holds the settings shared by every diagram it lays out: the text measurer,
+/// the app theme, and the default appearance and layout engine.
 class Mermaid {
+  /// Creates a renderer that measures text with [measurer].
   const Mermaid({
     required this.measurer,
     this.theme,
@@ -53,6 +58,8 @@ class Mermaid {
     this.layout = MermaidLayout.standard,
   });
 
+  /// Measures text during layout. It must match the backend that paints the
+  /// scene, or labels will not fit their shapes.
   final TextMeasurer measurer;
 
   /// The theme every diagram starts from, like `mermaid.initialize({theme})`.
@@ -87,15 +94,10 @@ class Mermaid {
     return resolved.look == value ? resolved : resolved.copyWith(look: value);
   }
 
-  String _layoutFor(String source, {bool flowchartRenderer = true}) =>
-      resolveLayout(
-        source,
-        defaultLayout: defaultLayoutFor(
-          detectDiagramType(source),
-          layout: layout,
-        ),
-        flowchartRenderer: flowchartRenderer,
-      );
+  String _layoutFor(String source) => resolveLayout(
+    source,
+    defaultLayout: defaultLayoutFor(detectDiagramType(source), layout: layout),
+  );
 
   /// Parses [source], lays it out, and returns the scene.
   ///
@@ -156,7 +158,7 @@ class Mermaid {
           parseClassDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: _layoutFor(source, flowchartRenderer: false),
+          engine: _layoutFor(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
@@ -168,7 +170,7 @@ class Mermaid {
           parseStateDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: _layoutFor(source, flowchartRenderer: false),
+          engine: _layoutFor(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
@@ -180,7 +182,7 @@ class Mermaid {
           parseErDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: _layoutFor(source, flowchartRenderer: false),
+          engine: _layoutFor(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
@@ -233,11 +235,7 @@ class Mermaid {
           parseMindmap(source),
           measurer: measurer,
           theme: theme,
-          engine: resolveLayout(
-            source,
-            defaultLayout: 'cose-bilkent',
-            flowchartRenderer: false,
-          ),
+          engine: resolveLayout(source, defaultLayout: 'cose-bilkent'),
           config: MindmapConfig.fromSource(source),
         );
       case DiagramType.requirement:
@@ -245,7 +243,7 @@ class Mermaid {
           parseRequirementDiagram(source),
           measurer: measurer,
           theme: theme,
-          engine: _layoutFor(source, flowchartRenderer: false),
+          engine: _layoutFor(source),
           elkOptions: resolveElkConfig(source),
           straightenElkEdges: resolveElkStraightenEdges(source),
           orientFeedbackEdges: resolveElkOrientFeedbackEdges(source),
