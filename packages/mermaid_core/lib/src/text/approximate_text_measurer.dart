@@ -15,7 +15,9 @@ import 'text_style.dart';
 // Hoisted so each pattern compiles once instead of on every call.
 final _whitespaceRun = RegExp(r'\s+');
 
+/// A [TextMeasurer] that estimates widths from per-character advance tables.
 class ApproximateTextMeasurer implements TextMeasurer {
+  /// Creates the measurer. It has no state.
   const ApproximateTextMeasurer();
 
   /// Line height as a multiple of font size, roughly matching browser
@@ -36,7 +38,8 @@ class ApproximateTextMeasurer implements TextMeasurer {
     }
     final lines = <String>[];
     for (final hardLine in text.split('\n')) {
-      if (maxWidth == null || _lineWidth(hardLine, style) * boldFactor <= maxWidth) {
+      if (maxWidth == null ||
+          _lineWidth(hardLine, style) * boldFactor <= maxWidth) {
         lines.add(hardLine);
         continue;
       }
@@ -46,7 +49,8 @@ class ApproximateTextMeasurer implements TextMeasurer {
     for (final line in lines) {
       width = math.max(width, _lineWidth(line, style) * boldFactor);
     }
-    final height = lines.length * style.fontSize * (style.lineHeight ?? lineHeightFactor);
+    final height =
+        lines.length * style.fontSize * (style.lineHeight ?? lineHeightFactor);
     return Size(width.ceilToDouble(), height.ceilToDouble());
   }
 
@@ -74,8 +78,8 @@ class ApproximateTextMeasurer implements TextMeasurer {
     final katex = fam == 'KaTeX_Math'
         ? katexMathMetrics
         : fam == 'KaTeX_Main'
-            ? katexMainMetrics
-            : null;
+        ? katexMainMetrics
+        : null;
     var w = 0.0;
     if (_isRecursive(fam)) {
       final table = style.fontWeight >= 600
@@ -137,7 +141,14 @@ class ApproximateTextMeasurer implements TextMeasurer {
   // 700, read from the static instances mermaid_flutter bundles
   // (@fontsource-variable/recursive 5.3.0, OFL-1.1).
   static const List<double> _recursiveRegularAdvances = [
-    0.300, 0.350, 0.600, 0.600, 0.600, 0.600, 0.600, 0.350, // space ! " # $ % & '
+    0.300,
+    0.350,
+    0.600,
+    0.600,
+    0.600,
+    0.600,
+    0.600,
+    0.350, // space ! " # $ % & '
     0.400, 0.400, 0.600, 0.600, 0.350, 0.450, 0.350, 0.600, // ( ) * + , - . /
     0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, // 0 1 2 3 4 5 6 7
     0.600, 0.600, 0.350, 0.350, 0.600, 0.600, 0.600, 0.600, // 8 9 : ; < = > ?
@@ -152,7 +163,14 @@ class ApproximateTextMeasurer implements TextMeasurer {
   ];
 
   static const List<double> _recursiveBoldAdvances = [
-    0.300, 0.350, 0.600, 0.600, 0.600, 0.600, 0.600, 0.350, // space ! " # $ % & '
+    0.300,
+    0.350,
+    0.600,
+    0.600,
+    0.600,
+    0.600,
+    0.600,
+    0.350, // space ! " # $ % & '
     0.400, 0.400, 0.600, 0.600, 0.350, 0.450, 0.350, 0.600, // ( ) * + , - . /
     0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, 0.600, // 0 1 2 3 4 5 6 7
     0.600, 0.600, 0.350, 0.350, 0.600, 0.600, 0.600, 0.600, // 8 9 : ; < = > ?
@@ -168,7 +186,14 @@ class ApproximateTextMeasurer implements TextMeasurer {
 
   // Helvetica AFM advances (per mille of em) for ASCII 32..126, /1000.
   static const List<double> _asciiAdvances = [
-    0.278, 0.278, 0.355, 0.556, 0.556, 0.889, 0.667, 0.191, // space ! " # $ % & '
+    0.278,
+    0.278,
+    0.355,
+    0.556,
+    0.556,
+    0.889,
+    0.667,
+    0.191, // space ! " # $ % & '
     0.333, 0.333, 0.389, 0.584, 0.278, 0.333, 0.278, 0.278, // ( ) * + , - . /
     0.556, 0.556, 0.556, 0.556, 0.556, 0.556, 0.556, 0.556, // 0-7
     0.556, 0.556, 0.278, 0.278, 0.584, 0.584, 0.584, 0.556, // 8 9 : ; < = > ?

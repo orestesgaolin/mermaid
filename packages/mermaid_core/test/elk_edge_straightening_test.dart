@@ -94,6 +94,16 @@ void main() {
       }
     });
 
+    test('%%{init}%% turns it off as frontmatter does', () {
+      final routes = _routes(
+        _mermaid.render(
+          '%%{init: {"layout": "elk", "elk": {"straightenEdges": false}}}%%\n'
+          '$_diagram',
+        ),
+      );
+      expect(_hasTerminalJog(routes['edge_C_E_9']!), isTrue);
+    });
+
     test('keeps every other bend of the route', () {
       final before = _routes(_mermaid.render(_source(straighten: false)));
       final after = _routes(_mermaid.render(_source(straighten: true)));

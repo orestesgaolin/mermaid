@@ -7,6 +7,10 @@ import 'dart:math' as math;
 import '../geometry.dart';
 import 'scene.dart';
 
+/// Smallest rectangle that contains all [nodes], in scene coordinates.
+///
+/// Rotated text counts by its rotated bounds. Returns null when [nodes] has
+/// no painted content.
 Rect? sceneBounds(Iterable<SceneNode> nodes) {
   Rect? acc;
   for (final n in nodes) {
@@ -45,6 +49,7 @@ Map<String, Rect> _computeNodeBounds(RenderScene scene) {
   return Map.unmodifiable(result);
 }
 
+/// Bounds lookup for the nodes of a [RenderScene].
 extension RenderSceneBounds on RenderScene {
   /// Bounds of non-empty diagram-node groups, keyed by stable node id.
   ///
@@ -84,6 +89,9 @@ Rect _rotatedBounds(Rect r, double deg) {
   return Rect.fromCenter(r.center, w, h);
 }
 
+/// Axis-aligned bounds of [g] in scene coordinates.
+///
+/// Stroke width is not included. Path bounds cover the curve control points.
 Rect geometryBounds(ShapeGeometry g) => switch (g) {
   RectGeometry(:final rect) => rect,
   CircleGeometry(:final center, :final radius) => Rect.fromCenter(
