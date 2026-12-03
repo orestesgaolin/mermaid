@@ -79,27 +79,10 @@ class _ProviderLayout {
     if (graph.children.any((n) => n.isCompound)) {
       return _layoutHierarchy(graph);
     }
-    final run = switch (id) {
-      'fixed' => layoutFixed,
-      'box' => layoutBox,
-      'random' => (ElkGraph scope) => layoutRandom(
-        scope,
-        outgoingEdgeCount: identical(scope, input)
-            ? null
-            : _randomEdgeCount(scope),
-      ),
-      'force' => layoutForce,
-      'stress' => layoutStress,
-      'radial' => layoutRadial,
-      'vertiflex' => layoutVertiFlex,
-      'mrtree' => layoutMrTree,
-      'rectpacking' => layoutRectPacking,
-      'topdownpacking' => layoutTopdownPacking,
-      'disco' => layoutDisco,
-      'sporeOverlap' => layoutSporeOverlap,
-      'sporeCompaction' => layoutSporeCompaction,
-      _ => throw UnsupportedError('Unknown ELK algorithm: ${o.algorithm}'),
-    };
+    final run = _provider(id);
+    if (run == null) {
+      throw UnsupportedError('Unknown ELK algorithm: ${o.algorithm}');
+    }
     if (graph.children.isEmpty) {
       return ElkResult(
         width: graph.width,
@@ -121,11 +104,15 @@ class _ProviderLayout {
               entry.key: entry.value,
           'org.eclipse.elk.algorithm': underlying,
         };
-        final options = ElkLayoutOptions.fromElkJson(raw).copyWith(
-          padding: o.padding,
-          spacingNodeNode: o.spacingNodeNode,
-          direction: o.direction,
+        final options = o.copyWith(
+          algorithm: underlying,
+          rawOptions: raw,
+          padding: o.resolvedPadding,
         );
+        if (options.providerName != 'layered' &&
+            _provider(options.providerName) == null) {
+          return run(graph);
+        }
         if (options.providerName == id) {
           throw ArgumentError(
             '$id cannot use itself as the underlying provider',
@@ -143,30 +130,33 @@ class _ProviderLayout {
             expandLayeredHyperedges: graph.expandLayeredHyperedges,
           ),
         );
-        final positions = first.nodesById;
-        return run(
-          ElkGraph(
-            id: graph.id,
-            width: first.width,
-            height: first.height,
-            children: [
-              for (final n in graph.children)
-                sizedLeaf(
-                  n,
-                  positions[n.id]!.width,
-                  positions[n.id]!.height,
-                  x: positions[n.id]!.x,
-                  y: positions[n.id]!.y,
-                ),
-            ],
-            edges: graph.edges,
-            layoutOptions: o.copyWith(padding: options.resolvedPadding),
-          ),
-        );
+        return layoutSporeAfter(graph, first, grow: id == 'sporeOverlap');
       }
     }
     return run(graph);
   }
+
+  ElkResult Function(ElkGraph)? _provider(String id) => switch (id) {
+    'fixed' => layoutFixed,
+    'box' => layoutBox,
+    'random' => (ElkGraph scope) => layoutRandom(
+      scope,
+      outgoingEdgeCount: identical(scope, input)
+          ? null
+          : _randomEdgeCount(scope),
+    ),
+    'force' => layoutForce,
+    'stress' => layoutStress,
+    'radial' => layoutRadial,
+    'vertiflex' => layoutVertiFlex,
+    'mrtree' => layoutMrTree,
+    'rectpacking' => layoutRectPacking,
+    'topdownpacking' => layoutTopdownPacking,
+    'disco' => layoutDisco,
+    'sporeOverlap' => layoutSporeOverlap,
+    'sporeCompaction' => layoutSporeCompaction,
+    _ => null,
+  };
 
   bool _hasCustomProvider(List<ElkNode> nodes) => nodes.any(
     (n) =>

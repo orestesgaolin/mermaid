@@ -4,18 +4,31 @@ import '../api/result.dart';
 /// Expand public multi-endpoint edges into shared-port branches for the layered
 /// pipeline, then restore the public identity and sections in its result.
 class HyperedgeExpansion {
-  HyperedgeExpansion(ElkGraph input) {
+  /// Ordinary binary graphs enter the layered pipeline unchanged.
+  static HyperedgeExpansion? expandIfNeeded(ElkGraph input) {
+    bool containsBranches(List<ElkNode> nodes, List<ElkEdge> edges) =>
+        edges.any(
+          (edge) => edge.sources.length > 1 || edge.targets.length > 1,
+        ) ||
+        nodes.any(
+          (node) =>
+              node.isCompound && containsBranches(node.children, node.edges),
+        );
+    if (!containsBranches(input.children, input.edges)) return null;
+    if (!input.expandLayeredHyperedges) {
+      throw ArgumentError(
+        'Layered layout requires a single source and target.',
+      );
+    }
+    return HyperedgeExpansion._(input);
+  }
+
+  HyperedgeExpansion._(ElkGraph input) {
     final nodes = <String, ElkNode>{};
     final declaredPorts = <String>{};
     final used = <String>{};
     void scan(List<ElkNode> values, List<ElkEdge> edges) {
       for (final e in edges) {
-        if (!input.expandLayeredHyperedges &&
-            (e.sources.length > 1 || e.targets.length > 1)) {
-          throw ArgumentError(
-            'Layered layout requires a single source and target.',
-          );
-        }
         used.add(e.id);
       }
       for (final n in values) {
@@ -65,7 +78,7 @@ class HyperedgeExpansion {
             for (final source in edge.sources) {
               for (final target in edge.targets) {
                 final id = fresh();
-                originalId[id] = edge.id;
+                _branches[id] = (edge.id, source, target);
                 branches.add(
                   ElkEdge(
                     id: id,
@@ -128,14 +141,13 @@ class HyperedgeExpansion {
     );
   }
   late final ElkGraph graph;
-  final originalId = <String, String>{};
+  final _branches = <String, (String, String, String)>{};
   final syntheticPorts = <String>{};
 
   ElkResult restore(ElkResult result) {
-    if (originalId.isEmpty) return result;
     final groups = <String, List<ElkPositionedEdge>>{};
     for (final edge in result.edges) {
-      (groups[originalId[edge.id] ?? edge.id] ??= []).add(edge);
+      (groups[_branches[edge.id]?.$1 ?? edge.id] ??= []).add(edge);
     }
     List<ElkPositionedNode> clean(List<ElkPositionedNode> nodes) => [
       for (final n in nodes)
@@ -159,7 +171,20 @@ class HyperedgeExpansion {
         for (final entry in groups.entries)
           ElkPositionedEdge(
             id: entry.key,
-            sections: [for (final edge in entry.value) ...edge.sections],
+            sections: [
+              for (final edge in entry.value)
+                for (final section in edge.sections)
+                  if (_branches[edge.id] case (_, final source, final target))
+                    ElkEdgeSection(
+                      incomingShape: source,
+                      outgoingShape: target,
+                      startPoint: section.startPoint,
+                      endPoint: section.endPoint,
+                      bendPoints: section.bendPoints,
+                    )
+                  else
+                    section,
+            ],
             labels: [for (final edge in entry.value) ...edge.labels],
             junctionPoints: uniquePoints([
               for (final edge in entry.value) ...edge.junctionPoints,

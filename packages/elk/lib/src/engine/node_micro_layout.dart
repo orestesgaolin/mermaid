@@ -49,7 +49,6 @@ String _placement(ElkNode n) =>
 Map<ElkPort, (double, double)> _portMargins(
   List<ElkPort> ports,
   bool horizontal,
-  bool reserve,
   String placement,
   bool uniform,
   bool group,
@@ -63,7 +62,7 @@ Map<ElkPort, (double, double)> _portMargins(
   for (final (i, p) in ports.indexed) {
     final length = horizontal ? p.width : p.height;
     if (p.labels.isEmpty) continue;
-    if (reserve && !inside && !outside) {
+    if (!inside && !outside) {
       for (final l in p.labels) {
         final x = horizontal ? l.x : l.y;
         before[i] = math.max(before[i], -x);
@@ -72,7 +71,7 @@ Map<ElkPort, (double, double)> _portMargins(
           x + (horizontal ? l.width : l.height) - length,
         );
       }
-    } else if (reserve) {
+    } else {
       final labelSize = horizontal
           ? p.labels.map((l) => l.width).reduce(math.max)
           : _blockHeight(p.labels, labelGap);
@@ -126,8 +125,18 @@ ElkNode layoutNodeShapes(
     return parentOptions.option(key);
   }
 
-  double spacing(String k, double fallback) =>
-      double.tryParse('${localSpacing(k)}') ?? fallback;
+  double spacing(String key, double fallback) {
+    final value = localSpacing(key);
+    return value is num
+        ? value.toDouble()
+        : value == null
+        ? fallback
+        : double.tryParse('$value') ?? fallback;
+  }
+
+  late final portLabelX = spacing('spacing.labelPortHorizontal', 1);
+  late final portLabelY = spacing('spacing.labelPortVertical', 1);
+  late final nodeLabelGap = spacing('spacing.labelNode', 5);
   final labelGap = spacing('spacing.labelLabel', 0);
   final portGap = spacing('spacing.portPort', 10);
   final paddingOption = localSpacing('nodeLabels.padding');
@@ -136,7 +145,7 @@ ElkNode layoutNodeShapes(
       : ElkLayoutOptions.fromElkJson({
           'padding': paddingOption,
         }).resolvedPadding;
-  final labels = node.labels.toList();
+  final labels = node.labels;
   final groups = <String, List<ElkLabel>>{};
   final defaultPlacement = _placement(node);
   for (final l in labels) {
@@ -209,33 +218,27 @@ ElkNode layoutNodeShapes(
     }
     final ps = sides[s]!;
     final horizontal = _horizontal(s);
-    margins.addAll(
-      _portMargins(
-        ps,
-        horizontal,
-        reserve,
-        portPlacement,
-        sizeOptions.contains('UNIFORM_PORT_SPACING'),
-        groupLabels,
-        labelGap,
-        spacing(
-          horizontal
-              ? 'spacing.labelPortHorizontal'
-              : 'spacing.labelPortVertical',
-          1,
+    if (reserve && ps.isNotEmpty) {
+      margins.addAll(
+        _portMargins(
+          ps,
+          horizontal,
+          portPlacement,
+          sizeOptions.contains('UNIFORM_PORT_SPACING'),
+          groupLabels,
+          labelGap,
+          horizontal ? portLabelX : portLabelY,
         ),
-      ),
-    );
+      );
+    }
     double depth = 0;
     if (portPlacement.contains('INSIDE')) {
       for (final p in ps.where((p) => p.labels.isNotEmpty)) {
         depth = math.max(
           depth,
           horizontal
-              ? _blockHeight(p.labels, labelGap) +
-                    spacing('spacing.labelPortVertical', 1)
-              : p.labels.map((l) => l.width).reduce(math.max) +
-                    spacing('spacing.labelPortHorizontal', 1),
+              ? _blockHeight(p.labels, labelGap) + portLabelY
+              : p.labels.map((l) => l.width).reduce(math.max) + portLabelX,
         );
       }
     }
@@ -337,9 +340,9 @@ ElkNode layoutNodeShapes(
               0.0,
               (a, p) =>
                   a +
-                  margins[p]!.$1 +
+                  (margins[p]?.$1 ?? 0) +
                   (horizontal ? p.width : p.height) +
-                  margins[p]!.$2,
+                  (margins[p]?.$2 ?? 0),
             ) +
             portGap * gaps +
             start +
@@ -394,7 +397,7 @@ ElkNode layoutNodeShapes(
         (left || right) &&
         (place.contains('H_PRIORITY') || (!top && !bottom));
     final blockHeight = _blockHeight(e.value, labelGap);
-    final gap = spacing('spacing.labelNode', 5);
+    final gap = nodeLabelGap;
     double y;
     if (!inside && !onSide) {
       y = top ? -gap - blockHeight : height + gap;
@@ -438,9 +441,9 @@ ElkNode layoutNodeShapes(
       0.0,
       (a, p) =>
           a +
-          margins[p]!.$1 +
+          (margins[p]?.$1 ?? 0) +
           (horizontal ? p.width : p.height) +
-          margins[p]!.$2,
+          (margins[p]?.$2 ?? 0),
     );
     var align = alignment(side);
     if (ps.length == 1 && {'JUSTIFIED', 'DISTRIBUTED'}.contains(align)) {
@@ -477,7 +480,7 @@ ElkNode layoutNodeShapes(
               ? (node.width == 0 ? 0.0 : p.x / node.width * width)
               : (node.height == 0 ? 0.0 : p.y / node.height * height),
         ElkPortConstraints.fixedRatio => 0.0,
-        _ => offset + margins[p]!.$1,
+        _ => offset + (margins[p]?.$1 ?? 0),
       };
       final border = p.borderOffset;
       final x = horizontal
@@ -499,8 +502,8 @@ ElkNode layoutNodeShapes(
               ps.length >= 2 &&
               (ps.length == 2 || portPlacement.contains('SPACE_EFFICIENT')) &&
               !portPlacement.contains('ALWAYS_SAME_SIDE'));
-      final dx = spacing('spacing.labelPortHorizontal', 1);
-      final dy = spacing('spacing.labelPortVertical', 1);
+      final dx = portLabelX;
+      final dy = portLabelY;
       final h = _blockHeight(p.labels, labelGap);
       final above =
           side == ElkPortSide.north && !inside ||
@@ -554,9 +557,9 @@ ElkNode layoutNodeShapes(
         labels: output,
       );
       offset +=
-          margins[p]!.$1 +
+          (margins[p]?.$1 ?? 0) +
           (horizontal ? p.width : p.height) +
-          margins[p]!.$2 +
+          (margins[p]?.$2 ?? 0) +
           gap;
     }
     final inside = portPlacement.contains('INSIDE');
@@ -573,9 +576,9 @@ ElkNode layoutNodeShapes(
         inside,
         portPlacement.contains('SPACE_EFFICIENT'),
         width,
-        spacing('spacing.labelNode', 5),
-        spacing('spacing.labelPortHorizontal', 1),
-        spacing('spacing.labelPortVertical', 1),
+        nodeLabelGap,
+        portLabelX,
+        portLabelY,
         labelGap,
       );
     }

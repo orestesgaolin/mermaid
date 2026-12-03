@@ -95,8 +95,8 @@ ElkResult layeredLayout(ElkGraph graph) {
 }
 
 ElkResult _layeredLayout(ElkGraph graph) {
-  final expansion = HyperedgeExpansion(graph);
-  graph = expansion.graph;
+  final expansion = HyperedgeExpansion.expandIfNeeded(graph);
+  graph = expansion?.graph ?? graph;
   final dir = graph.layoutOptions.resolvedDirection;
   // Internal flow is always RIGHT; DOWN/UP transpose the axes, LEFT/UP mirror.
   final transpose = dir == ElkDirection.down || dir == ElkDirection.up;
@@ -127,7 +127,8 @@ ElkResult _layeredLayout(ElkGraph graph) {
     engine.extractRoot(root),
     graph.layoutOptions.resolvedPadding,
   );
-  final result = expansion.restore(engine.restoreUnplacedEdgeLabels(padded));
+  final labeled = engine.restoreUnplacedEdgeLabels(padded);
+  final result = expansion?.restore(labeled) ?? labeled;
   if (graph.layoutOptions.option('nodeSize.fixedGraphSize').toString() ==
       'true') {
     return ElkResult(
@@ -291,6 +292,7 @@ class _Engine {
   ) : _implicitPorts = ImplicitPortMerger(enabled: options.mergeEdges);
 
   final ImplicitPortMerger _implicitPorts;
+  static const _hasCommentBoxes = Property<bool>('hasCommentBoxes', false);
   final _layerPositions = <LNode, Map<String, Object>>{};
 
   final bool allowMixedHierarchyDirections;
@@ -404,26 +406,9 @@ class _Engine {
       lg.setProperty(cyclePreferredTarget, value);
     }
 
-    final orderedNodes = nodes.where(
-      (n) =>
-          n.layoutOptions
-              ?.option('layered.considerModelOrder.noModelOrder')
-              .toString() !=
-          'true',
-    );
-    lg.setProperty(cycleMaxModelOrder, orderedNodes.length);
     lg.setProperty(
       cycleEnforceGroupOrder,
       options.option('${groupPrefix}cbGroupOrderStrategy') == 'ENFORCED',
-    );
-    lg.setProperty(
-      cycleModelOrderGroups,
-      {
-        for (final n in orderedNodes)
-          ?int.tryParse(
-            '${n.layoutOptions?.option('${groupPrefix}cycleBreakingId')}',
-          ),
-      }.length,
     );
     if (options.option('${groupPrefix}cmGroupOrderStrategy')
         case final strategy?) {
@@ -524,27 +509,27 @@ class _Engine {
     // nested graph (push it down); everything else is owned at this level.
     final ownedHere = <ElkEdge>[];
     final perChild = <String, List<ElkEdge>>{};
-    for (final e in edges) {
-      ElkNode? owner;
-      for (final n in nodes) {
-        if (n.children.isEmpty) {
-          continue; // leaves can't own (self-loops stay here)
-        }
-        if (_endpointInSubtree(n, e.source) &&
-            _endpointInSubtree(n, e.target)) {
-          // An edge on one of the compound's own ports, or from the compound
-          // itself to one of its descendants, crosses the compound's border.
-          // Keep it at this level, where the compound node resolves.
-          final touchesBoundary =
-              e.source == n.id ||
-              e.target == n.id ||
-              n.ports.any((port) => port.id == e.source || port.id == e.target);
-          if (touchesBoundary) break;
-          owner = n;
-          break;
-        }
+    // Index descendants once per scope. The compound and its own ports
+    // are boundary endpoints and belong to this scope.
+    final compoundOwner = <String, ElkNode>{};
+    void indexDescendants(ElkNode node, ElkNode owner) {
+      compoundOwner[node.id] = owner;
+      for (final port in node.ports) {
+        compoundOwner[port.id] = owner;
       }
-      if (owner != null) {
+      for (final child in node.children) {
+        indexDescendants(child, owner);
+      }
+    }
+
+    for (final node in nodes) {
+      for (final child in node.children) {
+        indexDescendants(child, node);
+      }
+    }
+    for (final e in edges) {
+      final owner = compoundOwner[e.source];
+      if (owner != null && compoundOwner[e.target] == owner) {
         (perChild[owner.id] ??= []).add(e);
       } else {
         ownedHere.add(e);
@@ -626,43 +611,49 @@ class _Engine {
     final portNodeById = <String, LNode>{};
     _graphPortNode[lg] = portNodeById;
 
+    final groupIds = <int>{};
+    var orderedNodeCount = 0;
+    final commentGap =
+        double.tryParse('${options.option("spacing.commentComment")}') ??
+        options.spacingBaseValue / 2;
+    final commentNodeGap =
+        double.tryParse('${options.option("spacing.commentNode")}') ??
+        options.spacingBaseValue / 2;
     var localModelOrder = 0;
     for (final n in nodes) {
       final ln = LNode(lg)..identifier = n.id;
-      if (int.tryParse(
-            '${n.layoutOptions?.option('${groupPrefix}cycleBreakingId')}',
-          )
-          case final id?) {
-        ln.setProperty(cycleGroupId, id);
+      int? integerOption(String key) {
+        final value = n.layoutOptions?.option(key);
+        return value is int
+            ? value
+            : value == null
+            ? null
+            : int.tryParse('$value');
       }
-      if (int.tryParse(
-            '${n.layoutOptions?.option('${groupPrefix}crossingMinimizationId')}',
-          )
+
+      final groupId = integerOption('${groupPrefix}cycleBreakingId');
+      if (groupId != null) ln.setProperty(cycleGroupId, groupId);
+      if (integerOption('${groupPrefix}crossingMinimizationId')
           case final id?) {
         ln.setProperty(crossingGroupId, id);
       }
 
       if (n.layoutOptions?.option('commentBox').toString() == 'true') {
+        lg.setProperty(_hasCommentBoxes, true);
         ln.setProperty(commentBox, true);
       }
-      for (final (key, property) in [
-        ('spacing.commentComment', commentCommentSpacing),
-        ('spacing.commentNode', commentNodeSpacing),
-      ]) {
-        ln.setProperty(
-          property,
-          double.tryParse('${options.option(key)}') ??
-              options.spacingBaseValue / 2,
-        );
+      if (commentGap != commentCommentSpacing.defaultValue) {
+        ln.setProperty(commentCommentSpacing, commentGap);
       }
+      if (commentNodeGap != commentNodeSpacing.defaultValue) {
+        ln.setProperty(commentNodeSpacing, commentNodeGap);
+      }
+      final layerId = integerOption('layered.layering.layerId') ?? -1;
       _layerPositions[ln] = {
-        for (final key in [
-          'layered.layering.layerId',
-          'layered.crossingMinimization.positionId',
-        ])
-          key: int.tryParse('${n.layoutOptions?.option(key)}') ?? -1,
+        'layered.layering.layerId': layerId,
+        'layered.crossingMinimization.positionId':
+            integerOption('layered.crossingMinimization.positionId') ?? -1,
       };
-      final layerId = _layerPositions[ln]!['layered.layering.layerId'] as int;
       if (layerId != -1) ln.setProperty(cycleLayerId, layerId);
 
       importUnzippingOptions(ln, n.layoutOptions);
@@ -709,8 +700,7 @@ class _Engine {
         ln.setProperty(shapeInput, n);
         ln.setProperty(shapeOptions, options);
       }
-      if (int.tryParse('${n.layoutOptions?.option('partitioning.partition')}')
-          case final partition?) {
+      if (integerOption('partitioning.partition') case final partition?) {
         ln.setProperty(layerPartition, partition);
       }
       if (n.layoutOptions?.option('spacing.individual') case final Map values) {
@@ -758,6 +748,8 @@ class _Engine {
               ?.option('layered.considerModelOrder.noModelOrder')
               .toString() !=
           'true') {
+        orderedNodeCount++;
+        if (groupId != null) groupIds.add(groupId);
         ln.setProperty(
           modelOrder,
           hierarchyMode == _HierarchyMode.separateChildren
@@ -968,19 +960,25 @@ class _Engine {
     // Resolve the Dart API's node-ID references only after every node in this
     // graph has been built. References outside the current layer scope are
     // ignored by the crossing minimizer.
+    lg.setProperty(cycleMaxModelOrder, orderedNodeCount);
+    lg.setProperty(cycleModelOrderGroups, groupIds.length);
     for (final node in nodes) {
       final internal = byId[node.id]!;
-      internal.setProperty(inLayerSuccessors, [
-        // A node cannot follow itself; ignore that public reference.
-        for (final id in node.inLayerSuccessors)
-          if (id != node.id && byId[id] != null) byId[id]!,
-      ]);
-      internal.setProperty(barycenterAssociates, [
-        // A self-reference contributes no additional incident edges. Keep the
-        // Dart input convention when constructing ELK's association list.
-        for (final id in node.barycenterAssociates)
-          if (id != node.id && byId[id] != null) byId[id]!,
-      ]);
+      if (node.inLayerSuccessors.isNotEmpty) {
+        internal.setProperty(inLayerSuccessors, [
+          // A node cannot follow itself; ignore that public reference.
+          for (final id in node.inLayerSuccessors)
+            if (id != node.id && byId[id] != null) byId[id]!,
+        ]);
+      }
+      if (node.barycenterAssociates.isNotEmpty) {
+        internal.setProperty(barycenterAssociates, [
+          // A self-reference contributes no additional incident edges. Keep the
+          // Dart input convention when constructing ELK's association list.
+          for (final id in node.barycenterAssociates)
+            if (id != node.id && byId[id] != null) byId[id]!,
+        ]);
+      }
     }
 
     // Resolve edges. An edge belongs to the graph that directly contains both
@@ -993,8 +991,14 @@ class _Engine {
     // backward (the far endpoint's cluster lays out on the opposite side). The
     // external-port side is chosen from this so back-edges attach to the border
     // facing their far endpoint instead of cutting through the cluster.
-    final childRank = _coarseChildRanks(nodes, byId, portNodeById, ownedHere);
-    for (final e in ownedHere) {
+    late final childRank = _coarseChildRanks(
+      nodes,
+      byId,
+      portNodeById,
+      ownedHere,
+    );
+    final publicNodeById = {for (final node in nodes) node.id: node};
+    for (final (declarationOrder, e) in ownedHere.indexed) {
       if (e.labels.any((label) => label.preservedPosition != null)) {
         _edgesWithUnplacedLabels[e.id] = (e, lg);
       }
@@ -1008,7 +1012,7 @@ class _Engine {
       }
       if (sn == tn) {
         final node = byId[sn];
-        final childElk = nodes.firstWhere((candidate) => candidate.id == sn);
+        final childElk = publicNodeById[sn]!;
         var sourceBoundary = node == null
             ? null
             : declaredPortsById[node]?[e.source];
@@ -1056,7 +1060,7 @@ class _Engine {
             innerEndpoint,
             !boundaryIsSource,
             chain,
-            declarationOrder: ownedHere.indexOf(e),
+            declarationOrder: declarationOrder,
             outerPort: sourceBoundary ?? targetBoundary,
           );
           if (chain.isNotEmpty) {
@@ -1169,7 +1173,7 @@ class _Engine {
           );
           final le = LEdge()
             ..identifier = e.id
-            ..setProperty(edgeModelOrder, ownedHere.indexOf(e));
+            ..setProperty(edgeModelOrder, declarationOrder);
           if (e.crossingGroupId != 0) {
             le.setProperty(crossingGroupId, e.crossingGroupId);
           }
@@ -1184,8 +1188,8 @@ class _Engine {
       }
       final ln = byId[sn]!;
       final rn = byId[tn]!;
-      final sChildElk = nodes.firstWhere((n) => n.id == sn);
-      final tChildElk = nodes.firstWhere((n) => n.id == tn);
+      final sChildElk = publicNodeById[sn]!;
+      final tChildElk = publicNodeById[tn]!;
 
       if (_crossesSeparateBoundary(ln, sChildElk, e.source) ||
           _crossesSeparateBoundary(rn, tChildElk, e.target)) {
@@ -1203,31 +1207,35 @@ class _Engine {
       // Backward when the target's cluster ranks before the source's — the LCA
       // segment will travel "up" the flow, so both ends attach to the border
       // facing the other endpoint.
-      final backward = (childRank[tn] ?? 0) < (childRank[sn] ?? 0);
-      final sp = _endpointPort(
-        ln,
-        sChildElk,
-        e.source,
-        true,
-        srcSegs,
-        backward: backward,
-        declarationOrder: ownedHere.indexOf(e),
-      );
-      final tp = _endpointPort(
-        rn,
-        tChildElk,
-        e.target,
-        false,
-        tgtSegs,
-        backward: backward,
-        declarationOrder: ownedHere.indexOf(e),
-      );
+      late final backward = (childRank[tn] ?? 0) < (childRank[sn] ?? 0);
+      final sp =
+          declaredPortsById[ln]?[e.source] ??
+          _endpointPort(
+            ln,
+            sChildElk,
+            e.source,
+            true,
+            srcSegs,
+            backward: backward,
+            declarationOrder: declarationOrder,
+          );
+      final tp =
+          declaredPortsById[rn]?[e.target] ??
+          _endpointPort(
+            rn,
+            tChildElk,
+            e.target,
+            false,
+            tgtSegs,
+            backward: backward,
+            declarationOrder: declarationOrder,
+          );
 
       if (sp == null || tp == null) continue;
 
       final le = LEdge()
         ..identifier = e.id
-        ..setProperty(edgeModelOrder, ownedHere.indexOf(e));
+        ..setProperty(edgeModelOrder, declarationOrder);
       if (e.crossingGroupId != 0) {
         le.setProperty(crossingGroupId, e.crossingGroupId);
       }
@@ -1675,17 +1683,6 @@ class _Engine {
     return null;
   }
 
-  /// Whether [endpoint] names [node] itself, one of its ports, or any
-  /// descendant node/port — i.e. the endpoint lies within [node]'s subtree.
-  /// Used by LCA edge assignment.
-  bool _endpointInSubtree(ElkNode node, String endpoint) {
-    if (node.id == endpoint) return true;
-    for (final p in node.ports) {
-      if (p.id == endpoint) return true;
-    }
-    return _containsDescendant(node, endpoint);
-  }
-
   /// Whether [endpoint] names a descendant node or port of [node] (excluding
   /// [node] itself, which is handled by the direct-hit check).
   bool _containsDescendant(ElkNode node, String endpoint) {
@@ -1722,7 +1719,7 @@ class _Engine {
   /// the hierarchy before any placement happens.
   List<ILayoutProcessor> _preCrossminProcessors(LGraph graph) => [
     // self-loops detached before everything else
-    CommentPreprocessor(),
+    if (graph.getProperty(_hasCommentBoxes)) CommentPreprocessor(),
     SelfLoopPreProcessor(),
     // before P1
     if (_partitioned(graph)) PartitionPreprocessor(),
@@ -1807,7 +1804,7 @@ class _Engine {
       'SPLINES' => SplineSelfLoopRouter(),
       _ => null,
     }),
-    CommentNodeMarginCalculator(),
+    if (graph.getProperty(_hasCommentBoxes)) CommentNodeMarginCalculator(),
     if (_hasEndLabels(graph)) EndLabelPreprocessor(),
 
     InLayerConstraintProcessor(),
@@ -1857,7 +1854,7 @@ class _Engine {
     },
     // after P5: extract label positions, then rejoin
     // long-edge/label dummies and restore reversed edges.
-    CommentPostprocessor(),
+    if (graph.getProperty(_hasCommentBoxes)) CommentPostprocessor(),
     if (_orthogonalStages(graph) && _hasExternalPorts(graph))
       HierarchicalPortOrthogonalEdgeRouter(),
     if (_orthogonalStages(graph)) HypernodesProcessor(),
@@ -3208,7 +3205,8 @@ class _Engine {
             in le.getProperty(junctionPoints)?.points ?? <KVector>[])
           at(point.x, point.y),
       ];
-      if (_crossSegmentEdges.contains(le) || _parentEndpointSegments.contains(le)) {
+      if (_crossSegmentEdges.contains(le) ||
+          _parentEndpointSegments.contains(le)) {
         _crossSegmentJunctions[le] = junctions;
       }
       if (_crossSegmentEdges.contains(le)) {
@@ -3252,14 +3250,21 @@ class _Engine {
       final points = _crossSegmentJunctions[edge];
       if (points == null || points.isEmpty) continue;
       for (final candidate in [
-        ...edge.source!.outgoingEdges, ...edge.target!.incomingEdges,
+        ...edge.source!.outgoingEdges,
+        ...edge.target!.incomingEdges,
       ]) {
         if (_parentEndpointSegments.contains(candidate)) continue;
         final path = _crossSegmentPoints[candidate];
         if (path == null || path.length < 3) continue;
         for (final junction in List.of(points)) {
-          if (path.skip(1).take(path.length-2).any((bend) =>
-              (bend.x-junction.x).abs() <= 1e-6 && (bend.y-junction.y).abs() <= 1e-6)) {
+          if (path
+              .skip(1)
+              .take(path.length - 2)
+              .any(
+                (bend) =>
+                    (bend.x - junction.x).abs() <= 1e-6 &&
+                    (bend.y - junction.y).abs() <= 1e-6,
+              )) {
             (_crossSegmentJunctions[candidate] ??= []).add(junction);
             points.remove(junction);
           }

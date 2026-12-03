@@ -9,14 +9,95 @@ import '../layered/java_random.dart';
 import 'flat_layout.dart';
 import 'node_micro_layout.dart' show edgeEndLabels, nodeShapeMargins;
 import 'provider_geometry.g.dart';
+import 'sized_leaf.dart';
 
 typedef _Vector = math.Point<double>;
 
 ElkResult layoutSporeOverlap(ElkGraph graph) => _Spore(graph).layout(true);
 ElkResult layoutSporeCompaction(ElkGraph graph) => _Spore(graph).layout(false);
 
+/// SPOrE moves nodes laid out by the first provider. Labels and ports keep
+/// their measured geometry and participate in overlap and margin calculations.
+ElkResult layoutSporeAfter(
+  ElkGraph graph,
+  ElkResult first, {
+  required bool grow,
+}) {
+  final placed = {for (final node in first.children) node.id: node};
+  final edges = {for (final edge in first.edges) edge.id: edge};
+  ElkLabel label(
+    ElkPositionedLabel l, [
+    ElkEdgeLabelPlacement placement = ElkEdgeLabelPlacement.center,
+  ]) => ElkLabel(
+    text: l.text,
+    x: l.x,
+    y: l.y,
+    width: l.width,
+    height: l.height,
+    placement: placement,
+  );
+  ElkNode node(ElkNode n) {
+    final p = placed[n.id];
+    if (p == null) return n;
+    final sides = {for (final port in n.ports) port.id: port.side};
+    return sizedLeaf(
+      n,
+      p.width,
+      p.height,
+      x: p.x,
+      y: p.y,
+      labels: p.labels.map((l) => label(l)).toList(),
+      ports: [
+        for (final port in p.ports)
+          ElkPort(
+            id: port.id,
+            side: sides[port.id],
+            x: port.x,
+            y: port.y,
+            width: port.width,
+            height: port.height,
+            labels: port.labels.map((l) => label(l)).toList(),
+          ),
+      ],
+    );
+  }
+
+  List<ElkLabel> edgeLabels(ElkEdge edge) {
+    final positioned = edges[edge.id]?.labels;
+    if (positioned == null || positioned.length != edge.labels.length) {
+      return edge.labels;
+    }
+    return [
+      for (final (i, l) in positioned.indexed)
+        label(l, edge.labels[i].placement),
+    ];
+  }
+
+  final positioned = ElkGraph(
+    id: graph.id,
+    width: first.width,
+    height: first.height,
+    layoutOptions: graph.layoutOptions,
+    children: graph.children.map(node).toList(),
+    edges: [
+      for (final e in graph.edges)
+        ElkEdge(
+          id: e.id,
+          sources: e.sources,
+          targets: e.targets,
+          labels: edgeLabels(e),
+        ),
+    ],
+  );
+  return _Spore(positioned, {
+    for (final n in first.children)
+      if (n.computedLayoutOptions.isNotEmpty) n.id: n.computedLayoutOptions,
+  }).layout(grow);
+}
+
 class _Spore {
-  _Spore(this.graph);
+  _Spore(this.graph, [this.computedNodeOptions = const {}]);
+  final Map<String, Map<String, Object>> computedNodeOptions;
   final ElkGraph graph;
   late final spacing = graph.layoutOptions.spacingNodeNode ?? 8;
   late final nodes = graph.children;
@@ -326,6 +407,7 @@ class _Spore {
         for (var i = 0; i < nodes.length; i++)
           ElkPoint(bounds[i].x, bounds[i].y),
       ],
+      computedNodeOptions: computedNodeOptions,
       routeToPortOwner: true,
       translateEdgeLabels: true,
     );

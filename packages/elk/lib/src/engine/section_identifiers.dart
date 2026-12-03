@@ -1,6 +1,7 @@
 import 'dart:math' show Random;
 
 import '../api/graph.dart';
+import '../api/options.dart';
 import '../api/result.dart';
 
 /// The ELK JSON exporter assigns section IDs in preorder of edge containers.
@@ -11,61 +12,14 @@ ElkResult assignSectionIdentifiers(
   String provider,
 ) {
   if (!result.edges.any((e) => e.sections.isNotEmpty)) return result;
-  final inputEdges = <ElkEdge>[],
-      parents = <String, String>{},
-      owners = <String, String>{input.id: input.id};
-  final containers = <String, String>{input.id: provider};
-  void index(String id, List<ElkNode> nodes, List<ElkEdge> edges) {
-    inputEdges.addAll(edges);
-    for (final n in nodes) {
-      parents[n.id] = id;
-      owners[n.id] = n.id;
-      for (final p in n.ports) {
-        owners[p.id] = n.id;
-      }
-      if (n.isCompound) {
-        containers[n.id] = n.layoutOptions?.providerName ?? 'layered';
-        index(n.id, n.children, n.edges);
-      }
-    }
-  }
-
-  for (final p in input.ports) {
-    owners[p.id] = input.id;
-  }
-  index(input.id, input.children, input.edges);
-  final grouped = <String, List<ElkEdge>>{};
-  for (final e in inputEdges) {
-    final ids = {
-      for (final id in [...e.sources, ...e.targets]) owners[id] ?? input.id,
-    };
-    if (ids.isEmpty) continue;
-    var common = ids.first;
-    if (ids.length == 1) {
-      common = parents[common] ?? input.id;
-    } else {
-      for (final id in ids.skip(1)) {
-        final ancestors = <String>{};
-        for (String? cursor = common; cursor != null; cursor = parents[cursor]) {
-          ancestors.add(cursor);
-        }
-        var cursor = id;
-        while (!ancestors.contains(cursor)) {
-          cursor = parents[cursor] ?? input.id;
-        }
-        common = cursor;
-      }
-    }
-    (grouped[common] ??= []).add(e);
-  }
   final output = {for (final e in result.edges) e.id: e};
   final used = <String>{};
   var next = 0;
-  for (final container in containers.entries) {
-    for (final e in grouped[container.key] ?? const <ElkEdge>[]) {
+  for (final (algorithm, edges) in _containerEdges(input, provider)) {
+    for (final e in edges) {
       final positioned = output[e.id];
       if (positioned == null || positioned.sections.isEmpty) continue;
-      final layered = container.value == 'layered' && !e.noLayout;
+      final layered = algorithm == 'layered' && !e.noLayout;
       final sections = <ElkEdgeSection>[];
       for (final (index, s) in positioned.sections.indexed) {
         final original = index < e.sections.length ? e.sections[index] : null;
@@ -79,8 +33,12 @@ ElkResult assignSectionIdentifiers(
         sections.add(
           ElkEdgeSection(
             id: id,
-            incomingShape: layered ? e.sources.first : original?.incomingShape,
-            outgoingShape: layered ? e.targets.first : original?.outgoingShape,
+            incomingShape: layered
+                ? (s.incomingShape ?? e.sources.first)
+                : original?.incomingShape,
+            outgoingShape: layered
+                ? (s.outgoingShape ?? e.targets.first)
+                : original?.outgoingShape,
             startPoint: s.startPoint,
             endPoint: s.endPoint,
             bendPoints: s.bendPoints,
@@ -104,4 +62,94 @@ ElkResult assignSectionIdentifiers(
     ports: result.ports,
     edges: [for (final e in result.edges) output[e.id]!],
   );
+}
+
+/// Containers are visited in declaration order. A self-loop belongs to the
+/// node's parent. Other edges belong to their endpoints' common ancestor.
+Iterable<(String, List<ElkEdge>)> _containerEdges(
+  ElkGraph graph,
+  String provider,
+) sync* {
+  // SPOrE reuses a layered prelayout's sections when it straightens the routes.
+  String sectionProvider(String id, ElkLayoutOptions? options) =>
+      (id == 'sporeOverlap' || id == 'sporeCompaction') &&
+          const {
+            'layered',
+            'elk.layered',
+            'org.eclipse.elk.layered',
+          }.contains(options?.option('underlyingLayoutAlgorithm'))
+      ? 'layered'
+      : id;
+
+  final rootProvider = sectionProvider(provider, graph.layoutOptions);
+  if (!graph.children.any((n) => n.isCompound)) {
+    yield (rootProvider, graph.edges);
+    return;
+  }
+  final root = _Owner.root();
+  final owners = {
+    graph.id: root,
+    for (final port in graph.ports) port.id: root,
+  };
+  final containers = [(root, rootProvider)];
+  final declared = <ElkEdge>[];
+  void index(_Owner scope, List<ElkNode> nodes, List<ElkEdge> edges) {
+    declared.addAll(edges);
+    for (final node in nodes) {
+      final owner = _Owner.child(scope);
+      owners[node.id] = owner;
+      for (final port in node.ports) {
+        owners[port.id] = owner;
+      }
+      if (node.isCompound) {
+        final options = node.layoutOptions;
+        containers.add((
+          owner,
+          sectionProvider(options?.providerName ?? 'layered', options),
+        ));
+        index(owner, node.children, node.edges);
+      }
+    }
+  }
+
+  index(root, graph.children, graph.edges);
+  final grouped = <_Owner, List<ElkEdge>>{};
+  for (final edge in declared) {
+    _Owner? first, common;
+    var sameOwner = true;
+    for (final endpoint in [...edge.sources, ...edge.targets]) {
+      final owner = owners[endpoint] ?? root;
+      first ??= owner;
+      if (owner != first) sameOwner = false;
+      common = common == null ? owner : _commonAncestor(common, owner);
+    }
+    if (common == null) continue;
+    final scope = sameOwner ? common.parent ?? root : common;
+    (grouped[scope] ??= []).add(edge);
+  }
+  for (final (scope, algorithm) in containers) {
+    if (grouped[scope] case final edges?) yield (algorithm, edges);
+  }
+}
+
+/// Track the actual node ancestry. A child can share the input graph's ID.
+class _Owner {
+  _Owner.root() : parent = null, depth = 0;
+  _Owner.child(_Owner owner) : parent = owner, depth = owner.depth + 1;
+  final _Owner? parent;
+  final int depth;
+}
+
+_Owner _commonAncestor(_Owner left, _Owner right) {
+  while (left.depth > right.depth) {
+    left = left.parent!;
+  }
+  while (right.depth > left.depth) {
+    right = right.parent!;
+  }
+  while (left != right) {
+    left = left.parent!;
+    right = right.parent!;
+  }
+  return left;
 }

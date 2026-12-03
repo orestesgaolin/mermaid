@@ -2,6 +2,36 @@ import 'package:elk/elk.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test(
+    'a child named root routes beside a compound and keeps its section ID',
+    () {
+      final graph = ElkGraph(
+        layoutOptions: const ElkLayoutOptions(direction: ElkDirection.right),
+        children: [
+          ElkNode(id: 'root', width: 30, height: 20),
+          ElkNode(
+            id: 'group',
+            children: [ElkNode(id: 'inner', width: 20, height: 20)],
+          ),
+        ],
+        edges: [
+          ElkEdge(id: 'edge', sources: ['root'], targets: ['group']),
+        ],
+      );
+      for (final layout in [const ElkLayered().layout, const Elk().layout]) {
+        final result = layout(graph);
+        final section = result.edges.single.sections.single;
+        final source = result.nodesById['root']!;
+        final target = result.nodesById['group']!;
+        expect(section.id, 's0');
+        expect(section.incomingShape, 'root');
+        expect(section.outgoingShape, 'group');
+        expect(section.startPoint.x, closeTo(source.x + source.width, 1e-8));
+        expect(section.endPoint.x, closeTo(target.x, 1e-8));
+      }
+    },
+  );
+
   group('Phase 3 — hierarchy / clusters', () {
     test('children are placed inside the parent cluster rect', () {
       final res = const ElkLayered().layout(ElkGraph(

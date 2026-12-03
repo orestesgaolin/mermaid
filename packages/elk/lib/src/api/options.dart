@@ -4,6 +4,26 @@
 /// `elk.layered.nodePlacement.bk.fixedAlignment`).
 library;
 
+import 'dart:collection';
+
+/// ELK JSON is immutable after import. Resolve its three option spellings
+/// once while retaining the original keys for serialization and inspection.
+class _JsonOptions extends UnmodifiableMapView<String, dynamic> {
+  _JsonOptions(Map<String, dynamic> input)
+    : resolved = Map.of(input),
+      super(Map.of(input)) {
+    for (final prefix in ['elk.', 'org.eclipse.elk.']) {
+      for (final entry in input.entries) {
+        if (entry.value != null && entry.key.startsWith(prefix)) {
+          resolved[entry.key.substring(prefix.length)] = entry.value;
+        }
+      }
+    }
+  }
+
+  final Map<String, dynamic> resolved;
+}
+
 /// Primary flow direction of the layout.
 enum ElkDirection {
   down,
@@ -201,10 +221,11 @@ class ElkLayoutOptions {
   final bool preserveUnplacedNodeLabels;
 
   /// Reads a provider property, giving the fully qualified name precedence.
-  Object? option(String key) =>
-      rawOptions["org.eclipse.elk.$key"] ??
-      rawOptions["elk.$key"] ??
-      rawOptions[key];
+  Object? option(String key) {
+    final raw = rawOptions;
+    if (raw is _JsonOptions) return raw.resolved[key];
+    return raw['org.eclipse.elk.$key'] ?? raw['elk.$key'] ?? raw[key];
+  }
 
   /// Explicit padding of this graph or compound node, or null.
   ///
@@ -216,7 +237,7 @@ class ElkLayoutOptions {
   ElkPadding get resolvedPadding {
     if (padding case final value?) return value;
     if (providerName == 'layered') return const ElkPadding();
-    final inset = _providerPadding(providerName);
+    final inset = _layoutPadding(providerName, option);
     return ElkPadding(top: inset, left: inset, right: inset, bottom: inset);
   }
 
@@ -394,8 +415,8 @@ class ElkLayoutOptions {
       _ => ElkFixedAlignment.none,
     };
     // Full identifiers win when an input supplies more than one alias.
-    Object? option(String key) =>
-        m['org.eclipse.elk.$key'] ?? m['elk.$key'] ?? m[key];
+    final raw = _JsonOptions(m);
+    Object? option(String key) => raw.resolved[key];
     Object? layeredOption(String key) => option('layered.$key');
     final directionValue = option('direction');
     final hierarchyValue = option('hierarchyHandling');
@@ -413,19 +434,17 @@ class ElkLayoutOptions {
 
     final algorithm = option('algorithm')?.toString() ?? 'layered';
     final provider = _providerName(algorithm);
-    final underlying = switch (provider) {
-      'sporeOverlap' ||
-      'sporeCompaction' => option('underlyingLayoutAlgorithm'),
-      'disco' => option('disco.componentCompaction.componentLayoutAlgorithm'),
-      _ => null,
-    };
-    final defaultPadding = _providerPadding(
-      underlying == null ? provider : _providerName(underlying.toString()),
-    );
+    final defaultPadding = _layoutPadding(provider, option);
     final ratio = asNum(option('aspectRatio')) ?? _providerRatio(provider);
+    final underlying = option('underlyingLayoutAlgorithm');
+    final mrTree =
+        provider == 'mrtree' ||
+        ((provider == 'sporeOverlap' || provider == 'sporeCompaction') &&
+            underlying != null &&
+            _providerName(underlying.toString()) == 'mrtree');
     return ElkLayoutOptions(
       algorithm: algorithm,
-      rawOptions: Map.unmodifiable(m),
+      rawOptions: raw,
       preserveUnplacedNodeLabels: true,
       padding: option('padding') == null
           ? ElkPadding(
@@ -437,7 +456,7 @@ class ElkLayoutOptions {
           : ElkPadding._fromJson(option('padding')),
       direction: directionValue == null || directionValue == 'UNDEFINED'
           ? (root
-                ? (provider != "mrtree" && ratio >= 1
+                ? (!mrTree && ratio >= 1
                       ? ElkDirection.right
                       : ElkDirection.down)
                 : null)
@@ -733,10 +752,30 @@ double _providerRatio(String id) => switch (id) {
   _ => 1.6,
 };
 
-double _providerPadding(String id) => switch (id) {
+double _layoutPadding(String provider, Object? Function(String) option) {
+  final underlying = switch (provider) {
+    'sporeOverlap' || 'sporeCompaction' => option('underlyingLayoutAlgorithm'),
+    'disco' => option('disco.componentCompaction.componentLayoutAlgorithm'),
+    _ => null,
+  };
+  final paddingProvider = underlying == null
+      ? provider
+      : _providerName(underlying.toString());
+  // Layered and DisCo leave the SPOrE container's original inset in place.
+  return switch ((provider, paddingProvider)) {
+    ('sporeOverlap' || 'sporeCompaction', 'layered' || 'disco') => 8.0,
+    _ => _providerPadding(
+      paddingProvider,
+      fallback: _providerPadding(provider),
+    ),
+  };
+}
+
+double _providerPadding(String id, {double fallback = 12}) => switch (id) {
   'force' || 'stress' => 50.0,
   'mrtree' => 20.0,
   'sporeOverlap' || 'sporeCompaction' => 8.0,
   'box' || 'random' || 'fixed' || 'rectpacking' => 15.0,
-  _ => 12.0,
+  'layered' || 'disco' || 'vertiflex' || 'radial' || 'topdownpacking' => 12.0,
+  _ => fallback,
 };
