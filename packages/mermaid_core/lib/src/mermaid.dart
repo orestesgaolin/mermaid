@@ -45,7 +45,12 @@ import 'text/text_measurer.dart';
 import 'defaults.dart';
 import 'theme/theme.dart';
 
+/// Entry point that turns diagram source into a [RenderScene].
+///
+/// Holds the settings shared by every diagram it lays out: the text measurer,
+/// the app theme, and the default appearance and layout engine.
 class Mermaid {
+  /// Creates a renderer that measures text with [measurer].
   const Mermaid({
     required this.measurer,
     this.theme,
@@ -53,6 +58,8 @@ class Mermaid {
     this.layout = MermaidLayout.standard,
   });
 
+  /// Measures text during layout. It must match the backend that paints the
+  /// scene, or labels will not fit their shapes.
   final TextMeasurer measurer;
 
   /// The theme every diagram starts from, like `mermaid.initialize({theme})`.
