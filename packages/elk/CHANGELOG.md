@@ -3,6 +3,11 @@
 - Route an edge between a compound node and one of its own descendants, as
   elkjs does: from the compound's border to the descendant (or back) inside
   the compound. Before, such edges got no route.
+- An edge that ends on a compound node itself, in a compound that other
+  edges cross, gets an external-port dummy as in ELK's
+  `CompoundGraphPreprocessor`. Its port is spaced beside the other border
+  crossings on that side; before, it sat in the middle of the side and could
+  overlap them.
 
 ## 0.4.0
 
