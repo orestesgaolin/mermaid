@@ -114,6 +114,9 @@ ElkResult _layeredLayout(ElkGraph graph) {
       : _HierarchyMode.separateChildren;
 
   // Build the (possibly hierarchical) LGraph; lay it out.
+  if (graph.children.any((node) => node.isCompound)) {
+    engine.noteHierarchyCrossings(graph.children, graph.edges);
+  }
   final root = engine.buildGraph(
     graph.children,
     graph.edges,
@@ -378,6 +381,50 @@ class _Engine {
   /// edges/children never overlap the title. Keyed by the compound [LNode].
   final Map<LNode, double> _compoundBand = {};
   final Map<LNode, ElkPadding> _compoundPadding = {};
+
+  /// Compounds with an edge through their border: one endpoint inside the
+  /// compound and the other outside it or on the compound itself. ELK gives
+  /// such a nested graph `EXTERNAL_PORTS`, and then every port of the
+  /// compound gets an external-port dummy (`CompoundGraphPreprocessor`).
+  final Set<String> _crossedCompounds = {};
+
+  /// Fills [_crossedCompounds] from every edge of the input graph.
+  void noteHierarchyCrossings(List<ElkNode> roots, List<ElkEdge> rootEdges) {
+    final parentOf = <String, String>{};
+    final portOwner = <String, String>{};
+    final edges = [...rootEdges];
+    void walk(ElkNode node) {
+      for (final port in node.ports) {
+        portOwner[port.id] = node.id;
+      }
+      edges.addAll(node.edges);
+      for (final child in node.children) {
+        parentOf[child.id] = node.id;
+        walk(child);
+      }
+    }
+
+    roots.forEach(walk);
+    Set<String> ancestors(String endpoint) => {
+      for (
+        var p = parentOf[portOwner[endpoint] ?? endpoint];
+        p != null;
+        p = parentOf[p]
+      )
+        p,
+    };
+
+    for (final edge in edges) {
+      for (final source in edge.sources) {
+        for (final target in edge.targets) {
+          final a = ancestors(source), b = ancestors(target);
+          _crossedCompounds
+            ..addAll(a.difference(b))
+            ..addAll(b.difference(a));
+        }
+      }
+    }
+  }
 
   /// Builds an [LGraph] from a level's [nodes] and [edges]. Compound children
   /// recurse into a [LNode.nestedGraph]. Edges are placed in the graph that
@@ -1453,6 +1500,24 @@ class _Engine {
 
     final isChildItself =
         childElk.id == endpoint || childElk.ports.any((p) => p.id == endpoint);
+    // An edge on a compound node itself, where the compound has edges
+    // through its border: ELK gives every port of such a compound an
+    // external-port dummy in the nested graph, so this port is placed beside
+    // the other border crossings on its side.
+    final nestedOfChild = childLn.nestedGraph;
+    if (childElk.id == endpoint &&
+        nestedOfChild != null &&
+        _hierarchyByGraph[nestedOfChild] == _HierarchyMode.includeChildren &&
+        _crossedCompounds.contains(endpoint)) {
+      return _externalPortPair(
+        childLn,
+        nestedOfChild,
+        clusterSide,
+        useFirst,
+        outerPort,
+        insideConnection: false,
+      ).$1;
+    }
     if (isChildItself) {
       return _resolveOrCreatePort(
         childLn,
@@ -1513,6 +1578,50 @@ class _Engine {
       return port;
     }
 
+    final (p, dPort) = _externalPortPair(
+      childLn,
+      nested,
+      clusterSide,
+      useFirst,
+      outerPort,
+    );
+
+    // Inner segment connecting the real node to the boundary dummy.
+    final seg = LEdge()..setProperty(edgeModelOrder, declarationOrder);
+    if (isSource) {
+      seg.source = innerPort;
+      seg.target = dPort;
+    } else {
+      seg.source = dPort;
+      seg.target = innerPort;
+    }
+    if (share) _sharedBoundary[key] = (p, seg);
+    if (outerPort != null) _parentEndpointSegments.add(seg);
+    edgesByGraph[nested]!['__seg${_segCounter++}'] = seg;
+    if (isSource) {
+      segs
+        ..addAll(childSegs)
+        ..add(seg);
+    } else {
+      segs
+        ..add(seg)
+        ..addAll(childSegs);
+    }
+    return p;
+  }
+
+  /// Creates the external port on compound [childLn] and its external-port
+  /// dummy inside [nested] (ELK `createExternalPortDummy`). Returns the outer
+  /// port and the dummy's inward-facing port. [insideConnection] is false
+  /// for a port whose edge ends on the compound itself.
+  (LPort, LPort) _externalPortPair(
+    LNode childLn,
+    LGraph nested,
+    PortSide clusterSide,
+    bool useFirst,
+    LPort? outerPort, {
+    bool insideConnection = true,
+  }) {
     // External port on the cluster + external-port dummy inside the nested graph.
     // Determine the parent-facing side before port preprocessing. The inner
     // dummy is laid out in the child's frame, which can run on a different axis.
@@ -1605,35 +1714,16 @@ class _Engine {
         p,
         d,
         clusterSide == PortSide.east,
-        declaredSide: outerPort?.side,
-        borderOffset: outerPort == null
+        // Without an inner edge, processors leave the dummy port's side
+        // unset, so name the border here. The edge ends on the border.
+        declaredSide: insideConnection ? outerPort?.side : clusterSide,
+        borderOffset: outerPort == null && insideConnection
             ? _scopeOptions[nested]!.resolvedEdgeEdge / 2
             : 0,
       ),
     );
 
-    // Inner segment connecting the real node to the boundary dummy.
-    final seg = LEdge()..setProperty(edgeModelOrder, declarationOrder);
-    if (isSource) {
-      seg.source = innerPort;
-      seg.target = dPort;
-    } else {
-      seg.source = dPort;
-      seg.target = innerPort;
-    }
-    if (share) _sharedBoundary[key] = (p, seg);
-    if (outerPort != null) _parentEndpointSegments.add(seg);
-    edgesByGraph[nested]!['__seg${_segCounter++}'] = seg;
-    if (isSource) {
-      segs
-        ..addAll(childSegs)
-        ..add(seg);
-    } else {
-      segs
-        ..add(seg)
-        ..addAll(childSegs);
-    }
-    return p;
+    return (p, dPort);
   }
 
   /// Copies the public edge's labels onto the [LEdge] so LabelDummyInserter can
