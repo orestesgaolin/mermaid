@@ -1,9 +1,11 @@
-## Unreleased
+## 0.5.0
+
+- **Migration:** If you switch exhaustively on `ElkNodePlacement` or
+  `ElkCycleBreaking`, add cases for the new strategies.
 
 - Add `Elk().layout(graph)` for algorithm selection through typed options
   or elkjs JSON. Add native force, stress, tree, packing, fixed, random,
   and compaction providers, with reference comparisons in the demo gallery.
-
 - Add all nine layered cycle-breaking and layer-assignment strategies, weighted
   model-order comparisons, graph wrapping, comment boxes, partitions, and
   polyline and spline routing.
