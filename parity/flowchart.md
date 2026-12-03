@@ -105,7 +105,8 @@ The Dart renderer defaults to native ELK. Eight flowcharts in the [Mermaid.js 12
 ## ELK edge clean-up after layout (issue #93)
 - Upstream: mermaid 12.3 `elk/render.ts:applyElkEdgeLayout` cleans up ELK routes after layout.
 - Ours: `elk_adapter.dart:straightenEdgeTerminals` ports `elk.straightenEdges` (same limits and crossing/label checks; labels follow the moved run and are drawn there). `elk.orientFeedbackEdges` is ported.
-- Not done: node alignment at small nodes, subgraph title padding and stale endpoints, the 12.3 subgraph-edge fix (#8661), `sanitizeElkEdgePoints` and the marker segment checks.
+- Ours: subgraph endpoints go to ELK as the subgraph id, as `mermaid-layout-elk` passes them; `elk` routes edges between a compound and its own members and spaces ports on a crossed compound like ELK's `CompoundGraphPreprocessor`.
+- Not done as separate steps: node alignment at small nodes, subgraph title padding and stale endpoints, the 12.3 subgraph-edge fix (#8661), `sanitizeElkEdgePoints` and the marker segment checks. Side-by-side renders of the upstream cases for #8199, #8204, #8228 and #8661 show no visible difference from mermaid.js 12.4.1 after the changes above.
 - Deviations: straightening runs before shape clipping (same result for rectangles); points a route only passes straight through are ignored.
 
 ## ELK line hops and rounded corners (issue #91)

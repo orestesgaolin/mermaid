@@ -7,6 +7,13 @@
   example `two --> c2` with `c2` in `two`) enters the subgraph through its
   border and ends on the node, as in mermaid.js 12. Before, it was drawn
   under the node from the opposite border.
+- Flowchart (ELK): every edge to or from a subgraph goes to ELK with the
+  subgraph id, as mermaid-layout-elk passes it, instead of a member node
+  that stood in for the subgraph. Edges such as `S1 --> S2` or `start --> I`
+  no longer bend inside the subgraph, and members line up as in mermaid.js.
+- State (ELK): `innerFirst` in upstream fixture 05 is centered under `1st`
+  again, as in mermaid.js; edges from a composite leave its border side by
+  side.
 - The `mermaid` command line tool uses each diagram type's mermaid.js 12
   default theme and look when `--theme` is not given, as the library does.
   Before, it always used the `default` theme. `--theme` also accepts

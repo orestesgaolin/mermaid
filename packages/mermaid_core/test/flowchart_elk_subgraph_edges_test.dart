@@ -54,4 +54,33 @@ void main() {
       expect(p.x, lessThanOrEqualTo(c2.left + 0.5), reason: '$p left of c2');
     }
   });
+
+  test('an edge from a subgraph and an edge from its member to the same '
+      'node leave at separate points, as in mermaid.js', () {
+    final scene = _mermaid.render('''
+flowchart TD
+  subgraph outer
+    da
+  end
+  outer --> a
+  da --> a''');
+    final groups = groupsOf(scene.nodes);
+    List<Point> route(String id) => [
+      for (final shape
+          in groups
+              .singleWhere((g) => g.id == id)
+              .children
+              .whereType<SceneShape>())
+        if (shape.paintRole == ScenePaintRole.edgeStroke)
+          ...edgeRoute((shape.geometry as PathGeometry).commands),
+    ];
+    final outer = sceneNodeBounds(groups.singleWhere((g) => g.id == 'outer'))!;
+    final fromOuter = route('edge_outer_a_0');
+    final fromMember = route('edge_da_a_1');
+    // The subgraph edge starts on the bottom border of `outer`.
+    expect(fromOuter.first.y, closeTo(outer.bottom, 1));
+    // mermaid.js keeps the two starts apart; on the shared vertical stretch
+    // below `outer` they must not run on the same line.
+    expect((fromOuter.first.x - fromMember.first.x).abs(), greaterThan(5));
+  });
 }
