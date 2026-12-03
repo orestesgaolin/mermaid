@@ -3,11 +3,20 @@
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:mermaid_core/mermaid_core.dart';
 import 'package:test/test.dart';
 
 const _flowchart = 'flowchart TD\n  A --> B\n';
+
+/// `bin/mermaid.dart`, found from the package so the test also runs from
+/// the workspace root (as CI does).
+final String _script = File.fromUri(
+  Isolate.resolvePackageUriSync(
+    Uri.parse('package:mermaid_core/mermaid_core.dart'),
+  )!.resolve('../bin/mermaid.dart'),
+).path;
 
 Future<String> _cli(List<String> args) async {
   final dir = await Directory.systemTemp.createTemp('mermaid_cli');
@@ -16,7 +25,7 @@ Future<String> _cli(List<String> args) async {
   final output = '${dir.path}/out.svg';
   final result = await Process.run(Platform.resolvedExecutable, [
     'run',
-    'bin/mermaid.dart',
+    _script,
     input.path,
     '-o',
     output,
