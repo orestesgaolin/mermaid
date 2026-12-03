@@ -1,0 +1,550 @@
+{
+  "mermaid": "12.4.1",
+  "note": "Node centers from mermaid.render() in headless Chromium (Playwright). Relative positions are compared.",
+  "cases": [
+    {
+      "name": "hops/none",
+      "source": "---\nconfig:\n  layout: elk\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          182.5,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          380,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "hops/default",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: default\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          182.5,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          380,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "hops/legacy",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: legacy\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          103,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          306,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "hops/modelOrder",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: modelOrder\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          114,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          306,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "hops/depthFirst",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: depthFirst\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          114,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          306,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "hops/Legacy",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: Legacy\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          182.5,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          380,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "hops/legacy+balanced+dfs",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: legacy\n    nodePlacementAlignment: BALANCED\n    cycleBreakingStrategy: DEPTH_FIRST\n---\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          182.5,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          380,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "feedback/none",
+      "source": "---\nconfig:\n  layout: elk\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          428,
+          38.5
+        ],
+        "B": [
+          428,
+          123.5
+        ],
+        "C": [
+          284.5,
+          271.5
+        ],
+        "D": [
+          92,
+          480.5
+        ],
+        "I": [
+          284,
+          480.5
+        ],
+        "E": [
+          476,
+          480.5
+        ],
+        "F": [
+          284.5,
+          628.5
+        ],
+        "H": [
+          397.7,
+          837.5
+        ],
+        "G": [
+          240.5,
+          852.4
+        ]
+      }
+    },
+    {
+      "name": "feedback/default",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: default\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          428,
+          38.5
+        ],
+        "B": [
+          428,
+          123.5
+        ],
+        "C": [
+          284.5,
+          271.5
+        ],
+        "D": [
+          92,
+          480.5
+        ],
+        "I": [
+          284,
+          480.5
+        ],
+        "E": [
+          476,
+          480.5
+        ],
+        "F": [
+          284.5,
+          628.5
+        ],
+        "H": [
+          397.7,
+          837.5
+        ],
+        "G": [
+          240.5,
+          852.4
+        ]
+      }
+    },
+    {
+      "name": "feedback/legacy",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: legacy\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          142,
+          737.3
+        ],
+        "B": [
+          142,
+          822.3
+        ],
+        "C": [
+          452.2,
+          101.5
+        ],
+        "D": [
+          113,
+          350.5
+        ],
+        "I": [
+          305,
+          350.5
+        ],
+        "E": [
+          497,
+          350.5
+        ],
+        "F": [
+          472.3,
+          498.5
+        ],
+        "H": [
+          343.6,
+          722.4
+        ],
+        "G": [
+          497,
+          722.4
+        ]
+      }
+    },
+    {
+      "name": "feedback/modelOrder",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: modelOrder\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          122.6,
+          717.3
+        ],
+        "B": [
+          292,
+          822.3
+        ],
+        "C": [
+          129,
+          101.5
+        ],
+        "D": [
+          113,
+          330.5
+        ],
+        "I": [
+          305,
+          330.5
+        ],
+        "E": [
+          497,
+          330.5
+        ],
+        "F": [
+          351,
+          478.5
+        ],
+        "H": [
+          325,
+          702.4
+        ],
+        "G": [
+          478.4,
+          702.4
+        ]
+      }
+    },
+    {
+      "name": "feedback/depthFirst",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: depthFirst\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          549.6,
+          38.5
+        ],
+        "B": [
+          550,
+          123.5
+        ],
+        "C": [
+          284,
+          271.5
+        ],
+        "D": [
+          92,
+          480.5
+        ],
+        "I": [
+          284,
+          480.5
+        ],
+        "E": [
+          476,
+          480.5
+        ],
+        "F": [
+          451,
+          628.5
+        ],
+        "H": [
+          550,
+          837.5
+        ],
+        "G": [
+          396.4,
+          852.4
+        ]
+      }
+    },
+    {
+      "name": "feedback/Legacy",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: Legacy\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          428,
+          38.5
+        ],
+        "B": [
+          428,
+          123.5
+        ],
+        "C": [
+          284.5,
+          271.5
+        ],
+        "D": [
+          92,
+          480.5
+        ],
+        "I": [
+          284,
+          480.5
+        ],
+        "E": [
+          476,
+          480.5
+        ],
+        "F": [
+          284.5,
+          628.5
+        ],
+        "H": [
+          397.7,
+          837.5
+        ],
+        "G": [
+          240.5,
+          852.4
+        ]
+      }
+    },
+    {
+      "name": "feedback/legacy+balanced+dfs",
+      "source": "---\nconfig:\n  layout: elk\n  elk:\n    preset: legacy\n    nodePlacementAlignment: BALANCED\n    cycleBreakingStrategy: DEPTH_FIRST\n---\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          428,
+          38.5
+        ],
+        "B": [
+          428,
+          123.5
+        ],
+        "C": [
+          284.5,
+          271.5
+        ],
+        "D": [
+          92,
+          480.5
+        ],
+        "I": [
+          284,
+          480.5
+        ],
+        "E": [
+          476,
+          480.5
+        ],
+        "F": [
+          284.5,
+          628.5
+        ],
+        "H": [
+          397.7,
+          837.5
+        ],
+        "G": [
+          240.5,
+          852.4
+        ]
+      }
+    },
+    {
+      "name": "hops/init-legacy",
+      "source": "%%{init: {\"layout\": \"elk\", \"elk\": {\"preset\": \"legacy\"}}}%%\nflowchart TD\n  A --> C\n  A --> D\n  B --> C\n  B --> D\n  A --> E\n  B --> E",
+      "centers": {
+        "A": [
+          103,
+          38.5
+        ],
+        "C": [
+          92,
+          183.5
+        ],
+        "D": [
+          284,
+          183.5
+        ],
+        "B": [
+          306,
+          38.5
+        ],
+        "E": [
+          476,
+          183.5
+        ]
+      }
+    },
+    {
+      "name": "feedback/init-modelOrder",
+      "source": "%%{init: {\"layout\": \"elk\", \"elk\": {\"preset\": \"modelOrder\"}}}%%\nflowchart TD\n  A([Start]) --> B[Step 1]\n  B --> C{Flow 1}\n  C -- Choice 1.1 --> D[Step 2.1]\n  C -- Choice 1.3 --> I[Step 2.3]\n  C -- Choice 1.2 --> E[Step 2.2]\n  D --> F{Flow 2}\n  E --> F\n  F -- Choice 2.1 --> H[Feedback node]\n  H --> B\n  F -- Choice 2.2 --> G((Finish))",
+      "centers": {
+        "A": [
+          122.6,
+          717.3
+        ],
+        "B": [
+          292,
+          822.3
+        ],
+        "C": [
+          129,
+          101.5
+        ],
+        "D": [
+          113,
+          330.5
+        ],
+        "I": [
+          305,
+          330.5
+        ],
+        "E": [
+          497,
+          330.5
+        ],
+        "F": [
+          351,
+          478.5
+        ],
+        "H": [
+          325,
+          702.4
+        ],
+        "G": [
+          478.4,
+          702.4
+        ]
+      }
+    }
+  ]
+}

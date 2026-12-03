@@ -587,7 +587,13 @@ bool _isLabelWhitespace(String rune) => RegExp(r'^\s$').hasMatch(rune);
 
 /// Lays out [graph] and returns its scene.
 ///
-/// [engine] is `dagre`, `elk` or `tidy-tree`; [lineHops] applies to `elk`.
+/// [engine] is `elk` (the default, as in mermaid 12), `dagre` or `tidy-tree`.
+/// The other options apply only to `elk`: [elkOptions] are the root layout
+/// options (from `resolveElkConfig` when null), [straightenElkEdges] removes
+/// short jogs at the edge ends (`elk.straightenEdges`), [orientFeedbackEdges]
+/// routes edges that feed back into a subgraph downstream
+/// (`elk.orientFeedbackEdges`) and [lineHops] draws the crossings
+/// (`elk.lineHops`).
 RenderScene layoutFlowchart(
   FlowGraph graph, {
   required TextMeasurer measurer,
