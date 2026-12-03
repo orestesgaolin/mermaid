@@ -14,6 +14,10 @@
 - State (ELK): `innerFirst` in upstream fixture 05 is centered under `1st`
   again, as in mermaid.js; edges from a composite leave its border side by
   side.
+- The `mermaid` command line tool uses each diagram type's mermaid.js 12
+  default theme and look when `--theme` is not given, as the library does.
+  Before, it always used the `default` theme. `--theme` also accepts
+  `redux-color`.
 
 ## 0.7.0
 
