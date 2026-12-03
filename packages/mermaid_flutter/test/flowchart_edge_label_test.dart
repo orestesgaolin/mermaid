@@ -37,10 +37,12 @@ const _budgetReviewSource = '''flowchart TD
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('long consumer edge label uses painted path arc midpoint', () {
+    // ELK places labels itself; the arc midpoint applies to dagre.
     final scene = core.Mermaid(
       measurer: const FlutterTextMeasurer(),
       // The fixture reproduces collisions with the classic theme metrics.
       appearance: core.MermaidAppearance.classic,
+      layout: core.MermaidLayout.dagre,
     ).render(_budgetReviewSource);
     final edge = _findGroup(
       scene.nodes,
@@ -101,13 +103,15 @@ void main() {
       expect(_rectsOverlap(label, contactSupport), isFalse);
       final midpointOverlaps = _rectsOverlap(rawLabel, contactSupport);
       if (engine == 'dagre') {
-        // This fixture reproduces the original Dagre label collision.
+        // This fixture reproduces the original Dagre label collision; the
+        // label moves off the arc midpoint in steps of 8 px.
         expect(midpointOverlaps, isTrue);
-      }
-      if (midpointOverlaps) {
         expect(displacement, greaterThan(0));
         expect(displacement, lessThanOrEqualTo(96));
         expect(displacement / 8, closeTo((displacement / 8).round(), 0.001));
+      } else {
+        // ELK reserves the label's place on the edge, as in mermaid.js.
+        expect(_distanceToPath(label.center, path), lessThan(1));
       }
     });
   }
@@ -202,6 +206,36 @@ core.Point _densePathMidpoint(core.PathGeometry path) {
     walked += length;
   }
   return segments.last.$2;
+}
+
+/// Distance from [p] to the nearest straight segment of [path].
+double _distanceToPath(core.Point p, core.PathGeometry path) {
+  var best = double.infinity;
+  core.Point? current;
+  for (final command in path.commands) {
+    final end = switch (command) {
+      core.MoveTo(:final p) => p,
+      core.LineTo(:final p) => p,
+      core.QuadTo(:final p) => p,
+      core.CubicTo(:final p) => p,
+      core.ClosePath() => null,
+    };
+    if (end == null) continue;
+    if (command is core.LineTo && current != null) {
+      final a = current, b = end;
+      final dx = b.x - a.x, dy = b.y - a.y;
+      final lengthSq = dx * dx + dy * dy;
+      final t = lengthSq == 0
+          ? 0.0
+          : (((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq).clamp(0.0, 1.0);
+      best = math.min(
+        best,
+        _distance(p, core.Point(a.x + t * dx, a.y + t * dy)),
+      );
+    }
+    current = end;
+  }
+  return best;
 }
 
 double _distance(core.Point a, core.Point b) {

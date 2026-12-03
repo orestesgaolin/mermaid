@@ -1783,13 +1783,19 @@ _Fragment _layoutGraph(
       // describe its route before shape clipping, marker shortening, and our
       // curve interpolation, so long skip edges can otherwise leave the label
       // far from the visible midpoint.
-      final anchor = _pathArcMidpoint(pathGeometry);
-      final labelCenter = _nudgeEdgeLabel(
-        anchor.point,
-        anchor.tangent,
-        labelSize,
-        edgeLabelObstacles,
-      );
+      //
+      // ELK reserves a place for the label in its own layer (a label dummy),
+      // and mermaid-layout-elk puts the label there, so use it when present.
+      final elkLabel = useElk ? elkResult!.labelCenter('e$i') : null;
+      final anchor = elkLabel == null ? _pathArcMidpoint(pathGeometry) : null;
+      final labelCenter =
+          elkLabel ??
+          _nudgeEdgeLabel(
+            anchor!.point,
+            anchor.tangent,
+            labelSize,
+            edgeLabelObstacles,
+          );
       edgeLabelGroups.add(
         _edgeLabelGroup(
           e,

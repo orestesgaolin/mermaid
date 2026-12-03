@@ -274,6 +274,7 @@ ElkLayoutResult layoutWithElk(
     };
     straightenEdgeTerminals(edgePoints, labelCenters, labelSizes);
   }
+  _separateOppositeEdgeLabels(g.edges, labelCenters);
 
   return ElkLayoutResult(
     nodes,
@@ -282,6 +283,35 @@ ElkLayoutResult layoutWithElk(
     result.width,
     result.height,
   );
+}
+
+/// Port of mermaid 12 `separateOppositeEdgeLabels` (elk/render.ts). When
+/// exactly two labeled edges join the same two nodes (in either direction)
+/// and their labels overlap on the same row, moves them apart horizontally
+/// until 4 px separate them.
+void _separateOppositeEdgeLabels(
+  List<dagre.DagreEdge> edges,
+  Map<String, Point> labelCenters,
+) {
+  const minGap = 4.0;
+  final byPair = <String, List<dagre.DagreEdge>>{};
+  for (final e in edges) {
+    if (labelCenters[e.id] == null || e.width <= 0) continue;
+    final key = ([e.source, e.target]..sort()).join('\u0000');
+    (byPair[key] ??= []).add(e);
+  }
+  for (final pair in byPair.values) {
+    if (pair.length != 2) continue;
+    final [a, b] = pair;
+    final ca = labelCenters[a.id]!, cb = labelCenters[b.id]!;
+    if ((ca.y - cb.y).abs() >= (a.height + b.height) / 2) continue;
+    final current = cb.x - ca.x;
+    final deficit = a.width / 2 + b.width / 2 + minGap - current.abs();
+    if (deficit <= 0) continue;
+    final sign = current == 0 ? 1.0 : current.sign;
+    labelCenters[a.id] = Point(ca.x - sign * deficit / 2, ca.y);
+    labelCenters[b.id] = Point(cb.x + sign * deficit / 2, cb.y);
+  }
 }
 
 /// Reorders the border-attach lanes of edges that enter the *same node* on the

@@ -5,6 +5,13 @@
   mirrors a layer), state concurrency regions pack in rows, and a separate
   compound without a direction uses RIGHT. Some flowchart, state and class
   layouts change in both looks.
+- ELK layouts use the root options mermaid.js passes to elkjs, with the
+  spacings that ELK derives from `spacing.baseValue` (edge-edge 20,
+  edge-node between layers 20, edge-label 4) and BK edge straightening.
+  Edges between aligned nodes no longer jog. Flowchart edge labels sit where
+  ELK places them, in their own layer, as in mermaid.js; before, they sat at
+  the middle of the drawn path, often on a horizontal run. When two edges
+  join the same two nodes, their labels move apart if they overlap.
 - **Breaking:** follow the mermaid.js 12 defaults per diagram type.
   Flowchart, class, ER, requirement, sequence, state and venn diagrams use
   the `redux-color` theme and the `neo` look (white nodes, dark 2 px
