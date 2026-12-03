@@ -7,6 +7,10 @@
   example `two --> c2` with `c2` in `two`) enters the subgraph through its
   border and ends on the node, as in mermaid.js 12. Before, it was drawn
   under the node from the opposite border.
+- The `mermaid` command line tool uses each diagram type's mermaid.js 12
+  default theme and look when `--theme` is not given, as the library does.
+  Before, it always used the `default` theme. `--theme` also accepts
+  `redux-color`.
 
 ## 0.7.0
 
