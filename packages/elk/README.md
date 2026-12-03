@@ -127,6 +127,22 @@ edge IDs with empty sections.
 
 ## Performance
 
+### Performance after adding all 14 providers
+
+On an Apple M5 Pro, native Dart at `1c7e342` took 931 ms for the 550-model
+layered corpus, 6.2% longer than the 877 ms at `3894e77` on main. Across the
+13 other gallery providers, 200 layouts per provider took 149 ms in total,
+down from 374 ms before cleanup at `54f8ff3`. Each timed layout produced
+the expected Java bounds.
+
+In the end-to-end Mermaid benchmark, all eight examples produced identical
+SVG bytes on both revisions with each renderer. With ELK, the 500-node tree
+went from 10.88 to 8.66 ms and the 500-node mesh from 140.47 to 139.21 ms.
+These desktop AOT measurements exclude startup. The corpus and renderer
+benchmarks each used two fresh processes per revision in interleaved order.
+
+[Per-process benchmark samples](https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-provider-review-m5-pro.json)
+
 ### Dart and upstream Java on the same 550 models
 
 In the layered benchmark recorded in commit `5f47ca2`, Dart took **912 ms** of layout time for all 550 official Ptolemy

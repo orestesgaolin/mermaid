@@ -166,6 +166,18 @@ direction across the included hierarchy. Independently laid-out child graphs
 can override their direction. A separated boundary retains cross-boundary
 edge IDs with empty sections.</p>
 <h2 id="performance">Performance</h2>
+<h3 id="performance-after-adding-all-14-providers">Performance after adding all 14 providers</h3>
+<p>On an Apple M5 Pro, native Dart at <code>1c7e342</code> took 931 ms for the 550-model
+layered corpus, 6.2% longer than the 877 ms at <code>3894e77</code> on main. Across the
+13 other gallery providers, 200 layouts per provider took 149 ms in total,
+down from 374 ms before cleanup at <code>54f8ff3</code>. Each timed layout produced
+the expected Java bounds.</p>
+<p>In the end-to-end Mermaid benchmark, all eight examples produced identical
+SVG bytes on both revisions with each renderer. With ELK, the 500-node tree
+went from 10.88 to 8.66 ms and the 500-node mesh from 140.47 to 139.21 ms.
+These desktop AOT measurements exclude startup. The corpus and renderer
+benchmarks each used two fresh processes per revision in interleaved order.</p>
+<p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-provider-review-m5-pro.json">Per-process benchmark samples</a></p>
 <h3 id="dart-and-upstream-java-on-the-same-550-models">Dart and upstream Java on the same 550 models</h3>
 <p>In the layered benchmark recorded in commit <code>5f47ca2</code>, Dart took <strong>912 ms</strong> of layout time for all 550 official Ptolemy
 models. Java ELK 0.12.2 took <strong>721 ms</strong> on the same Apple M5 Pro. These are
