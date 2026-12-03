@@ -1,4 +1,6 @@
-## Unreleased
+## 0.8.0
+
+- Require `elk` 0.5.0 for the compound-edge routing fixes.
 
 - **Breaking:** `flowchart.defaultRenderer` no longer selects the layout
   engine. mermaid 12 ignores it (mermaid-js/mermaid#8211); use `layout: elk`

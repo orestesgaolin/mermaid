@@ -1,3 +1,11 @@
+## 0.8.0
+
+- Require `mermaid_core` 0.8.0. Flowchart and state diagrams inherit its
+  subgraph edge routing fixes.
+- **Breaking:** To select a flowchart layout in diagram configuration, use
+  `layout: elk` or `layout: dagre`. Mermaid now ignores
+  `flowchart.defaultRenderer`, matching mermaid.js 12.
+
 ## 0.7.0
 
 - Require `mermaid_core` 0.7.0.
