@@ -182,15 +182,21 @@ void main() {
           isEmpty,
           reason: 'synthetic expansion ports must not leak into the result',
         );
-        final sources = [result.nodesById['s1']!, result.nodesById['s2']!];
-        final targets = [result.nodesById['t1']!, result.nodesById['t2']!];
+        final nodes = result.nodesById;
+        expect(
+          edge.sections.map((s) => (s.incomingShape, s.outgoingShape)).toSet(),
+          {
+            for (final source in ['s1', 's2'])
+              for (final target in ['t1', 't2']) (source, target),
+          },
+        );
         for (final section in edge.sections) {
           expect(
-            sources.any((node) => _onBorder(section.startPoint, node)),
+            _onBorder(section.startPoint, nodes[section.incomingShape]!),
             isTrue,
           );
           expect(
-            targets.any((node) => _onBorder(section.endPoint, node)),
+            _onBorder(section.endPoint, nodes[section.outgoingShape]!),
             isTrue,
           );
           expect(section.points, hasLength(greaterThanOrEqualTo(2)));

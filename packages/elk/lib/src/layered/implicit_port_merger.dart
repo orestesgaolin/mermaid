@@ -1,5 +1,6 @@
 import 'cycle_edge_reversal.dart';
 import 'lgraph.dart';
+import 'hypernode_processor.dart' show hypernode;
 
 /// Resolves undeclared node endpoints to implicit ports.
 ///
@@ -20,7 +21,7 @@ class ImplicitPortMerger {
   }) {
     final declared = declaredPorts[node]?[endpoint];
     if (declared != null) return declared;
-    if (enabled) {
+    if (enabled || node.getProperty(hypernode)) {
       return provideCycleCollector(node, side, output: isSource);
     }
     return _create(node, side);

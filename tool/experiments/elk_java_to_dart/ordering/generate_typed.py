@@ -29,13 +29,12 @@ def specialize(source):
     head = "\n".join(line.rstrip() for line in head.splitlines())
     out = [head, """// GENERATED from ELK 0.12.2 with ordering/generate_typed.py.
 import '../barycenter_calculation.dart';
+import '../model_order_groups.dart';
 import '../intermediate_constraints.dart' show LayerConstraint, layerConstraint;
 import '../lgraph.dart' show LNode;
 import '../property.dart' show Property;
 
 /// Applies the node model index and barycenter strategies exposed by ElkLayoutOptions.
-/// The graph builder uses ungrouped model indices. Group model-order settings
-/// would also need a typed graph property before they can be exposed.
 class ModelOrderSort {
   ModelOrderSort(this.modelOrder, {required this.preferNodeOrder});
   final Property<int> modelOrder;
@@ -54,12 +53,19 @@ class ModelOrderSort {
     for declaration, signature in methods:
         block = method_body(source, declaration)
         if declaration == "int compare(":
-            # The package exposes no model-order groups. With this fixed option
-            # the upstream group calculator returns the node's model index.
             start = block.index("int value = intCompare(")
             end = block.index("if (value < 0)", start)
-            block = (block[:start] + "final value = n1.getProperty(modelOrder)"
-                     ".compareTo(n2.getProperty(modelOrder));\n" + block[end:])
+            block = block[:start] + """final graph=n1.graph;
+                final offset=graph.getProperty(maximumNodeOrder);
+                final id=n1.getProperty(crossingGroupId);
+                final otherId=n2.getProperty(crossingGroupId);
+                // The Java heuristic compares boxed Integer ids by identity.
+                final onlyWithin=graph.getProperty(crossingGroupStrategy)=='ONLY_WITHIN_GROUP';
+                final separateGroups=id != otherId || id < -128 || id > 127;
+                final value = onlyWithin && separateGroups ? 0 :
+                    groupedModelOrder(n1,n2,graph,offset,n1.getProperty(modelOrder)).compareTo(
+                      groupedModelOrder(n2,n1,graph,offset,n2.getProperty(modelOrder)));
+                """ + block[end:]
             block = block.replace("LGraph lgraph = n1.getGraph();", "")
             block = "if (!preferNodeOrder) return _compareBarycenter(n1, n2, states);\n" + block
         if declaration == "void updateBiggerAndSmallerAssociations(":

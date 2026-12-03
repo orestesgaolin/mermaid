@@ -5,12 +5,22 @@ import 'package:website/elk_reference.dart';
 import 'package:website/generated/elk_reference_data.g.dart';
 
 void main() {
-  test('all examples have fresh successful elkjs 0.9.3 references', () {
+  test('all examples have fresh successful versioned ELK references', () {
     final examples = buildElkExamples();
-    expect(examples, hasLength(9));
+    expect(elkReferenceData.keys.toSet(), examples.map((e) => e.title).toSet());
     for (final example in examples) {
       final reference = elkReferenceFor(example);
-      expect(reference.elkjsVersion, '0.9.3', reason: example.title);
+      final layered = example.graph.layoutOptions.algorithm == 'layered';
+      expect(
+        reference.version,
+        layered ? '0.9.3' : '0.12.2',
+        reason: example.title,
+      );
+      final jvm = const {
+        'topdownpacking',
+        'vertiflex',
+      }.contains(example.graph.layoutOptions.algorithm);
+      expect(reference.engine, jvm ? 'Java ELK' : 'elkjs');
       expect(reference.error, isNull, reason: example.title);
       expect(reference.result, isNotNull, reason: example.title);
       // elkReferenceFor performs the structural freshness check. Node's JSON
@@ -18,11 +28,9 @@ void main() {
 
       // Dart is deliberately run from the same materialized JSON passed to
       // elkjs, rather than from the source object used by the catalog.
-      final dartResult = const ElkLayered().layout(
-        ElkGraph.fromJson(reference.input),
-      );
+      final dartResult = const Elk().layout(ElkGraph.fromJson(reference.input));
       _expectFinite(dartResult, '${example.title} Dart');
-      _expectOrthogonal(dartResult, '${example.title} Dart');
+      if (layered) _expectOrthogonal(dartResult, '${example.title} Dart');
       final decodedInput = ElkGraph.fromJson(reference.input);
       expect(
         decodedInput.layoutOptions.fixedAlignment,
@@ -50,8 +58,13 @@ void main() {
         dartEdges,
         reason: 'Both engines must retain the same input edges',
       );
-      _expectFinite(reference.result!, '${example.title} elkjs');
-      _expectOrthogonal(reference.result!, example.title);
+      final expected = reference.result!;
+      _expectFinite(expected, '${example.title} ${reference.engine}');
+      if (layered) {
+        _expectOrthogonal(expected, example.title);
+      } else {
+        _expectGeometry(dartResult, expected, example.title);
+      }
     }
   });
 
@@ -119,6 +132,41 @@ void main() {
     expect(decoded.x, closeTo(_num(rawStart['x']) + expectedX, 0.001));
     expect(decoded.y, closeTo(_num(rawStart['y']) + expectedY, 0.001));
   });
+}
+
+// A demo must exercise the selected provider when its input is decoded.
+// Compare the coordinates from the public dispatcher to the upstream snapshot.
+void _expectGeometry(ElkResult actual, ElkResult expected, String title) {
+  void near(double got, double want, String field) {
+    expect(got, closeTo(want, 1e-6), reason: '$title $field');
+  }
+
+  near(actual.width, expected.width, 'width');
+  near(actual.height, expected.height, 'height');
+  final actualNodes = actual.nodesById;
+  final expectedNodes = expected.nodesById;
+  expect(actualNodes.keys.toSet(), expectedNodes.keys.toSet(), reason: title);
+  for (final entry in expectedNodes.entries) {
+    final id = entry.key, want = entry.value;
+    final node = actualNodes[id]!;
+    near(node.x, want.x, '$id x');
+    near(node.y, want.y, '$id y');
+    near(node.width, want.width, '$id width');
+    near(node.height, want.height, '$id height');
+  }
+  final edges = {for (final e in actual.edges) e.id: e};
+  for (final edge in expected.edges) {
+    final sections = edges[edge.id]!.sections;
+    expect(sections.length, edge.sections.length, reason: '$title ${edge.id}');
+    for (final (index, want) in edge.sections.indexed) {
+      final points = sections[index].points;
+      expect(points.length, want.points.length, reason: '$title ${edge.id}');
+      for (final (i, p) in want.points.indexed) {
+        near(points[i].x, p.x, '${edge.id} x[$i]');
+        near(points[i].y, p.y, '${edge.id} y[$i]');
+      }
+    }
+  }
 }
 
 void _expectFinite(ElkResult result, String name) {

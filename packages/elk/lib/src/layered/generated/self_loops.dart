@@ -1946,11 +1946,13 @@ class SelfLoopPortRestorer implements ILayoutProcessor {
 }
 
 class SelfLoopRouter implements ILayoutProcessor {
+  SelfLoopRouter([OrthogonalSelfLoopRouter? router])
+    : router = router ?? OrthogonalSelfLoopRouter();
+  final OrthogonalSelfLoopRouter router;
   final routingDirector = RoutingDirector();
   final labelPlacer = LabelPlacer();
   final routingSlotAssigner = RoutingSlotAssigner();
   void process(LGraph graph) {
-    final router = OrthogonalSelfLoopRouter();
     graph.layers
         .expand((layer) => layer.nodes)
         .where((lNode) => lNode.type == NodeType.normal)

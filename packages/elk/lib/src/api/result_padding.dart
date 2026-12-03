@@ -20,6 +20,7 @@ ElkResult padRootResult(ElkResult result, ElkPadding padding) {
       for (final node in result.children)
         ElkPositionedNode(
           id: node.id,
+          computedLayoutOptions: node.computedLayoutOptions,
           x: node.x + padding.left,
           y: node.y + padding.top,
           width: node.width,

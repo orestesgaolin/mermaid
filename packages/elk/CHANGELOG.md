@@ -1,5 +1,18 @@
 ## Unreleased
 
+- Add `Elk().layout(graph)` for algorithm selection through typed options
+  or elkjs JSON. Add native force, stress, tree, packing, fixed, random,
+  and compaction providers, with reference comparisons in the demo gallery.
+
+- Add all nine layered cycle-breaking and layer-assignment strategies, weighted
+  model-order comparisons, graph wrapping, comment boxes, partitions, and
+  polyline and spline routing.
+- Match Java ELK 0.12.2 on additional hierarchy, root shape, declared port,
+  label, and multi-endpoint cases. Add Java reference fixtures and an option
+  comparison runner covering the 14 built-in providers.
+- Preserve port and label positions when SPOrE runs after another layout.
+  Keep each source and target on expanded multi-endpoint edges and handle a
+  graph whose root and child share an ID when assigning edge section IDs.
 - Route an edge between a compound node and one of its own descendants, as
   elkjs does: from the compound's border to the descendant (or back) inside
   the compound. Before, such edges got no route.

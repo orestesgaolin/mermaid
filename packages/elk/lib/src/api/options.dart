@@ -4,6 +4,26 @@
 /// `elk.layered.nodePlacement.bk.fixedAlignment`).
 library;
 
+import 'dart:collection';
+
+/// ELK JSON is immutable after import. Resolve its three option spellings
+/// once while retaining the original keys for serialization and inspection.
+class _JsonOptions extends UnmodifiableMapView<String, dynamic> {
+  _JsonOptions(Map<String, dynamic> input)
+    : resolved = Map.of(input),
+      super(Map.of(input)) {
+    for (final prefix in ['elk.', 'org.eclipse.elk.']) {
+      for (final entry in input.entries) {
+        if (entry.value != null && entry.key.startsWith(prefix)) {
+          resolved[entry.key.substring(prefix.length)] = entry.value;
+        }
+      }
+    }
+  }
+
+  final Map<String, dynamic> resolved;
+}
+
 /// Primary flow direction of the layout.
 enum ElkDirection {
   down,
@@ -38,6 +58,7 @@ enum ElkNodeFlexibility {
 /// Strategy that assigns in-layer coordinates
 /// (`elk.layered.nodePlacement.strategy`). ELK's default is Brandes–Köpf.
 enum ElkNodePlacement {
+  interactive,
   brandesKoepf,
   networkSimplex,
   linearSegments,
@@ -45,6 +66,7 @@ enum ElkNodePlacement {
 
   static ElkNodePlacement? parse(Object? value) =>
       switch (value?.toString().toUpperCase()) {
+        'INTERACTIVE' => interactive,
         'SIMPLE' => simple,
         'LINEAR_SEGMENTS' => linearSegments,
         'NETWORK_SIMPLEX' => networkSimplex,
@@ -86,6 +108,10 @@ enum ElkCycleBreaking {
   interactive,
   modelOrder,
   greedyModelOrder,
+  bfsNodeOrder,
+  dfsNodeOrder,
+  sccConnectivity,
+  sccNodeType,
 }
 
 /// Insets around the root layout, in final output coordinates.
@@ -140,11 +166,14 @@ class ElkPadding {
 /// pattern applies to [padding], [direction] and [hierarchyHandling].
 class ElkLayoutOptions {
   const ElkLayoutOptions({
+    this.algorithm = "layered",
+    this.rawOptions = const {},
+    this.preserveUnplacedNodeLabels = false,
     this.padding,
     this.direction,
     this.spacingBaseValue = 40,
-    this.aspectRatio = 1.6,
-    this.separateConnectedComponents = false,
+    this._aspectRatio,
+    this._separateConnectedComponents,
     this.spacingComponentComponent,
     this.spacingEdgeNodeBetweenLayers,
     this.spacingEdgeEdgeBetweenLayers,
@@ -178,14 +207,39 @@ class ElkLayoutOptions {
     this.edgeLabelSideSelection = ElkEdgeLabelSideSelection.smartDown,
   });
 
+  /// Accepts a provider name or a qualified ELK algorithm identifier.
+  final String algorithm;
+
+  /// Algorithm identifier without the optional ELK namespace.
+  String get providerName => _providerName(algorithm);
+
+  /// Algorithm-specific properties that do not have a typed field.
+  final Map<String, dynamic> rawOptions;
+
+  /// Keep the input rectangles of node labels whose placement is unspecified.
+  /// ELK JSON uses this behavior. The native Mermaid profile stacks the labels.
+  final bool preserveUnplacedNodeLabels;
+
+  /// Reads a provider property, giving the fully qualified name precedence.
+  Object? option(String key) {
+    final raw = rawOptions;
+    if (raw is _JsonOptions) return raw.resolved[key];
+    return raw['org.eclipse.elk.$key'] ?? raw['elk.$key'] ?? raw[key];
+  }
+
   /// Explicit padding of this graph or compound node, or null.
   ///
-  /// At the root, null keeps tight output bounds ([resolvedPadding] is zero).
+  /// At a layered root, null keeps tight output bounds.
   /// On a compound node, null uses ELK's default inset of 12 on each side.
   final ElkPadding? padding;
 
-  /// The root padding the layout uses: [padding], or zero when it is null.
-  ElkPadding get resolvedPadding => padding ?? const ElkPadding();
+  /// Explicit padding, or the default for this provider.
+  ElkPadding get resolvedPadding {
+    if (padding case final value?) return value;
+    if (providerName == 'layered') return const ElkPadding();
+    final inset = _layoutPadding(providerName, option);
+    return ElkPadding(top: inset, left: inset, right: inset, bottom: inset);
+  }
 
   /// Explicit direction supplied for this graph or compound node.
   ///
@@ -200,8 +254,11 @@ class ElkLayoutOptions {
   /// Base spacing unit. ELK derives every spacing that is not set explicitly
   /// from it: the ELK default of that spacing times `spacingBaseValue / 20`.
   final double spacingBaseValue;
-  final double aspectRatio;
-  final bool separateConnectedComponents;
+  final double? _aspectRatio;
+  double get aspectRatio => _aspectRatio ?? _providerRatio(providerName);
+  final bool? _separateConnectedComponents;
+  bool get separateConnectedComponents =>
+      _separateConnectedComponents ?? providerName != 'layered';
 
   /// Spacing between packed connected components (ELK default 20).
   final double? spacingComponentComponent;
@@ -358,8 +415,8 @@ class ElkLayoutOptions {
       _ => ElkFixedAlignment.none,
     };
     // Full identifiers win when an input supplies more than one alias.
-    Object? option(String key) =>
-        m['org.eclipse.elk.$key'] ?? m['elk.$key'] ?? m[key];
+    final raw = _JsonOptions(m);
+    Object? option(String key) => raw.resolved[key];
     Object? layeredOption(String key) => option('layered.$key');
     final directionValue = option('direction');
     final hierarchyValue = option('hierarchyHandling');
@@ -375,14 +432,33 @@ class ElkLayoutOptions {
       return null;
     }
 
-    final ratio = asNum(option('aspectRatio')) ?? 1.6;
+    final algorithm = option('algorithm')?.toString() ?? 'layered';
+    final provider = _providerName(algorithm);
+    final defaultPadding = _layoutPadding(provider, option);
+    final ratio = asNum(option('aspectRatio')) ?? _providerRatio(provider);
+    final underlying = option('underlyingLayoutAlgorithm');
+    final mrTree =
+        provider == 'mrtree' ||
+        ((provider == 'sporeOverlap' || provider == 'sporeCompaction') &&
+            underlying != null &&
+            _providerName(underlying.toString()) == 'mrtree');
     return ElkLayoutOptions(
+      algorithm: algorithm,
+      rawOptions: raw,
+      preserveUnplacedNodeLabels: true,
       padding: option('padding') == null
-          ? const ElkPadding(left: 12, top: 12, right: 12, bottom: 12)
+          ? ElkPadding(
+              left: defaultPadding,
+              top: defaultPadding,
+              right: defaultPadding,
+              bottom: defaultPadding,
+            )
           : ElkPadding._fromJson(option('padding')),
       direction: directionValue == null || directionValue == 'UNDEFINED'
           ? (root
-                ? (ratio >= 1 ? ElkDirection.right : ElkDirection.down)
+                ? (!mrTree && ratio >= 1
+                      ? ElkDirection.right
+                      : ElkDirection.down)
                 : null)
           : dir(directionValue),
       spacingBaseValue:
@@ -390,7 +466,7 @@ class ElkLayoutOptions {
             layeredOption('spacing.baseValue') ?? option('spacing.baseValue'),
           ) ??
           20,
-      aspectRatio: ratio,
+      aspectRatio: asNum(option('aspectRatio')),
       separateConnectedComponents:
           option('separateConnectedComponents') == null ||
           asBool(option('separateConnectedComponents')),
@@ -456,6 +532,10 @@ class ElkLayoutOptions {
         'INTERACTIVE' => ElkCycleBreaking.interactive,
         'MODEL_ORDER' => ElkCycleBreaking.modelOrder,
         'GREEDY_MODEL_ORDER' => ElkCycleBreaking.greedyModelOrder,
+        'BFS_NODE_ORDER' => ElkCycleBreaking.bfsNodeOrder,
+        'DFS_NODE_ORDER' => ElkCycleBreaking.dfsNodeOrder,
+        'SCC_CONNECTIVITY' => ElkCycleBreaking.sccConnectivity,
+        'SCC_NODE_TYPE' => ElkCycleBreaking.sccNodeType,
         _ => ElkCycleBreaking.greedy,
       },
       considerModelOrder:
@@ -518,6 +598,8 @@ class ElkLayoutOptions {
   /// A copy with the given fields replaced. A null argument keeps the
   /// current value, so `copyWith` cannot clear a nullable field.
   ElkLayoutOptions copyWith({
+    String? algorithm,
+    Map<String, dynamic>? rawOptions,
     ElkPadding? padding,
     ElkDirection? direction,
     double? spacingBaseValue,
@@ -556,12 +638,15 @@ class ElkLayoutOptions {
     ElkEdgeLabelSideSelection? edgeLabelSideSelection,
   }) {
     return ElkLayoutOptions(
+      algorithm: algorithm ?? this.algorithm,
+      rawOptions: rawOptions ?? this.rawOptions,
+      preserveUnplacedNodeLabels: preserveUnplacedNodeLabels,
       padding: padding ?? this.padding,
       direction: direction ?? this.direction,
       spacingBaseValue: spacingBaseValue ?? this.spacingBaseValue,
-      aspectRatio: aspectRatio ?? this.aspectRatio,
+      aspectRatio: aspectRatio ?? _aspectRatio,
       separateConnectedComponents:
-          separateConnectedComponents ?? this.separateConnectedComponents,
+          separateConnectedComponents ?? _separateConnectedComponents,
       spacingComponentComponent:
           spacingComponentComponent ?? this.spacingComponentComponent,
       spacingEdgeNodeBetweenLayers:
@@ -652,3 +737,45 @@ enum ElkEdgeLabelSideSelection {
         _ => null,
       };
 }
+
+String _providerName(String algorithm) {
+  const full = 'org.eclipse.elk.', short = 'elk.';
+  if (algorithm.startsWith(full)) return algorithm.substring(full.length);
+  if (algorithm.startsWith(short)) return algorithm.substring(short.length);
+  return algorithm;
+}
+
+double _providerRatio(String id) => switch (id) {
+  'box' || 'rectpacking' => 1.3,
+  'disco' => 1.0,
+  'force' || 'stress' => 1.600000023841858,
+  _ => 1.6,
+};
+
+double _layoutPadding(String provider, Object? Function(String) option) {
+  final underlying = switch (provider) {
+    'sporeOverlap' || 'sporeCompaction' => option('underlyingLayoutAlgorithm'),
+    'disco' => option('disco.componentCompaction.componentLayoutAlgorithm'),
+    _ => null,
+  };
+  final paddingProvider = underlying == null
+      ? provider
+      : _providerName(underlying.toString());
+  // Layered and DisCo leave the SPOrE container's original inset in place.
+  return switch ((provider, paddingProvider)) {
+    ('sporeOverlap' || 'sporeCompaction', 'layered' || 'disco') => 8.0,
+    _ => _providerPadding(
+      paddingProvider,
+      fallback: _providerPadding(provider),
+    ),
+  };
+}
+
+double _providerPadding(String id, {double fallback = 12}) => switch (id) {
+  'force' || 'stress' => 50.0,
+  'mrtree' => 20.0,
+  'sporeOverlap' || 'sporeCompaction' => 8.0,
+  'box' || 'random' || 'fixed' || 'rectpacking' => 15.0,
+  'layered' || 'disco' || 'vertiflex' || 'radial' || 'topdownpacking' => 12.0,
+  _ => fallback,
+};

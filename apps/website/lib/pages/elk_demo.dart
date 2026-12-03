@@ -42,6 +42,10 @@ class ElkDemoPage extends StatelessComponent {
   @override
   Component build(BuildContext context) {
     final demos = buildElkDemos();
+    final firstExample = <String, ElkDemo>{};
+    for (final demo in demos) {
+      firstExample.putIfAbsent(demo.algorithm, () => demo);
+    }
     return div(classes: 'page', [
       const SiteNav(active: SiteRoute.elk),
       header(classes: 'site-header', [
@@ -64,9 +68,7 @@ class ElkDemoPage extends StatelessComponent {
       ]),
       section(classes: 'intro', [
         p([
-          .text('Examples below are generated using the Dart engine. Select '),
-          strong([.text('Compare with elkjs')]),
-          .text(' to see the stored reference layout at the same scale.'),
+          .text('Compare the Dart output with elkjs or Java ELK at the same scale using the checkbox on each example.'),
         ]),
         p(classes: 'elk-bounds-note', [
           .text(
@@ -75,9 +77,15 @@ class ElkDemoPage extends StatelessComponent {
           ),
         ]),
       ]),
+      nav(classes: 'elk-algorithms', attributes: const {'aria-label': 'Layout algorithms'}, [
+        for (final id in firstExample.keys)
+          a(href: 'elk/#algorithm-$id', [.text(id)]),
+      ]),
       div(classes: 'elk-cards', [
         for (final d in demos)
-          figure(classes: 'elk-card elk-card-wide', [
+          figure(
+            id: firstExample[d.algorithm] == d ? 'algorithm-${d.algorithm}' : null,
+            classes: 'elk-card elk-card-wide', [
             figcaption([
               h3([.text(d.title)]),
               p([.text(d.blurb)]),
@@ -95,7 +103,7 @@ class ElkDemoPage extends StatelessComponent {
                 ]),
               label(classes: 'elk-size-control', [
                 input(type: InputType.checkbox, classes: 'elk-show-reference'),
-                .text(' Compare with elkjs'),
+                .text(' Compare with ${d.referenceEngine}'),
               ]),
               label(classes: 'elk-size-control', [
                 input(type: InputType.checkbox, classes: 'elk-actual-size'),
@@ -110,8 +118,8 @@ class ElkDemoPage extends StatelessComponent {
               ),
               _enginePanel(
                 label: d.version.isEmpty
-                    ? 'elkjs reference'
-                    : 'elkjs ${d.version}',
+                    ? '${d.referenceEngine} reference'
+                    : '${d.referenceEngine} ${d.version}',
                 dimensions: d.referenceDimensions,
                 svg: d.referenceSvg,
                 error: d.referenceError,
@@ -187,6 +195,9 @@ class ElkDemoPage extends StatelessComponent {
         'line-height': '1.5',
       },
     ),
+    css('.elk-algorithms').styles(
+      raw: {'display': 'flex', 'flex-wrap': 'wrap', 'gap': '8px 16px'},
+    ),
     css('.elk-cards').styles(
       display: .grid,
       gridTemplate: GridTemplate(columns: GridTracks([GridTrack(.fr(1))])),
@@ -240,6 +251,7 @@ class ElkDemoPage extends StatelessComponent {
       display: .none,
     ),
     css('.elk-size-control + .elk-size-control').styles(margin: .only(left: 14.px)),
+    css('.elk-readme').styles(raw: {'overflow-wrap': 'anywhere'}),
     css('.elk-readme img').styles(raw: {'max-width': '100%', 'height': 'auto'}),
     css('.elk-engine-panel').styles(
       backgroundColor: Colors.white,

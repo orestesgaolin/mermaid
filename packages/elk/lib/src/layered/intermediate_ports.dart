@@ -9,7 +9,7 @@
 library;
 
 import 'lgraph.dart';
-import 'intermediate_edges.dart' show junctionPoints;
+import 'intermediate_edges.dart' show LongEdgeSplitter, junctionPoints;
 import 'phase.dart';
 import 'property.dart';
 
@@ -205,11 +205,11 @@ class PortListSorter implements ILayoutProcessor {
         } else if (pc.isSideFixed) {
           // FIXED_SIDE: sort by side, then reverse SOUTH and WEST sub-lists so
           // the overall order is clockwise.
-          node.ports.sort(_cmpPortSide);
+          _stableSort(node.ports, _cmpPortSide);
           _reverseWestAndSouthSide(node.ports);
 
           if (pss == PortSortingStrategy.portDegree) {
-            node.ports.sort(_cmpPortDegreeEastWest);
+            _stableSort(node.ports, _cmpPortDegreeEastWest);
           }
         }
         // FREE / UNDEFINED: no sorting.
@@ -222,12 +222,16 @@ class PortListSorter implements ILayoutProcessor {
   // -------------------------------------------------------------------------
 
   /// Use the stable combined comparator, including on equal index and position.
-  static void sortFixedPorts(LNode node) {
+  static void sortFixedPorts(LNode node) =>
+      _stableSort(node.ports, _cmpCombined);
+
+  static void _stableSort(List<LPort> ports, Comparator<LPort> compare) {
+    if (ports.length < 2) return;
     final prior = <LPort, int>{
-      for (var i = 0; i < node.ports.length; i++) node.ports[i]: i,
+      for (var i = 0; i < ports.length; i++) ports[i]: i,
     };
-    node.ports.sort((a, b) {
-      final result = _cmpCombined(a, b);
+    ports.sort((a, b) {
+      final result = compare(a, b);
       return result == 0 ? prior[a]!.compareTo(prior[b]!) : result;
     });
   }
@@ -505,10 +509,7 @@ class InvertedPortProcessor implements ILayoutProcessor {
 
     _setLongEdgeSourceAndTarget(dummy, dummyInput, dummyOutput, eastwardPort);
 
-    // TODO(elk-faithful): Java moves HEAD labels from the original edge to
-    //   the new dummy edge (InvertedPortProcessor.createEastPortSideDummies).
-    //   This port does not do that yet, so head labels of edges into
-    //   inverted ports stay on the original edge.
+    LongEdgeSplitter.moveHeadLabels(edge, dummyEdge);
   }
 
   // -------------------------------------------------------------------------
@@ -557,8 +558,7 @@ class InvertedPortProcessor implements ILayoutProcessor {
 
     _setLongEdgeSourceAndTarget(dummy, dummyInput, dummyOutput, westwardPort);
 
-    // TODO(elk-faithful): HEAD labels are not moved to the dummy edge (see
-    //   the east variant).
+    LongEdgeSplitter.moveHeadLabels(edge, dummyEdge);
   }
 
   // -------------------------------------------------------------------------

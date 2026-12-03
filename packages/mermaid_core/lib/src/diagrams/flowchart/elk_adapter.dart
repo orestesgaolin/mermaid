@@ -175,6 +175,9 @@ ElkLayoutResult layoutWithElk(
         id: n.id,
         children: kids.map(toElkNode).toList(),
         layoutOptions: clusterOptions[n.id],
+        labelPlacement: label == null
+            ? null
+            : elk.ElkNodeLabelPlacement.topCenter,
         sizeForLabels: clusterOptions.containsKey(n.id),
         fixedSize: !clusterOptions.containsKey(n.id),
         labels: label != null && label.$2.height > 0

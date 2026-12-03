@@ -13,8 +13,6 @@
 ///   `LayerConstraintPostprocessor.java`
 ///   `InLayerConstraintProcessor.java`
 ///
-/// Difference from Java: `UnsupportedConfigurationException` is not thrown;
-/// the checks are `assert`s.
 library;
 
 import 'cycle_edge_reversal.dart';
@@ -454,19 +452,21 @@ class LayerConstraintPreprocessor implements ILayoutProcessor {
     final lc = node.getProperty(layerConstraint);
     if (lc == LayerConstraint.firstSeparate) {
       for (final e in node.incomingEdges) {
-        assert(
-          _isAcceptableEdge(e),
-          'FIRST_SEPARATE node has an incoming edge that is not between two '
-          'external-port dummies.',
-        );
+        if (!_isAcceptableEdge(e)) {
+          throw UnsupportedError(
+            'FIRST_SEPARATE node has an incoming edge that is not between two '
+            'external-port dummies.',
+          );
+        }
       }
     } else if (lc == LayerConstraint.lastSeparate) {
       for (final e in node.outgoingEdges) {
-        assert(
-          _isAcceptableEdge(e),
-          'LAST_SEPARATE node has an outgoing edge that is not between two '
-          'external-port dummies.',
-        );
+        if (!_isAcceptableEdge(e)) {
+          throw UnsupportedError(
+            'LAST_SEPARATE node has an outgoing edge that is not between two '
+            'external-port dummies.',
+          );
+        }
       }
     }
   }
@@ -629,19 +629,21 @@ class LayerConstraintPostprocessor implements ILayoutProcessor {
 
   void _assertNoIncomingEdgesExceptLabel(LNode node) {
     for (final e in node.incomingEdges) {
-      assert(
-        e.source?.node.type == NodeType.label,
-        'FIRST node has an incoming edge not from a LABEL dummy.',
-      );
+      if (e.source?.node.type != NodeType.label) {
+        throw UnsupportedError(
+          'FIRST node has an incoming edge not from a LABEL dummy.',
+        );
+      }
     }
   }
 
   void _assertNoOutgoingEdgesExceptLabel(LNode node) {
     for (final e in node.outgoingEdges) {
-      assert(
-        e.target?.node.type == NodeType.label,
-        'LAST node has an outgoing edge not to a LABEL dummy.',
-      );
+      if (e.target?.node.type != NodeType.label) {
+        throw UnsupportedError(
+          'LAST node has an outgoing edge not to a LABEL dummy.',
+        );
+      }
     }
   }
 }

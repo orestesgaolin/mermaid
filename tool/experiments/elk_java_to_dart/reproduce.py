@@ -1,4 +1,5 @@
 """Generate native Dart and compare it with two published ELK releases."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +10,14 @@ import tempfile
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 here = Path(__file__).resolve().parent
-output = Path(tempfile.mkdtemp(prefix="elk-dart-"))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--output", type=Path, help="New directory for reference builds and comparison evidence.")
+requested = parser.parse_args().output
+if requested is None:
+    output = Path(tempfile.mkdtemp(prefix="elk-dart-"))
+else:
+    output = requested.resolve()
+    output.mkdir(parents=True, exist_ok=False)
 print(f"Writing experiment to {output}", flush=True)
 
 def run(script, *args):
@@ -29,6 +37,15 @@ if head != revision:
 subprocess.run(["git", "-C", upstream, "diff", "--quiet", "HEAD", "--", "test"], check=True)
 os.environ["ELK_UPSTREAM_DIR"] = str(upstream)
 
+run("providers/generate.py", upstream, "--check")
+run("force_disco/generate.py", upstream, "--check")
+run("tree_packing/generate.py", upstream, "--check")
+run("vertiflex/generate.py", upstream, "--check")
+run("splines/generate.py", upstream, "--check")
+run("provider_layout/run.py", output / "provider-layout")
+run("provider_parity/run.py", output / "provider-parity",
+    "--classpath-file", output / "provider-layout/classpath.txt",
+    "--topology-seeds", "24", "--compaction-seeds", "32", "--section-metadata", "--check")
 run("tree/generate_upstream_tests.py", "--check")
 run("ordering/run.py", output / "ordering")
 current = output / "ordering/0.12.2"

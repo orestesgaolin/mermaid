@@ -2,9 +2,13 @@ import 'dart:math' as math;
 
 import '../api/graph.dart';
 import 'intermediate_labels.dart';
+import 'direction_congruency.dart';
 import 'lgraph.dart';
 import 'property.dart';
 
+const freeNodeLabelPosition = Property<(double, double)?>(
+  'freeNodeLabelPosition',
+);
 const nodeLabelPlacement = Property<ElkNodeLabelPlacement>(
   'label.nodePlacement',
   ElkNodeLabelPlacement.topLeft,
@@ -44,6 +48,10 @@ void placePortLabels(LNode node) {
         ? 0.0
         : (width - w) / 2;
     var y = labelY;
+    if (label.getProperty(freeNodeLabelPosition) case final position?) {
+      x = position.$1;
+      y = position.$2;
+    }
     if (mirror) {
       if (transpose) {
         y = height - y - h;
@@ -53,6 +61,9 @@ void placePortLabels(LNode node) {
     }
     label.position.x = transpose ? y : x;
     label.position.y = transpose ? x : y;
+    if (node.graph.getProperty(mirrorCrossAxis)) {
+      label.position.y = node.size.y - label.size.y - label.position.y;
+    }
     labelY += h + node.graph.getProperty(labelStackSpacing);
   }
   final gap = node.graph.getProperty(portLabelSpacing);
@@ -76,11 +87,12 @@ void placePortLabels(LNode node) {
     final siblings = node.ports.where((p) => p.side == port.side).toList();
     // NodeContext iterates west/south in reverse clockwise order. With two
     // ports the first label is placed on its other side by upstream ELK.
-    final first = switch (port.side) {
-      PortSide.west || PortSide.south => siblings.last,
-      _ => siblings.first,
+    final ordered = switch (port.side) {
+      PortSide.west || PortSide.south => siblings.reversed,
+      _ => siblings,
     };
-    final firstOfTwo = siblings.length == 2 && first == port;
+    final firstLabel = ordered.where((p) => p.labels.isNotEmpty).firstOrNull;
+    final firstOfTwo = siblings.length == 2 && firstLabel == port;
     if (outputSide == PortSide.north || outputSide == PortSide.south) {
       final left = transpose ? port.position.y : port.position.x;
       final outputX = left;

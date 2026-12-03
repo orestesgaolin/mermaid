@@ -5,7 +5,8 @@ layout, plus renderers for SVG and Flutter. It does not use JavaScript, a
 WebView, or a browser at runtime.
 
 The [comparison site](https://roszkowski.dev/mermaid/) renders the Dart and
-mermaid.js results side by side.
+mermaid.js results side by side. The [ELK gallery](https://roszkowski.dev/mermaid/elk/)
+lets you compare each layout algorithm with its reference on the same input.
 
 ```dart
 import 'package:flutter/material.dart';
@@ -23,7 +24,7 @@ graph TD
 
 | Package | Purpose |
 | --- | --- |
-| [`elk`](packages/elk) | Pure Dart layered graph layout with compound graphs, ports, and orthogonal routing. |
+| [`elk`](packages/elk) | Native Dart graph layout with all 14 built-in ELK 0.12.2 providers. |
 | [`mermaid_core`](packages/mermaid_core) | Mermaid parser, layout engine, render scene, SVG renderer, and command-line tool. |
 | [`mermaid_flutter`](packages/mermaid_flutter) | Flutter widgets and a `CustomPainter` renderer for `mermaid_core`. |
 | `mermaid_samples` | Internal sample catalogue used by the demo, website, and tests. |

@@ -60,7 +60,7 @@ def translate(cls,name,signature,extra=None):
         "this.biggerThan = new HashMap<>()":"biggerThan.clear()","this.smallerThan = new HashMap<>()":"smallerThan.clear()",
         ".stream().filter(p -> !p.incomingEdges.isEmpty).findFirst().orElse(null)":".where((p)=>p.incomingEdges.isNotEmpty).firstOrNull",
         ".stream().filter(p -> !p.outgoingEdges.isEmpty).findFirst().orElse(null)":".where((p)=>p.outgoingEdges.isNotEmpty).firstOrNull",
-        "int numberOfPorts = p1.node.ports.length;":"","getFirstIncomingPortOfNode(node).":"getFirstIncomingPortOfNode(node)!.",
+        "getFirstIncomingPortOfNode(node).":"getFirstIncomingPortOfNode(node)!.",
         "getFirstOutgoingPortOfNode(node).":"getFirstOutgoingPortOfNode(node)!.",
         "targetNodeModelOrder.containsKey(":"targetNodeModelOrder!.containsKey(",
         "edge.getProperty(modelOrder)":"_order(edge)","targetNodeModelOrder.get(p1TargetNode)":"targetNodeModelOrder![p1TargetNode]!",
@@ -68,7 +68,8 @@ def translate(cls,name,signature,extra=None):
     }
     for a,b in (extra or {}).items():text=text.replace(a,b)
     for a,b in rules.items():text=text.replace(a,b)
-    text=re.sub(r'CMGroupModelOrderCalculator.calculateModelOrderOrGroupModelOrder\(([^,]+),[^,]+, graph, (?:graph.getProperty\(InternalProperties.MAX_MODEL_ORDER_NODES\)|numberOfPorts|p[12].outgoingEdges.length \+ p[12].incomingEdges.length)\)',r'_order(\1)',text)
+    text=text.replace("CMGroupModelOrderCalculator.calculateModelOrderOrGroupModelOrder(", "_groupedOrder(")
+    text=text.replace("graph.getProperty(InternalProperties.MAX_MODEL_ORDER_NODES)", "graph.getProperty(maximumNodeOrder)")
     text=re.sub(r'(\w+)\.hasProperty\(modelOrder\)',r'_hasOrder(\1)',text)
     text=re.sub(r'(p[12]\.outgoingEdges\.first)\.hasProperty\(modelOrder\)',r'_hasOrder(\1)',text)
     text=re.sub(r'(\w+)\.equals\((\w+)\)',r'\1==\2',text)
@@ -83,23 +84,28 @@ code=header+"""
 // Generated from ELK 0.12.2 SortByInputModelProcessor and its comparators.
 import '../lgraph.dart';
 import '../phase.dart';
+import '../model_order_groups.dart';
 import '../property.dart';
 import '../intermediate_ports.dart' show portConstraints,PortConstraints;
 import '../intermediate_edges.dart' show longEdgeTarget;
 import '../p3_layer_sweep_crossing_minimizer.dart' show modelOrder,edgeModelOrder,considerModelOrder,ModelOrderStrategy;
 
+part '../weighted_model_order.dart';
+
+int _groupedOrder(LGraphElement element,LGraphElement other,LGraph graph,int offset) =>
+    groupedModelOrder(element,other,graph,offset,_order(element));
 const _longTargetNode=Property<LNode?>('longEdgeTargetNode');
 const _targetOrders=Property<Map<LNode,int>?>('targetNodeModelOrder');
 bool _hasOrder(LGraphElement e)=>e.hasProperty(e is LEdge?edgeModelOrder:modelOrder);
 int _order(LGraphElement e)=>_hasOrder(e)?e.getProperty(e is LEdge?edgeModelOrder:modelOrder):-1;
 
 class _NodeComparator {
-  _NodeComparator(this.graph,this.previousLayer,this.orderingStrategy,this.beforePorts);
+  _NodeComparator(this.graph,this.previousLayer,this.orderingStrategy,this.beforePorts,{int? missingOrder}) : missingEdgeOrder=missingOrder ?? graph.getProperty(longEdgeMissingOrder);
   final LGraph graph;
   final List<LNode> previousLayer;
   final ModelOrderStrategy orderingStrategy;
   final bool beforePorts;
-  static const int missingEdgeOrder=0x7fffffff;
+  final int missingEdgeOrder;
   final biggerThan=<LNode,Set<LNode>>{},smallerThan=<LNode,Set<LNode>>{};
 """
 for name,sig in {
@@ -139,7 +145,7 @@ class SortByInputModelProcessor implements ILayoutProcessor {
     for(var i=0;i<graph.layers.length;i++) {
       final layer=graph.layers[i]..id=i;
       final previousLayer=graph.layers[i==0?0:i-1];
-      final explicitOrder = strategy != ModelOrderStrategy.preferEdges &&
+      final explicitOrder = strategy != ModelOrderStrategy.preferEdges && graph.getProperty(crossingGroupStrategy) != 'ENFORCED' &&
           _sortByExplicitOrder(layer.nodes);
       if (!explicitOrder) {
         insertionSort(layer.nodes, _NodeComparator(graph, List.of(previousLayer.nodes), strategy, true));
@@ -149,7 +155,7 @@ class SortByInputModelProcessor implements ILayoutProcessor {
       for(final node in layer.nodes){
         final constraints=node.getProperty(portConstraints);
         if(constraints!=PortConstraints.fixedOrder && constraints!=PortConstraints.fixedPos){
-          final comparator=_PortComparator(graph,referenceNodes,strategy,_targets(node),false);
+          final comparator=_PortComparator(graph,referenceNodes,strategy,_targets(node),graph.getProperty(portModelOrderEnabled));
           _sortPorts(node.ports,comparator.compare);
         }
       }

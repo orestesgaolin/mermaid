@@ -1,10 +1,11 @@
 # elkjs parity — gap audit
 
-Snapshot of where our ELK layout matches mermaid.js (elkjs) and where it
-doesn't, from a side-by-side oracle run over a 9-diagram corpus (flat/nested ×
+Historical snapshot of the Mermaid renderer from a side-by-side comparison
+over a 9-diagram corpus (flat/nested ×
 TD/LR, a 2-cycle decision graph, a state diagram, and the BAA/GCP/NB diagram).
 Each diagram was rendered through real mermaid-cli (elkjs) and our pipeline and
-compared geometrically.
+compared geometrically. See [current native ELK coverage](PORTING.md) for
+the Java 0.12.2 provider checks.
 
 ## What already matches (no action)
 

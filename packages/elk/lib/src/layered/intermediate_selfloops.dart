@@ -8,11 +8,13 @@ import 'intermediate_labels.dart' show edgeLabelSpacing, labelStackSpacing;
 import 'intermediate_ports.dart' show PortConstraints, portDummy;
 import 'port_distribution.dart' show northSouthOriginPort;
 import 'p5_orthogonal_routing.dart'
-    show LoopRoutingSegment, breakLoopRoutingCycles;
+    show LoopRoutingSegment, breakLoopRoutingCycles, splineBezierControls;
 import 'lgraph.dart';
 import 'phase.dart';
 import 'property.dart';
 part 'generated/self_loops.dart';
+part 'polyline_self_loop_router.dart';
+part 'spline_self_loop_router.dart';
 
 const selfLoopHolder = Property<SelfLoopHolder?>('selfLoopHolder');
 const selfLoopNodeSpacing = Property<double>('selfLoopNodeSpacing', 10.0);

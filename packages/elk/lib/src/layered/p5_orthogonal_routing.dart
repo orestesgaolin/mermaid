@@ -29,15 +29,21 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'intermediate_ports.dart' show extPortSide;
+import '../api/options.dart' show ElkLayoutOptions;
+import 'intermediate_ports.dart' show extPortSide, reversedProperty;
+import 'port_distribution.dart' show northSouthOriginPort;
 
 import 'generated/greedy_cycle_breaker.dart' show cycleBreakingRandom;
 import 'java_random.dart';
 import 'lgraph.dart';
-import 'intermediate_edges.dart' show junctionPoints;
+import 'intermediate_edges.dart' show junctionPoints, routedAsPolyline;
 import 'phase.dart';
+import 'horizontal_graph_compactor.dart';
 import 'property.dart';
 
+part 'p5_polyline_routing.dart';
+part 'p5_spline_routing.dart';
+part 'generated/spline_ranking.dart';
 part 'generated/routing_cycles.dart';
 part 'generated/orthogonal_router.dart';
 

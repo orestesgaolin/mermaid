@@ -21,7 +21,7 @@ class App extends StatelessComponent {
           builder: (context, state) => const Home()),
       Route(
           path: '/elk',
-          title: 'elk — pure-Dart ELK layered layout',
+          title: 'elk — pure-Dart ELK layout algorithms',
           builder: (context, state) => const ElkDemoPage()),
     ]);
   }

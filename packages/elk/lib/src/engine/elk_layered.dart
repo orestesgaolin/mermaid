@@ -3,6 +3,8 @@
 library;
 
 import '../api/graph.dart';
+import 'root_shapes.dart';
+import 'section_identifiers.dart';
 import '../api/result.dart';
 import '../layered/elk_layered_engine.dart' as layered;
 
@@ -11,5 +13,11 @@ class ElkLayered {
   const ElkLayered();
 
   /// Computes positions for [graph].
-  ElkResult layout(ElkGraph graph) => layered.layeredLayout(graph);
+  ElkResult layout(ElkGraph graph) => assignSectionIdentifiers(
+    graph,
+    graph.labels.isEmpty && graph.ports.isEmpty
+        ? layered.layeredLayout(graph)
+        : layoutRootShapes(graph, layered.layeredLayout, 'layered'),
+    'layered',
+  );
 }

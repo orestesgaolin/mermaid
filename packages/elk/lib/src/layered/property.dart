@@ -28,22 +28,23 @@ class Property<T> {
 
 /// Mixin providing the typed property store (`MapPropertyHolder`).
 mixin MapPropertyHolder {
-  final Map<Property<Object?>, Object?> _props = {};
+  final Map<String, Object?> _props = {};
 
   /// Sets [property] to [value]; returns this holder for chaining.
   T setProperty<V, T extends MapPropertyHolder>(Property<V> property, V value) {
-    _props[property as Property<Object?>] = value;
+    _props[property.id] = value;
     return this as T;
   }
 
   /// Returns the value of [property], or its [Property.defaultValue] if unset.
   V getProperty<V>(Property<V> property) {
-    final v = _props[property as Property<Object?>];
+    final v = _props[property.id];
     if (v != null) return v as V;
     return property.defaultValue as V;
   }
 
-  bool hasProperty(Property<Object?> property) => _props.containsKey(property);
+  bool hasProperty(Property<Object?> property) =>
+      _props.containsKey(property.id);
 
   void copyPropertiesFrom(MapPropertyHolder other) =>
       _props.addAll(other._props);

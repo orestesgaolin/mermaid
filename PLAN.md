@@ -357,10 +357,8 @@ side-by-side for those — they're matched to the mermaid docs instead.
 - v11 geometries are implemented (document/card/hourglass/bolt/triangle/…);
   only `icon`/`image` shapes still fall back to rect.
 - `linkStyle … interpolate` is honored (linear/step/catmull-rom).
-- ELK engine: a faithful elkjs port is impractical (elkjs is a large
-  GWT-compiled Java codebase). Our `layout: elk` = dagre's layered
-  placement + orthogonal Manhattan edge routing — an approximation, not the
-  exact ELK algorithm (no channel/bus routing or ELK node placement).
+- The early `layout: elk` prototype used Dagre placement and Manhattan
+  routing. Mermaid now uses the native Dart layered engine. [Current ELK support](packages/elk/README.md)
 - Click links ARE surfaced now: SceneGroup.link/tooltip → SVG `<a href>`/
   `<title>` + Flutter `MermaidDiagram.onNodeTap`.
   in MermaidDiagram (SceneGroup.id exists for hit-testing).

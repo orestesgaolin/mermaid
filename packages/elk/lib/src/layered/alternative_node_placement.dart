@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import 'interactive_crossing_minimizer.dart' show originalDummyPosition;
+
 import '../api/graph.dart' show ElkNodeLabelPlacement;
 import '../api/options.dart' show ElkNodePlacement;
 import 'attached_labels.dart' show nodeLabelPlacement;
@@ -10,7 +12,12 @@ import 'intermediate_ports.dart'
     show PortConstraints, portConstraints, portDummy;
 import 'lgraph.dart';
 import 'intermediate_sizing.dart'
-    show spacingPortsSurroundingTop, spacingPortsSurroundingBottom, nodeSizeFixed, InnermostNodeMarginCalculator, LabelAndNodeSizeProcessor;
+    show
+        spacingPortsSurroundingTop,
+        spacingPortsSurroundingBottom,
+        nodeSizeFixed,
+        InnermostNodeMarginCalculator,
+        LabelAndNodeSizeProcessor;
 import 'p4_bk_node_placer.dart';
 import 'phase.dart';
 import 'property.dart';
@@ -25,6 +32,7 @@ const placementDampening = Property<double>(
   'linearSegments.deflectionDampening',
   0.3,
 );
+
 class NodePlacementRepeater implements ILayoutProcessor {
   NodePlacementRepeater(this.strategy);
   final ElkNodePlacement strategy;
@@ -32,8 +40,8 @@ class NodePlacementRepeater implements ILayoutProcessor {
   @override
   void process(LGraph graph) {
     graph.setProperty(placementFlexibility, NodeFlexibility.none);
-    for(final layer in graph.layers) {
-      for(final node in layer.nodes) {
+    for (final layer in graph.layers) {
+      for (final node in layer.nodes) {
         node.setProperty(placementFlexibility, NodeFlexibility.none);
         node.setProperty(nodeSizeFixed, true);
         node.position.y = 0;
@@ -45,13 +53,47 @@ class NodePlacementRepeater implements ILayoutProcessor {
   }
 }
 
-ILayoutProcessor layoutNodePlacement(LGraph graph,[ElkNodePlacement? strategy]) =>
-    switch (strategy ?? graph.getProperty<ElkNodePlacement>(nodePlacementStrategy)) {
-      ElkNodePlacement.simple => SimpleNodePlacer(),
-      ElkNodePlacement.linearSegments => LinearSegmentsNodePlacer(),
-      ElkNodePlacement.networkSimplex => NetworkSimplexPlacer(),
-      ElkNodePlacement.brandesKoepf => BKNodePlacer(),
-    };
+ILayoutProcessor layoutNodePlacement(
+  LGraph graph, [
+  ElkNodePlacement? strategy,
+]) => switch (strategy ??
+    graph.getProperty<ElkNodePlacement>(nodePlacementStrategy)) {
+  ElkNodePlacement.interactive => InteractiveNodePlacer(),
+  ElkNodePlacement.simple => SimpleNodePlacer(),
+  ElkNodePlacement.linearSegments => LinearSegmentsNodePlacer(),
+  ElkNodePlacement.networkSimplex => NetworkSimplexPlacer(),
+  ElkNodePlacement.brandesKoepf => BKNodePlacer(),
+};
+
+/// ELK InteractiveNodePlacer preserves each normal node's input coordinate
+/// until it would overlap a preceding node in its layer.
+class InteractiveNodePlacer implements ILayoutProcessor {
+  @override
+  void process(LGraph graph) {
+    for (final layer in graph.layers) {
+      double bottom = double.negativeInfinity;
+      var previous = LNode(graph);
+      for (final node in layer.nodes) {
+        final spacing = placementVerticalSpacing(node, previous);
+        if (node.type != NodeType.normal) {
+          final original = node.getProperty(originalDummyPosition);
+          if (original == null) {
+            bottom = math.max(bottom, 0);
+            node.position.y = bottom + spacing;
+          } else {
+            node.position.y = original;
+          }
+        }
+        node.position.y = math.max(
+          node.position.y,
+          bottom + spacing + node.margin.top,
+        );
+        bottom = node.position.y + node.size.y + node.margin.bottom;
+        previous = node;
+      }
+    }
+  }
+}
 
 const _eastWest = {PortSide.west, PortSide.east};
 

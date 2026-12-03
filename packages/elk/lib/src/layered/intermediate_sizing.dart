@@ -19,6 +19,7 @@ import 'intermediate_ports.dart'
     show PortConstraints, portConstraints, extPortSide;
 import 'intermediate_labels.dart' show labelStackSpacing;
 import 'lgraph.dart';
+import 'layered_shape_layout.dart';
 import 'phase.dart';
 import 'property.dart';
 
@@ -200,6 +201,16 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
   }
 
   void _processNode(LNode node, LGraph graph) {
+    if (node.getProperty(shapeInput) case final input?) {
+      if (node.ports.every(
+        (p) =>
+            p.side != PortSide.undefined &&
+            !p.getProperty(crossHierarchyFixedPort),
+      )) {
+        layoutLayeredShapes(node, input, node.getProperty(shapeOptions)!);
+        return;
+      }
+    }
     final portPortSpacing = graph.getProperty(spacingPortPort);
     if (!node.getProperty(nodeSizeFixed)) {
       final explicitSources =
@@ -315,10 +326,7 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         _ => currentX,
       };
       port.position.y = side == PortSide.north ? -port.size.y : node.size.y;
-      port.anchor.x = port.size.x / 2;
-      // Edges meet the outward face of a nonzero port, matching ELK. The
-      // positioned rectangle itself lies outside the node border.
-      port.anchor.y = side == PortSide.north ? 0 : port.size.y;
+      port.setSide(side);
       currentX += port.size.x + gap;
     }
   }
@@ -374,10 +382,7 @@ class LabelAndNodeSizeProcessor implements ILayoutProcessor {
         _ => currentY,
       };
 
-      // Anchor = centre of the port face that connects to edges.
-      port.anchor.x = side == PortSide.east ? port.size.x : 0;
-      port.anchor.y = port.size.y / 2;
-
+      port.setSide(side);
       currentY += port.size.y + gap;
     }
   }

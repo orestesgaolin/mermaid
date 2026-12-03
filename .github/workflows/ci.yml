@@ -54,11 +54,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/ci-evidence
-          python3 -u tool/experiments/elk_java_to_dart/reproduce.py 2>&1 | tee build/ci-evidence/upstream-elk.log
+          flutter pub get
+          python3 -u tool/experiments/elk_java_to_dart/reproduce.py --output "$RUNNER_TEMP/elk-reference" 2>&1 | tee build/ci-evidence/upstream-elk.log
       - name: Retain comparison results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: upstream-elk-results
-          path: build/ci-evidence/upstream-elk.log
+          path: |
+            build/ci-evidence/upstream-elk.log
+            ${{ runner.temp }}/elk-reference/provider-parity/results.tsv
+            ${{ runner.temp }}/elk-reference/provider-parity/differences.jsonl
+            ${{ runner.temp }}/elk-reference/provider-parity/inventory.json
           if-no-files-found: ignore

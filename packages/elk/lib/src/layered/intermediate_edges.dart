@@ -43,6 +43,7 @@ KVectorChain _readJunctionPoints(LEdge edge) {
   return points;
 }
 
+const routedAsPolyline = Property<bool>('routing.polyline', false);
 const unnecessaryBendpoints = Property<bool>('unnecessaryBendpoints', false);
 const longEdgeOrigin = Property<LEdge?>('longEdgeOrigin');
 const endLabelEdge = Property<LEdge?>('endLabelEdge');

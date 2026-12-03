@@ -7,13 +7,15 @@ import 'generated/elk_reference_data.g.dart';
 
 class ElkReference {
   const ElkReference({
-    required this.elkjsVersion,
+    required this.version,
+    required this.engine,
     required this.input,
     this.result,
     this.error,
   });
 
-  final String elkjsVersion;
+  final String version;
+  final String engine;
   final Map<String, dynamic> input;
   final ElkResult? result;
   final String? error;
@@ -22,21 +24,22 @@ class ElkReference {
 ElkReference elkReferenceFor(ElkStressExample example) {
   final rawSnapshot = elkReferenceData[example.title];
   if (rawSnapshot is! Map) {
-    throw StateError('Missing elkjs reference for ${example.title}');
+    throw StateError('Missing ELK reference for ${example.title}');
   }
   final snapshot = rawSnapshot.cast<String, dynamic>();
   final input = (snapshot['input'] as Map).cast<String, dynamic>();
   final current = elkGraphToJson(example.graph);
   if (!_sameJson(input, current)) {
     throw StateError(
-      'Stale elkjs reference for ${example.title}; run '
+      'Stale ELK reference for ${example.title}; run '
       'dart run tool/generate_elk_reference.dart.',
     );
   }
   final error = snapshot['error'] as String?;
   final output = snapshot['output'];
   return ElkReference(
-    elkjsVersion: snapshot['version'] as String,
+    version: snapshot['version'] as String,
+    engine: snapshot['engine'] as String? ?? 'elkjs',
     input: input,
     result: output is Map
         ? _decodeResult(output.cast<String, dynamic>())
@@ -68,7 +71,22 @@ Map<String, dynamic> elkGraphToJson(ElkGraph graph) => {
   'edges': [for (final edge in graph.edges) _edge(edge)],
 };
 
-Map<String, dynamic> _options(ElkLayoutOptions o) => {
+Map<String, dynamic> _options(ElkLayoutOptions o) {
+  if (o.algorithm != 'layered') {
+    return {
+      ...o.rawOptions,
+      'elk.algorithm': o.algorithm,
+      'elk.direction': o.resolvedDirection.name.toUpperCase(),
+      'elk.spacing.nodeNode': o.resolvedNodeNode,
+      'elk.randomSeed': 1,
+      'elk.padding':
+          '[top=${o.resolvedPadding.top},left=${o.resolvedPadding.left},bottom=${o.resolvedPadding.bottom},right=${o.resolvedPadding.right}]',
+    };
+  }
+  return _layeredOptions(o);
+}
+
+Map<String, dynamic> _layeredOptions(ElkLayoutOptions o) => {
   'elk.algorithm': 'layered',
   'elk.direction': o.resolvedDirection.name.toUpperCase(),
   'elk.edgeRouting': 'ORTHOGONAL',

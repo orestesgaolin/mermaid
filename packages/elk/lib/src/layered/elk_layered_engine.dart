@@ -4,6 +4,14 @@
 /// minimization pass with their parent.
 library;
 
+import 'dart:math' as math;
+
+import '../api/input_geometry.dart';
+import 'interactive_crossing_minimizer.dart';
+import 'comment_processors.dart';
+import 'direction_congruency.dart';
+import 'alternating_layer_unzipper.dart';
+import 'horizontal_graph_compactor.dart';
 import 'alternative_node_placement.dart'
     show
         nodePlacementStrategy,
@@ -19,6 +27,8 @@ import 'generated/greedy_cycle_breaker.dart' show cycleBreakingRandom;
 import 'java_random.dart';
 import 'graph_direction.dart';
 import 'hyperedge_adapter.dart';
+import 'hypernode_processor.dart';
+import 'graph_wrapping.dart';
 import 'implicit_port_merger.dart';
 import '../api/graph.dart';
 import '../api/options.dart';
@@ -34,7 +44,27 @@ import 'intermediate_sizing.dart';
 import 'lgraph.dart';
 import 'property.dart';
 import 'cycle_stage.dart';
-import 'generated/ordered_cycle_breakers.dart' show cycleMaxModelOrder;
+import 'generated/ordered_cycle_breakers.dart'
+    show
+        cycleMaxModelOrder,
+        cycleEnforceGroupOrder,
+        cycleModelOrderGroups,
+        cycleGroupId;
+import 'model_order_groups.dart';
+import 'model_order_cycle_breakers.dart'
+    show
+        cyclePreferredSource,
+        cyclePreferredTarget,
+        cycleLayerId,
+        StrongComponentCycleBreaker;
+import 'longest_path_layerer.dart';
+import 'ordered_layerers.dart';
+import 'partition_processors.dart';
+import 'layout_exclusions.dart';
+import 'layered_shape_layout.dart';
+import 'width_layerers.dart';
+import 'high_degree_layering.dart';
+import 'node_promotion.dart';
 import 'p2_network_simplex_layerer.dart';
 import 'generated/north_south_ports.dart';
 import 'generated/hierarchy_ports.dart';
@@ -58,8 +88,15 @@ const _defaultCompoundPadding = ElkPadding(
 
 /// Computes the public layout using the native layered engine.
 ElkResult layeredLayout(ElkGraph graph) {
-  final expansion = HyperedgeExpansion(graph);
-  graph = expansion.graph;
+  if (hasLayoutExclusions(graph)) {
+    return layoutWithExclusions(graph, _layeredLayout);
+  }
+  return _layeredLayout(graph);
+}
+
+ElkResult _layeredLayout(ElkGraph graph) {
+  final expansion = HyperedgeExpansion.expandIfNeeded(graph);
+  graph = expansion?.graph ?? graph;
   final dir = graph.layoutOptions.resolvedDirection;
   // Internal flow is always RIGHT; DOWN/UP transpose the axes, LEFT/UP mirror.
   final transpose = dir == ElkDirection.down || dir == ElkDirection.up;
@@ -77,7 +114,9 @@ ElkResult layeredLayout(ElkGraph graph) {
       : _HierarchyMode.separateChildren;
 
   // Build the (possibly hierarchical) LGraph; lay it out.
-  engine.noteHierarchyCrossings(graph.children, graph.edges);
+  if (graph.children.any((node) => node.isCompound)) {
+    engine.noteHierarchyCrossings(graph.children, graph.edges);
+  }
   final root = engine.buildGraph(
     graph.children,
     graph.edges,
@@ -91,7 +130,18 @@ ElkResult layeredLayout(ElkGraph graph) {
     engine.extractRoot(root),
     graph.layoutOptions.resolvedPadding,
   );
-  return expansion.restore(engine.restoreUnplacedEdgeLabels(padded));
+  final labeled = engine.restoreUnplacedEdgeLabels(padded);
+  final result = expansion?.restore(labeled) ?? labeled;
+  if (graph.layoutOptions.option('nodeSize.fixedGraphSize').toString() ==
+      'true') {
+    return ElkResult(
+      width: graph.width,
+      height: graph.height,
+      children: result.children,
+      edges: result.edges,
+    );
+  }
+  return result;
 }
 
 /// Maps a declared [ElkPortSide] (in output space) to the internal [PortSide]
@@ -182,6 +232,28 @@ class _MarkFixedSideConstraints implements ILayoutProcessor {
   }
 }
 
+/// ELK ConstraintsPostprocessor numbers real nodes and skips dummy-only layers.
+class _AssignLayerPositions implements ILayoutProcessor {
+  _AssignLayerPositions(this.positions);
+
+  final Map<LNode, Map<String, Object>> positions;
+
+  @override
+  void process(LGraph graph) {
+    var layerIndex = 0;
+    for (final layer in graph.layers) {
+      var index = 0;
+      for (final node in layer.nodes.where((n) => n.type == NodeType.normal)) {
+        positions[node] = {
+          'layered.layering.layerId': layerIndex,
+          'layered.crossingMinimization.positionId': index++,
+        };
+      }
+      if (index > 0) layerIndex++;
+    }
+  }
+}
+
 /// Links a cluster's external [LPort] to the external-port dummy inside its
 /// nested graph. After the nested graph is laid out, the dummy's resolved
 /// cross-axis position is copied onto the port so the parent routes the outer
@@ -223,6 +295,8 @@ class _Engine {
   ) : _implicitPorts = ImplicitPortMerger(enabled: options.mergeEdges);
 
   final ImplicitPortMerger _implicitPorts;
+  static const _hasCommentBoxes = Property<bool>('hasCommentBoxes', false);
+  final _layerPositions = <LNode, Map<String, Object>>{};
 
   final bool allowMixedHierarchyDirections;
   final ElkLayoutOptions options;
@@ -271,6 +345,9 @@ class _Engine {
   /// [_crossSegmentPoints] keyed by segment instead of emitting them, and
   /// [extractRoot] concatenates them into one [ElkPositionedEdge].
   final Map<String, List<LEdge>> _crossSegments = {};
+  final _sharedBoundary = <(LNode, LPort, bool), (LPort, LEdge)>{};
+  final _crossLabelOwners = <int, String>{};
+  final _parentEndpointSegments = <LEdge>{};
 
   /// Segment [LEdge]s that belong to a split cross-hierarchy edge — so
   /// [_collectEdges] knows to accumulate rather than emit them.
@@ -366,7 +443,40 @@ class _Engine {
     _declaredEdgeOrder[lg] = {
       for (final (index, edge) in edges.indexed) edge.id: index,
     };
-    lg.setProperty(cycleMaxModelOrder, nodes.length);
+    const groupPrefix = 'layered.considerModelOrder.groupModelOrder.';
+    if (int.tryParse('${options.option('${groupPrefix}cbPreferredSourceId')}')
+        case final value?) {
+      lg.setProperty(cyclePreferredSource, value);
+    }
+    if (int.tryParse('${options.option('${groupPrefix}cbPreferredTargetId')}')
+        case final value?) {
+      lg.setProperty(cyclePreferredTarget, value);
+    }
+
+    lg.setProperty(
+      cycleEnforceGroupOrder,
+      options.option('${groupPrefix}cbGroupOrderStrategy') == 'ENFORCED',
+    );
+    if (options.option('${groupPrefix}cmGroupOrderStrategy')
+        case final strategy?) {
+      lg.setProperty(crossingGroupStrategy, strategy.toString());
+    }
+    if (options.option('${groupPrefix}cmEnforcedGroupOrders')
+        case final List groups) {
+      lg.setProperty(enforcedCrossingGroups, groups.cast<int>());
+    }
+    lg.setProperty(longEdgeMissingOrder, switch (options.option(
+      'layered.considerModelOrder.longEdgeStrategy',
+    )) {
+      'EQUAL' => 0,
+      'DUMMY_NODE_UNDER' => -0x80000000,
+      _ => 0x7fffffff,
+    });
+    lg.setProperty(
+      portModelOrderEnabled,
+      options.option('layered.considerModelOrder.portModelOrder').toString() ==
+          'true',
+    );
     _directionByGraph[lg] = localDirection;
     _hierarchyByGraph[lg] = hierarchyMode;
     lg.setProperty(
@@ -380,7 +490,21 @@ class _Engine {
     // is not set explicitly derives from `spacingBaseValue` as in ELK's
     // `LayeredSpacings` (ELK default × baseValue / 20). The BK placer reads
     // the node/layer props; the orthogonal router reads the edge props.
+    lg.setProperty(
+      medianSweep,
+      options.option('layered.crossingMinimization.strategy') ==
+          'MEDIAN_LAYER_SWEEP',
+    );
     lg.setProperty(bkNodeNodeSpacing, options.resolvedNodeNode);
+    final favorStraight = options.option(
+      'layered.nodePlacement.favorStraightEdges',
+    );
+    lg.setProperty(
+      bkFavorStraightEdges,
+      favorStraight == null
+          ? (options.option('edgeRouting') ?? 'ORTHOGONAL') == 'ORTHOGONAL'
+          : favorStraight.toString() == 'true',
+    );
     lg.setProperty(
       nodeNodeBetweenLayersSpacing,
       options.resolvedNodeNodeBetweenLayers,
@@ -407,6 +531,20 @@ class _Engine {
       ElkConsiderModelOrder.preferEdges => ModelOrderStrategy.preferEdges,
       ElkConsiderModelOrder.preferNodes => ModelOrderStrategy.preferNodes,
     });
+    lg.setProperty(
+      crossingNodeInfluence,
+      double.tryParse(
+            '${options.option('layered.considerModelOrder.crossingCounterNodeInfluence')}',
+          ) ??
+          0,
+    );
+    lg.setProperty(
+      crossingPortInfluence,
+      double.tryParse(
+            '${options.option('layered.considerModelOrder.crossingCounterPortInfluence')}',
+          ) ??
+          0,
+    );
     if (options.forceNodeModelOrder) {
       lg.setProperty(forceNodeModelOrder, true);
     }
@@ -418,27 +556,27 @@ class _Engine {
     // nested graph (push it down); everything else is owned at this level.
     final ownedHere = <ElkEdge>[];
     final perChild = <String, List<ElkEdge>>{};
-    for (final e in edges) {
-      ElkNode? owner;
-      for (final n in nodes) {
-        if (n.children.isEmpty) {
-          continue; // leaves can't own (self-loops stay here)
-        }
-        if (_endpointInSubtree(n, e.source) &&
-            _endpointInSubtree(n, e.target)) {
-          // An edge on one of the compound's own ports, or from the compound
-          // itself to one of its descendants, crosses the compound's border.
-          // Keep it at this level, where the compound node resolves.
-          final touchesBoundary =
-              e.source == n.id ||
-              e.target == n.id ||
-              n.ports.any((port) => port.id == e.source || port.id == e.target);
-          if (touchesBoundary) break;
-          owner = n;
-          break;
-        }
+    // Index descendants once per scope. The compound and its own ports
+    // are boundary endpoints and belong to this scope.
+    final compoundOwner = <String, ElkNode>{};
+    void indexDescendants(ElkNode node, ElkNode owner) {
+      compoundOwner[node.id] = owner;
+      for (final port in node.ports) {
+        compoundOwner[port.id] = owner;
       }
-      if (owner != null) {
+      for (final child in node.children) {
+        indexDescendants(child, owner);
+      }
+    }
+
+    for (final node in nodes) {
+      for (final child in node.children) {
+        indexDescendants(child, node);
+      }
+    }
+    for (final e in edges) {
+      final owner = compoundOwner[e.source];
+      if (owner != null && compoundOwner[e.target] == owner) {
         (perChild[owner.id] ??= []).add(e);
       } else {
         ownedHere.add(e);
@@ -449,7 +587,7 @@ class _Engine {
     // port can be resolved together with the compound node.
     final hoistedBoundaryEdges = <String, Set<String>>{};
     for (final node in nodes.where((node) => node.isCompound)) {
-      final boundaryPortIds = {for (final port in node.ports) port.id};
+      final boundaryPortIds = {node.id, for (final port in node.ports) port.id};
       for (final edge in node.edges) {
         if (boundaryPortIds.contains(edge.source) ||
             boundaryPortIds.contains(edge.target)) {
@@ -493,6 +631,16 @@ class _Engine {
           ? options.edgeLabelSideSelection.transposed
           : options.edgeLabelSideSelection,
     );
+    lg.setProperty(
+      rotateDirection,
+      options.option('layered.directionCongruency') == 'ROTATION',
+    );
+    lg.setProperty(
+      mirrorCrossAxis,
+      options.option('layered.directionCongruency') == 'ROTATION' &&
+          (localDirection == ElkDirection.left ||
+              localDirection == ElkDirection.down),
+    );
     lg.setProperty(labelTranspose, localTranspose);
     lg.setProperty(
       labelMirror,
@@ -510,11 +658,60 @@ class _Engine {
     final portNodeById = <String, LNode>{};
     _graphPortNode[lg] = portNodeById;
 
-    for (final (index, n) in nodes.indexed) {
+    final groupIds = <int>{};
+    var orderedNodeCount = 0;
+    final commentGap =
+        double.tryParse('${options.option("spacing.commentComment")}') ??
+        options.spacingBaseValue / 2;
+    final commentNodeGap =
+        double.tryParse('${options.option("spacing.commentNode")}') ??
+        options.spacingBaseValue / 2;
+    var localModelOrder = 0;
+    for (final n in nodes) {
       final ln = LNode(lg)..identifier = n.id;
+      int? integerOption(String key) {
+        final value = n.layoutOptions?.option(key);
+        return value is int
+            ? value
+            : value == null
+            ? null
+            : int.tryParse('$value');
+      }
+
+      final groupId = integerOption('${groupPrefix}cycleBreakingId');
+      if (groupId != null) ln.setProperty(cycleGroupId, groupId);
+      if (integerOption('${groupPrefix}crossingMinimizationId')
+          case final id?) {
+        ln.setProperty(crossingGroupId, id);
+      }
+
+      if (n.layoutOptions?.option('commentBox').toString() == 'true') {
+        lg.setProperty(_hasCommentBoxes, true);
+        ln.setProperty(commentBox, true);
+      }
+      if (commentGap != commentCommentSpacing.defaultValue) {
+        ln.setProperty(commentCommentSpacing, commentGap);
+      }
+      if (commentNodeGap != commentNodeSpacing.defaultValue) {
+        ln.setProperty(commentNodeSpacing, commentNodeGap);
+      }
+      final layerId = integerOption('layered.layering.layerId') ?? -1;
+      _layerPositions[ln] = {
+        'layered.layering.layerId': layerId,
+        'layered.crossingMinimization.positionId':
+            integerOption('layered.crossingMinimization.positionId') ?? -1,
+      };
+      if (layerId != -1) ln.setProperty(cycleLayerId, layerId);
+
+      importUnzippingOptions(ln, n.layoutOptions);
+      final isHypernode =
+          n.layoutOptions?.option('hypernode').toString() == 'true';
+      if (isHypernode) ln.setProperty(hypernode, true);
       ln.setProperty(
         loopPortConstraints,
-        n.portConstraints != null
+        isHypernode
+            ? intermediate_ports.PortConstraints.free
+            : n.portConstraints != null
             ? intermediate_ports.PortConstraints.values.byName(
                 n.portConstraints!.name,
               )
@@ -530,6 +727,46 @@ class _Engine {
         loopOrdering,
         SelfLoopOrderingStrategy.values.byName(n.selfLoopOrdering.name),
       );
+      final constraint = n.layoutOptions?.option(
+        'layered.layering.layerConstraint',
+      );
+      if (constraint != null) {
+        ln.setProperty(layerConstraint, switch (constraint) {
+          'FIRST' => LayerConstraint.first,
+          'FIRST_SEPARATE' => LayerConstraint.firstSeparate,
+          'LAST' => LayerConstraint.last,
+          'LAST_SEPARATE' => LayerConstraint.lastSeparate,
+          _ => LayerConstraint.none,
+        });
+      }
+      if (needsShapeLayout(n) &&
+          !(!this.options.preserveUnplacedNodeLabels &&
+              n.sizeForLabels &&
+              n.labelPlacement == null &&
+              n.ports.isEmpty)) {
+        ln.setProperty(shapeInput, n);
+        ln.setProperty(shapeOptions, options);
+      }
+      if (integerOption('partitioning.partition') case final partition?) {
+        ln.setProperty(layerPartition, partition);
+      }
+      if (n.layoutOptions?.option('spacing.individual') case final Map values) {
+        for (final (key, property) in [
+          ('spacing.commentComment', commentCommentSpacing),
+          ('spacing.commentNode', commentNodeSpacing),
+          ('spacing.nodeNode', bkNodeNodeSpacing),
+          ('spacing.edgeNode', bkNodeEdgeSpacing),
+          ('spacing.edgeEdge', bkEdgeEdgeSpacing),
+        ]) {
+          final value =
+              values['org.eclipse.elk.$key'] ??
+              values['elk.$key'] ??
+              values[key];
+          if (double.tryParse('$value') case final spacing?) {
+            ln.setProperty(property, spacing);
+          }
+        }
+      }
       _componentPriority[ln] = n.priority;
       if (n.nodeFlexibility != null) {
         ln.setProperty(
@@ -547,12 +784,26 @@ class _Engine {
         ElkDirection.up => -inputY - internalWidth,
       };
       ln.position.y = localTranspose ? inputX : inputY;
-      ln.setProperty(
-        modelOrder,
-        hierarchyMode == _HierarchyMode.separateChildren
-            ? index
-            : _modelOrderCounter++,
-      );
+      final hint = inputPoints(n.layoutOptions?.option('position')).firstOrNull;
+      if (hint != null) {
+        ln.setProperty(
+          semiInteractivePosition,
+          localTranspose ? hint.x : hint.y,
+        );
+      }
+      if (n.layoutOptions
+              ?.option('layered.considerModelOrder.noModelOrder')
+              .toString() !=
+          'true') {
+        orderedNodeCount++;
+        if (groupId != null) groupIds.add(groupId);
+        ln.setProperty(
+          modelOrder,
+          hierarchyMode == _HierarchyMode.separateChildren
+              ? localModelOrder++
+              : _modelOrderCounter++,
+        );
+      }
       byId[n.id] = ln;
       ln.setProperty(nodeSizeFixed, n.fixedSize);
       ln.setProperty(nodeSizeForLabels, n.sizeForLabels);
@@ -566,7 +817,20 @@ class _Engine {
                 : ElkNodeLabelPlacement.topLeft),
       );
       for (final label in n.labels) {
-        ln.labels.add(_makeLabel(label, localTranspose));
+        final internal = _makeLabel(label, localTranspose);
+        final placement =
+            label.nodeLabelPlacement ??
+            n.layoutOptions?.option('nodeLabels.placement')?.toString();
+        final free = placement == null
+            ? n.labelPlacement == null
+            : !((placement.contains('INSIDE') ||
+                      placement.contains('OUTSIDE')) &&
+                  placement.contains('H_') &&
+                  placement.contains('V_'));
+        if (this.options.preserveUnplacedNodeLabels && free) {
+          internal.setProperty(freeNodeLabelPosition, (label.x, label.y));
+        }
+        ln.labels.add(internal);
       }
       if (n.isCompound) {
         _compoundPadding[ln] =
@@ -579,6 +843,10 @@ class _Engine {
             _HierarchyMode.includeChildren,
           _ => hierarchyMode,
         };
+        if (hierarchyMode == _HierarchyMode.includeChildren &&
+            childHierarchy == _HierarchyMode.includeChildren) {
+          checkNestedModelOrder(n.id, n.layoutOptions);
+        }
         // Recurse: nested graph holds this node's own declared edges plus the
         // edges routed down to it by LCA assignment above.
         ln.nestedGraph = buildGraph(
@@ -628,6 +896,8 @@ class _Engine {
         // edge or child is laid out over it (faithful to upstream's INSIDE
         // V_TOP node-label placement).
         if (n.labels.isNotEmpty &&
+            (!this.options.preserveUnplacedNodeLabels ||
+                n.labelPlacement != null) &&
             n.labelPlacement != ElkNodeLabelPlacement.outsideTopLeft) {
           var h = 0.0;
           for (final l in n.labels) {
@@ -651,7 +921,9 @@ class _Engine {
         final portMap = <String, LPort>{};
         declaredPortsById[ln] = portMap;
         var hasFixedSide = false;
-        final constraints = n.portConstraints;
+        final constraints = isHypernode
+            ? ElkPortConstraints.free
+            : n.portConstraints;
         if (constraints != null) {
           _declaredConstraints[ln] = intermediate_ports.PortConstraints.values
               .byName(constraints.name);
@@ -659,7 +931,12 @@ class _Engine {
 
         for (final ep in n.ports) {
           final lp = LPort(ln)..identifier = ep.id;
-          lp.setProperty(modelOrder, portMap.length);
+          if (ln.hasProperty(modelOrder)) {
+            lp.setProperty(modelOrder, portMap.length);
+          }
+          if (ep.crossingGroupId != 0) {
+            lp.setProperty(crossingGroupId, ep.crossingGroupId);
+          }
           lp.position.x = localTranspose ? ep.y : ep.x;
           lp.position.y = localTranspose ? ep.x : ep.y;
           if (ep.index != null) {
@@ -668,10 +945,15 @@ class _Engine {
           portMap[ep.id] = lp;
           portNodeById[ep.id] = ln;
 
-          if (ep.side != null) {
-            _declaredOutputSides[lp] = ep.side!;
+          final side =
+              ep.side ??
+              (constraints != null && constraints != ElkPortConstraints.free
+                  ? inferredPortSide(ep, n, localDirection)
+                  : null);
+          if (side != null) {
+            _declaredOutputSides[lp] = side;
             lp.side = _outputSideToInternal(
-              ep.side!,
+              side,
               localTranspose,
               localDirection,
             );
@@ -680,6 +962,15 @@ class _Engine {
           // Port size in internal space (transposed like the node).
           lp.size.x = localTranspose ? ep.height : ep.width;
           lp.size.y = localTranspose ? ep.width : ep.height;
+          if (ep.anchor case final anchor?) {
+            lp.explicitlySuppliedPortAnchor = true;
+            lp.anchor.x = localTranspose ? anchor.y : anchor.x;
+            lp.anchor.y = localTranspose ? anchor.x : anchor.y;
+            if (localDirection == ElkDirection.left ||
+                localDirection == ElkDirection.up) {
+              lp.anchor.x = lp.size.x - lp.anchor.x;
+            }
+          }
           if (localDirection == ElkDirection.left ||
               localDirection == ElkDirection.up) {
             lp.position.x = internalWidth - lp.position.x - lp.size.x;
@@ -716,19 +1007,25 @@ class _Engine {
     // Resolve the Dart API's node-ID references only after every node in this
     // graph has been built. References outside the current layer scope are
     // ignored by the crossing minimizer.
+    lg.setProperty(cycleMaxModelOrder, orderedNodeCount);
+    lg.setProperty(cycleModelOrderGroups, groupIds.length);
     for (final node in nodes) {
       final internal = byId[node.id]!;
-      internal.setProperty(inLayerSuccessors, [
-        // A node cannot follow itself; ignore that public reference.
-        for (final id in node.inLayerSuccessors)
-          if (id != node.id && byId[id] != null) byId[id]!,
-      ]);
-      internal.setProperty(barycenterAssociates, [
-        // A self-reference contributes no additional incident edges. Keep the
-        // Dart input convention when constructing ELK's association list.
-        for (final id in node.barycenterAssociates)
-          if (id != node.id && byId[id] != null) byId[id]!,
-      ]);
+      if (node.inLayerSuccessors.isNotEmpty) {
+        internal.setProperty(inLayerSuccessors, [
+          // A node cannot follow itself; ignore that public reference.
+          for (final id in node.inLayerSuccessors)
+            if (id != node.id && byId[id] != null) byId[id]!,
+        ]);
+      }
+      if (node.barycenterAssociates.isNotEmpty) {
+        internal.setProperty(barycenterAssociates, [
+          // A self-reference contributes no additional incident edges. Keep the
+          // Dart input convention when constructing ELK's association list.
+          for (final id in node.barycenterAssociates)
+            if (id != node.id && byId[id] != null) byId[id]!,
+        ]);
+      }
     }
 
     // Resolve edges. An edge belongs to the graph that directly contains both
@@ -741,8 +1038,14 @@ class _Engine {
     // backward (the far endpoint's cluster lays out on the opposite side). The
     // external-port side is chosen from this so back-edges attach to the border
     // facing their far endpoint instead of cutting through the cluster.
-    final childRank = _coarseChildRanks(nodes, byId, portNodeById, ownedHere);
-    for (final e in ownedHere) {
+    late final childRank = _coarseChildRanks(
+      nodes,
+      byId,
+      portNodeById,
+      ownedHere,
+    );
+    final publicNodeById = {for (final node in nodes) node.id: node};
+    for (final (declarationOrder, e) in ownedHere.indexed) {
       if (e.labels.any((label) => label.preservedPosition != null)) {
         _edgesWithUnplacedLabels[e.id] = (e, lg);
       }
@@ -756,13 +1059,15 @@ class _Engine {
       }
       if (sn == tn) {
         final node = byId[sn];
-        final childElk = nodes.firstWhere((candidate) => candidate.id == sn);
+        final childElk = publicNodeById[sn]!;
         var sourceBoundary = node == null
             ? null
             : declaredPortsById[node]?[e.source];
         var targetBoundary = node == null
             ? null
             : declaredPortsById[node]?[e.target];
+        // Implicit boundary ports follow the implementation in 0f32d03
+        // by Dominik Roszkowski and Claude Opus 5.5.
         // An edge between a compound node and one of its descendants (ELK
         // importer: the compound is the edge's container). Give it an external
         // port: on the first-layer side when the compound is the source, on
@@ -774,6 +1079,13 @@ class _Engine {
             targetBoundary == null &&
             e.source != e.target) {
           implicitBoundary = e.source == sn || e.target == sn;
+          if (implicitBoundary &&
+              _hierarchyByGraph[node!.nestedGraph!] ==
+                  _HierarchyMode.separateChildren) {
+            throw UnsupportedError(
+              'Edge ${e.id} connects the layered graph container to one of its members across a separately laid-out boundary',
+            );
+          }
           if (e.source == sn) {
             sourceBoundary = LPort(node!)..side = PortSide.west;
           } else if (e.target == sn) {
@@ -795,17 +1107,56 @@ class _Engine {
             innerEndpoint,
             !boundaryIsSource,
             chain,
-            declarationOrder: ownedHere.indexOf(e),
+            declarationOrder: declarationOrder,
             outerPort: sourceBoundary ?? targetBoundary,
           );
           if (chain.isNotEmpty) {
+            if (implicitBoundary) {
+              // JSON import adds enclosing edges before locally declared edges.
+              // Restore that order on implicit member ports created after recursion.
+              final order = [
+                for (final edge in [...edges, ...childElk.edges]) edge.id,
+              ];
+              final segment = boundaryIsSource ? chain.last : chain.first;
+              final member = boundaryIsSource
+                  ? segment.target!
+                  : segment.source!;
+              final memberNode = member.node;
+              if (member.identifier == null) {
+                final localMap = edgesByGraph[memberNode.graph]!;
+                final priority = {
+                  for (final entry in localMap.entries)
+                    entry.value: order.indexOf(entry.key),
+                  segment: order.indexOf(e.id),
+                };
+                final pos = priority[segment]!;
+                final at = memberNode.ports.indexWhere(
+                  (port) =>
+                      port != member &&
+                      port.identifier == null &&
+                      port.connectedEdges.any(
+                        (edge) => (priority[edge] ?? -1) > pos,
+                      ),
+                );
+                if (at >= 0) {
+                  memberNode.ports.remove(member);
+                  memberNode.ports.insert(at, member);
+                }
+              }
+            }
             if (chain.length == 1 && !implicitBoundary) {
               final segment = chain.single;
+              if (e.crossingGroupId != 0) {
+                segment.setProperty(crossingGroupId, e.crossingGroupId);
+              }
               final segmentGraph = segment.source!.node.graph;
               final nestedMap = edgesByGraph[segmentGraph]!;
               nestedMap.removeWhere((_, value) => identical(value, segment));
               nestedMap[e.id] = segment;
-              segment.setProperty(labelEdgeThickness, e.thickness);
+              segment.setProperty(
+                labelEdgeThickness,
+                math.max(segment.getProperty(labelEdgeThickness), e.thickness),
+              );
               _declaredBoundaryRoutes[segment] = _DeclaredBoundaryRoute(
                 node,
                 sourceBoundary ?? targetBoundary!,
@@ -821,7 +1172,10 @@ class _Engine {
               continue;
             }
             for (final segment in chain) {
-              segment.setProperty(labelEdgeThickness, e.thickness);
+              segment.setProperty(
+                labelEdgeThickness,
+                math.max(segment.getProperty(labelEdgeThickness), e.thickness),
+              );
               _crossSegmentEdges.add(segment);
             }
             for (final label in e.labels) {
@@ -852,28 +1206,24 @@ class _Engine {
                     portNodeById[e.target] == node))) {
           // A true self-loop: both ports on the same node (the self-loop
           // processors detach, route, and reattach it).
-          final sp =
-              declaredPortsById[node]?[e.source] ??
-              (LPort(node)
-                ..side = _outputSideToInternal(
-                  ElkPortSide.north,
-                  localTranspose,
-                  localDirection,
-                ));
-          if (!node.ports.contains(sp)) node.ports.add(sp);
-          final tp =
-              declaredPortsById[node]?[e.target] ??
-              (LPort(node)
-                ..side = _outputSideToInternal(
-                  ElkPortSide.north,
-                  localTranspose,
-                  localDirection,
-                ));
-          if (!node.ports.contains(tp)) node.ports.add(tp);
-          _recordFixedSides(node);
+          final sp = _resolveOrCreatePort(
+            node,
+            e.source,
+            PortSide.east,
+            isSource: true,
+          );
+          final tp = _resolveOrCreatePort(
+            node,
+            e.target,
+            PortSide.west,
+            isSource: false,
+          );
           final le = LEdge()
             ..identifier = e.id
-            ..setProperty(edgeModelOrder, ownedHere.indexOf(e));
+            ..setProperty(edgeModelOrder, declarationOrder);
+          if (e.crossingGroupId != 0) {
+            le.setProperty(crossingGroupId, e.crossingGroupId);
+          }
           le.source = sp;
           le.target = tp;
           _attachLabels(le, e, localTranspose);
@@ -885,8 +1235,8 @@ class _Engine {
       }
       final ln = byId[sn]!;
       final rn = byId[tn]!;
-      final sChildElk = nodes.firstWhere((n) => n.id == sn);
-      final tChildElk = nodes.firstWhere((n) => n.id == tn);
+      final sChildElk = publicNodeById[sn]!;
+      final tChildElk = publicNodeById[tn]!;
 
       if (_crossesSeparateBoundary(ln, sChildElk, e.source) ||
           _crossesSeparateBoundary(rn, tChildElk, e.target)) {
@@ -904,33 +1254,51 @@ class _Engine {
       // Backward when the target's cluster ranks before the source's — the LCA
       // segment will travel "up" the flow, so both ends attach to the border
       // facing the other endpoint.
-      final backward = (childRank[tn] ?? 0) < (childRank[sn] ?? 0);
-      final sp = _endpointPort(
-        ln,
-        sChildElk,
-        e.source,
-        true,
-        srcSegs,
-        backward: backward,
-        declarationOrder: ownedHere.indexOf(e),
-      );
-      final tp = _endpointPort(
-        rn,
-        tChildElk,
-        e.target,
-        false,
-        tgtSegs,
-        backward: backward,
-        declarationOrder: ownedHere.indexOf(e),
-      );
+      late final backward = (childRank[tn] ?? 0) < (childRank[sn] ?? 0);
+      final sp =
+          declaredPortsById[ln]?[e.source] ??
+          _endpointPort(
+            ln,
+            sChildElk,
+            e.source,
+            true,
+            srcSegs,
+            backward: backward,
+            declarationOrder: declarationOrder,
+          );
+      final tp =
+          declaredPortsById[rn]?[e.target] ??
+          _endpointPort(
+            rn,
+            tChildElk,
+            e.target,
+            false,
+            tgtSegs,
+            backward: backward,
+            declarationOrder: declarationOrder,
+          );
 
       if (sp == null || tp == null) continue;
 
       final le = LEdge()
         ..identifier = e.id
-        ..setProperty(edgeModelOrder, ownedHere.indexOf(e));
+        ..setProperty(edgeModelOrder, declarationOrder);
+      if (e.crossingGroupId != 0) {
+        le.setProperty(crossingGroupId, e.crossingGroupId);
+      }
       le.source = sp;
       le.target = tp;
+      final prior = e.sections.firstOrNull;
+      if (prior != null && prior.bendPoints.isNotEmpty) {
+        le.setProperty(originalSection, [
+          for (final p in [
+            prior.startPoint,
+            ...prior.bendPoints,
+            prior.endPoint,
+          ])
+            KVector(p.x, p.y),
+        ]);
+      }
 
       if (srcSegs.isEmpty && tgtSegs.isEmpty) {
         // Same-level edge between two direct children — the classic case.
@@ -943,7 +1311,10 @@ class _Engine {
         edgeMap['__seg${_segCounter++}'] = le;
         final chain = [...srcSegs, le, ...tgtSegs];
         for (final segment in chain) {
-          segment.setProperty(labelEdgeThickness, e.thickness);
+          segment.setProperty(
+            labelEdgeThickness,
+            math.max(segment.getProperty(labelEdgeThickness), e.thickness),
+          );
         }
         for (final label in e.labels) {
           if (label.preservedPosition != null) continue;
@@ -957,7 +1328,9 @@ class _Engine {
           final segmentTranspose =
               segmentDirection == ElkDirection.down ||
               segmentDirection == ElkDirection.up;
-          segment.labels.add(_makeLabel(label, segmentTranspose));
+          final internalLabel = _makeLabel(label, segmentTranspose);
+          _crossLabelOwners[_inputLabelOrder[internalLabel]!] = e.id;
+          segment.labels.add(internalLabel);
         }
         _crossSegmentEdges.add(le);
         for (final s in [...srcSegs, ...tgtSegs]) {
@@ -1077,8 +1450,12 @@ class _Engine {
     String endpoint,
     PortSide defaultSide, {
     required bool isSource,
+    bool? mergeImplicit,
   }) {
-    return _implicitPorts.resolve(
+    final merger = mergeImplicit == null
+        ? _implicitPorts
+        : ImplicitPortMerger(enabled: mergeImplicit);
+    return merger.resolve(
       node,
       endpoint,
       defaultSide,
@@ -1108,6 +1485,7 @@ class _Engine {
     bool backward = false,
     int declarationOrder = 0,
     LPort? outerPort,
+    bool? mergeImplicit,
   }) {
     // Which border the cross-hierarchy edge attaches to. For a forward edge a
     // source exits the DOWNSTREAM side (last layer / EAST) and a target enters
@@ -1146,6 +1524,7 @@ class _Engine {
         endpoint,
         clusterSide,
         isSource: isSource,
+        mergeImplicit: mergeImplicit,
       );
     }
 
@@ -1170,8 +1549,34 @@ class _Engine {
       childSegs,
       backward: backward,
       declarationOrder: declarationOrder,
+      // ElkGraphImporter creates the source using the edge's containing
+      // graph, but uses the target's own graph when resolving a target port.
+      mergeImplicit: isSource
+          ? (mergeImplicit ?? _scopeOptions[childLn.graph]!.mergeEdges)
+          : childElk.layoutOptions?.mergeEdges ?? false,
     );
     if (innerPort == null) return null;
+    final share =
+        outerPort == null &&
+        childElk.layoutOptions
+                ?.option('layered.mergeHierarchyEdges')
+                .toString() !=
+            'false';
+    final key = (childLn, innerPort, isSource);
+    final shared = share ? _sharedBoundary[key] : null;
+    if (shared != null) {
+      final (port, edge) = shared;
+      if (isSource) {
+        segs
+          ..addAll(childSegs)
+          ..add(edge);
+      } else {
+        segs
+          ..add(edge)
+          ..addAll(childSegs);
+      }
+      return port;
+    }
 
     final (p, dPort) = _externalPortPair(
       childLn,
@@ -1190,6 +1595,8 @@ class _Engine {
       seg.source = dPort;
       seg.target = innerPort;
     }
+    if (share) _sharedBoundary[key] = (p, seg);
+    if (outerPort != null) _parentEndpointSegments.add(seg);
     edgesByGraph[nested]!['__seg${_segCounter++}'] = seg;
     if (isSource) {
       segs
@@ -1257,6 +1664,18 @@ class _Engine {
       } else {
         d.size.x = outerPort.size.x;
         anchor.y = 0;
+      }
+      if (outerPort.explicitlySuppliedPortAnchor) {
+        final transform = GraphDirection(
+          _directionByGraph[childLn.graph]!,
+          _directionByGraph[nested]!,
+        );
+        final rect = transform.rect(0, 0, outerPort.size.x, outerPort.size.y);
+        final point = transform.point(outerPort.anchor.x, outerPort.anchor.y);
+        anchor.x =
+            point.$1 - rect.$1 - (clusterSide == PortSide.west ? rect.$3 : 0);
+        anchor.y =
+            point.$2 - rect.$2 - (clusterSide == PortSide.north ? rect.$4 : 0);
       }
       dPort.position.x = anchor.x;
       dPort.position.y = anchor.y;
@@ -1354,17 +1773,6 @@ class _Engine {
     return null;
   }
 
-  /// Whether [endpoint] names [node] itself, one of its ports, or any
-  /// descendant node/port — i.e. the endpoint lies within [node]'s subtree.
-  /// Used by LCA edge assignment.
-  bool _endpointInSubtree(ElkNode node, String endpoint) {
-    if (node.id == endpoint) return true;
-    for (final p in node.ports) {
-      if (p.id == endpoint) return true;
-    }
-    return _containsDescendant(node, endpoint);
-  }
-
   /// Whether [endpoint] names a descendant node or port of [node] (excluding
   /// [node] itself, which is handled by the direct-hit check).
   bool _containsDescendant(ElkNode node, String endpoint) {
@@ -1401,26 +1809,62 @@ class _Engine {
   /// the hierarchy before any placement happens.
   List<ILayoutProcessor> _preCrossminProcessors(LGraph graph) => [
     // self-loops detached before everything else
+    if (graph.getProperty(_hasCommentBoxes)) CommentPreprocessor(),
     SelfLoopPreProcessor(),
     // before P1
+    if (_partitioned(graph)) PartitionPreprocessor(),
     EdgeAndLayerConstraintEdgeReverser(),
+    if (_feedbackEdges(graph)) ...[
+      _MarkFixedSideConstraints(_nodesWithFixedSides, _declaredConstraints),
+      PortSideProcessor(),
+    ],
     // P1
     generatedCycleStage(_scopeOptions[graph]!.cycleBreaking),
     // before P2
     LayerConstraintPreprocessor(),
+    if (_partitioned(graph)) PartitionMidprocessor(),
     LabelDummyInserter(),
     // P2
-    NetworkSimplexLayerer(),
+    switch (_scopeOptions[graph]!.option('layered.layering.strategy')) {
+      'COFFMAN_GRAHAM' ||
+      'MIN_WIDTH' ||
+      'STRETCH_WIDTH' => WidthLayerer(_scopeOptions[graph]!),
+      'INTERACTIVE' => InteractiveLayerer(),
+      'BF_MODEL_ORDER' => ModelOrderLayerer(depthFirst: false),
+      'DF_MODEL_ORDER' => ModelOrderLayerer(depthFirst: true),
+      'LONGEST_PATH' => const LongestPathLayerer(fromSource: false),
+      'LONGEST_PATH_SOURCE' => const LongestPathLayerer(fromSource: true),
+      _ => NetworkSimplexLayerer(),
+    },
     // before P3 (enum order: long-edge split, port side, inverted, port sort)
+    if (_scopeOptions[graph]!
+            .option('layered.highDegreeNodes.treatment')
+            .toString() ==
+        'true')
+      HighDegreeNodeLayering(_scopeOptions[graph]!),
+    if (_scopeOptions[graph]!.option('layered.layering.nodePromotion.strategy')
+        case final strategy? when strategy != 'NONE')
+      NodePromotion(_scopeOptions[graph]!),
     LayerConstraintPostprocessor(),
+    if (_partitioned(graph)) PartitionPostprocessor(),
     if (_hasExternalPorts(graph)) HierarchicalPortConstraintProcessor(),
+    if (_scopeOptions[graph]!
+            .option('layered.crossingMinimization.semiInteractive')
+            .toString() ==
+        'true')
+      SemiInteractiveCrossMinProcessor(),
+    if (_scopeOptions[graph]!.option('layered.wrapping.strategy') ==
+        'MULTI_EDGE')
+      BreakingPointInserter(_scopeOptions[graph]!),
     LongEdgeSplitter(),
     // Set portConstraints = FIXED_SIDE (using intermediate_ports type) for
     // nodes with declared sides, just before PortSideProcessor reads it.
     // This must run AFTER EdgeAndLayerConstraintEdgeReverser (which reads the
     // property using intermediate_constraints' type — safely unset until here).
-    _MarkFixedSideConstraints(_nodesWithFixedSides, _declaredConstraints),
-    PortSideProcessor(),
+    if (!_feedbackEdges(graph)) ...[
+      _MarkFixedSideConstraints(_nodesWithFixedSides, _declaredConstraints),
+      PortSideProcessor(),
+    ],
     InvertedPortProcessor(),
     PortListSorter(),
     SortByInputModelProcessor(),
@@ -1433,10 +1877,24 @@ class _Engine {
   /// segment runs bottom-up.
   List<ILayoutProcessor> _postCrossminProcessors(LGraph graph) => [
     // before P4
+    if (_scopeOptions[graph]!.option('layered.wrapping.strategy') ==
+        'MULTI_EDGE')
+      BreakingPointProcessor(_scopeOptions[graph]!),
     SelfLoopPortRestorer(),
+    if (_scopeOptions[graph]!.option('layered.layerUnzipping.strategy') ==
+        'ALTERNATING')
+      AlternatingLayerUnzipper(_scopeOptions[graph]!),
+    if (_scopeOptions[graph]!.option('layered.wrapping.strategy') ==
+        'SINGLE_EDGE')
+      SingleEdgeGraphWrapper(_scopeOptions[graph]!),
     LabelAndNodeSizeProcessor(),
     InnermostNodeMarginCalculator(),
-    SelfLoopRouter(),
+    SelfLoopRouter(switch (_scopeOptions[graph]!.option('edgeRouting')) {
+      'POLYLINE' => PolylineSelfLoopRouter(),
+      'SPLINES' => SplineSelfLoopRouter(),
+      _ => null,
+    }),
+    if (graph.getProperty(_hasCommentBoxes)) CommentNodeMarginCalculator(),
     if (_hasEndLabels(graph)) EndLabelPreprocessor(),
 
     InLayerConstraintProcessor(),
@@ -1450,7 +1908,7 @@ class _Engine {
       ),
     ))
       LabelSideSelector(),
-    HyperedgeDummyMerger(),
+    if (_orthogonalStages(graph)) HyperedgeDummyMerger(),
     if (graph.parentNode != null) HierarchicalPortDummySizeProcessor(),
     // P4
     layoutNodePlacement(graph),
@@ -1460,19 +1918,83 @@ class _Engine {
     LayerSizeAndGraphHeightCalculator(),
     if (graph.parentNode != null) HierarchicalPortPositionProcessor(),
     // P5
-    OrthogonalRoutingGenerator(),
+    switch (_scopeOptions[graph]!.option('edgeRouting')) {
+      'POLYLINE' => PolylineEdgeRouter(_scopeOptions[graph]!),
+      'SPLINES' => SplineEdgeRouter(
+        compactor:
+            (_scopeOptions[graph]!.option(
+                      'layered.compaction.postCompaction.strategy',
+                    ) ??
+                    'NONE') !=
+                'NONE'
+            ? HorizontalGraphCompactor(_scopeOptions[graph]!)
+            : null,
+        mode:
+            _scopeOptions[graph]!
+                .option('layered.edgeRouting.splines.mode')
+                ?.toString() ??
+            'SLOPPY',
+        sloppyLayerSpacingFactor:
+            double.tryParse(
+              '${_scopeOptions[graph]!.option('layered.edgeRouting.splines.sloppy.layerSpacingFactor')}',
+            ) ??
+            0.2,
+      ),
+      _ => OrthogonalRoutingGenerator(),
+    },
     // after P5: extract label positions, then rejoin
     // long-edge/label dummies and restore reversed edges.
-    if (_hasExternalPorts(graph)) HierarchicalPortOrthogonalEdgeRouter(),
+    if (graph.getProperty(_hasCommentBoxes)) CommentPostprocessor(),
+    if (_orthogonalStages(graph) && _hasExternalPorts(graph))
+      HierarchicalPortOrthogonalEdgeRouter(),
+    if (_orthogonalStages(graph)) HypernodesProcessor(),
     LongEdgeJoiner(),
+    if (_scopeOptions[graph]!.option('layered.wrapping.strategy') ==
+        'MULTI_EDGE')
+      BreakingPointRemover(_scopeOptions[graph]!),
     SelfLoopPostProcessor(),
     if (_graphsWithNorthSouthPorts.contains(graph))
-      NorthSouthPortPostprocessor(),
+      if (_scopeOptions[graph]!.option('edgeRouting') == 'SPLINES')
+        SplineNorthSouthPortPostprocessor()
+      else
+        NorthSouthPortPostprocessor(),
+    if (_orthogonalStages(graph) &&
+        const {
+          'LEFT',
+          'RIGHT',
+          'LEFT_RIGHT_CONSTRAINT_LOCKING',
+          'LEFT_RIGHT_CONNECTION_LOCKING',
+          'EDGE_LENGTH',
+        }.contains(
+          _scopeOptions[graph]!.option(
+            'layered.compaction.postCompaction.strategy',
+          ),
+        ))
+      HorizontalGraphCompactor(_scopeOptions[graph]!),
     LabelDummyRemover(),
     EndLabelSorter(),
     ReversedEdgeRestorer(),
     if (_hasEndLabels(graph)) EndLabelPostprocessor(),
+    if (_scopeOptions[graph]!
+                .option('layered.generatePositionAndLayerIds')
+                .toString() ==
+            'true' ||
+        _scopeOptions[graph]!.option('interactiveLayout').toString() == 'true')
+      _AssignLayerPositions(_layerPositions),
   ];
+
+  bool _feedbackEdges(LGraph graph) =>
+      _scopeOptions[graph]!.option('layered.feedbackEdges').toString() ==
+      'true';
+
+  bool _partitioned(LGraph graph) =>
+      _scopeOptions[graph]!.option('partitioning.activate').toString() ==
+      'true';
+
+  bool _orthogonalStages(LGraph graph) => !const {
+    'SPLINES',
+    'POLYLINE',
+  }.contains(_scopeOptions[graph]!.option('edgeRouting'));
 
   bool _hasEndLabels(LGraph graph) => graph.layers.any(
     (layer) => layer.nodes.any(
@@ -1496,6 +2018,15 @@ class _Engine {
   void _runProcessors(List<ILayoutProcessor> ps, LGraph lg) {
     for (final p in ps) {
       p.process(lg);
+      if (p is StrongComponentCycleBreaker) {
+        for (final n in lg.layerlessNodes) {
+          if (n.hasProperty(cycleLayerId)) {
+            _layerPositions[n]?['layered.layering.layerId'] = n.getProperty(
+              cycleLayerId,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -1513,9 +2044,8 @@ class _Engine {
       final nested = owner.nestedGraph;
       if (nested == null) continue;
       _prepareDeclaredExternalPorts(nested);
-      if (_hierarchyByGraph[nested] != _HierarchyMode.separateChildren) {
-        continue;
-      }
+      final separate =
+          _hierarchyByGraph[nested] == _HierarchyMode.separateChildren;
       final ports = declaredPortsById[owner];
       if (ports == null) continue;
       final byPort = <LPort, List<_PortLink>>{};
@@ -1543,6 +2073,7 @@ class _Engine {
       final constraints =
           _declaredConstraints[owner] ??
           intermediate_ports.PortConstraints.fixedSide;
+      if (!separate && byPort.isEmpty) continue;
       if (byPort.isEmpty) {
         if (!constraints.isSideFixed) {
           for (final port in ports.values) {
@@ -1561,6 +2092,7 @@ class _Engine {
       for (final inputPort in inputNode.ports) {
         final port = ports[inputPort.id]!;
         final links = byPort[port] ?? const [];
+        if (!separate && links.isEmpty) continue;
         final existing = links.isEmpty ? null : links.first.dummy;
         final dummy = existing ?? (LNode(nested)..type = NodeType.externalPort);
         final inner = existing?.ports.single ?? LPort(dummy);
@@ -1596,10 +2128,48 @@ class _Engine {
           KVector(outputSize.$3, outputSize.$4),
         );
         final horizontal = side == PortSide.west || side == PortSide.east;
+        final outputSide = childToOutput.side(side);
+        final inferredOffset = (inputPort.x == 0 && inputPort.y == 0)
+            ? 0.0
+            : switch (outputSide) {
+                PortSide.west => -inputPort.x - inputPort.width,
+                PortSide.east => inputPort.x - inputNode.width,
+                PortSide.north => -inputPort.y - inputPort.height,
+                PortSide.south => inputPort.y - inputNode.height,
+                PortSide.undefined => 0.0,
+              };
+        final borderOffset =
+            inputPort.explicitBorderOffset ?? (separate ? inferredOffset : 0.0);
+        final intrusion = math.max(0.0, -borderOffset);
         dummy.size
-          ..x = horizontal ? 0 : size.$3
-          ..y = horizontal ? size.$4 : 0;
-        final anchor = KVector(dummy.size.x / 2, dummy.size.y / 2);
+          ..x = horizontal ? intrusion : size.$3
+          ..y = horizontal ? size.$4 : intrusion;
+        final anchor = KVector(
+          horizontal ? 0 : dummy.size.x / 2,
+          horizontal ? dummy.size.y / 2 : 0,
+        );
+        if (inputPort.anchor case final supplied?) {
+          final outputSide = childToOutput.side(side);
+          final x =
+              supplied.x - (outputSide == PortSide.west ? inputPort.width : 0);
+          final y =
+              supplied.y -
+              (outputSide == PortSide.north ? inputPort.height : 0);
+          final outputDummy = childToOutput.rect(
+            0,
+            0,
+            dummy.size.x,
+            dummy.size.y,
+          );
+          final fromOutput = GraphDirection(
+            ElkDirection.right,
+            _directionByGraph[nested]!,
+          );
+          final offset = fromOutput.rect(0, 0, outputDummy.$3, outputDummy.$4);
+          final point = fromOutput.point(x, y);
+          anchor.x = point.$1 - offset.$1;
+          anchor.y = point.$2 - offset.$2;
+        }
         inner.position
           ..x = anchor.x
           ..y = anchor.y;
@@ -1616,14 +2186,19 @@ class _Engine {
         dummy.setProperty(sweepOrigin, port);
         // GraphTransformer rotates the dummy port geometry. ELK retains the
         // independently stored PORT_ANCHOR property in its input orientation.
-        final outputSide = childToOutput.side(side);
         final horizontalOutput =
             outputSide == PortSide.west || outputSide == PortSide.east;
         dummy.setProperty(
           hierarchyPortAnchor,
           KVector(
-            horizontalOutput ? 0 : outputSize.$3 / 2,
-            horizontalOutput ? outputSize.$4 / 2 : 0,
+            inputPort.anchor == null
+                ? (horizontalOutput ? 0 : outputSize.$3 / 2)
+                : inputPort.anchor!.x -
+                      (outputSide == PortSide.west ? inputPort.width : 0),
+            inputPort.anchor == null
+                ? (horizontalOutput ? outputSize.$4 / 2 : 0)
+                : inputPort.anchor!.y -
+                      (outputSide == PortSide.north ? inputPort.height : 0),
           ),
         );
         dummy.setProperty(
@@ -1699,11 +2274,26 @@ class _Engine {
             dummy,
             side == PortSide.east,
             declaredSide: parentSide,
+            borderOffset: borderOffset,
           ),
         );
         dummies.add(dummy);
       }
       nested.layerlessNodes.insertAll(0, dummies);
+      if (ports.values.any(
+        (p) => p.side == PortSide.north || p.side == PortSide.south,
+      )) {
+        _graphsWithNorthSouthPorts.add(graph);
+      }
+      if (!separate) {
+        nested.setProperty(
+          intermediate_ports.portConstraints,
+          constraints.isSideFixed
+              ? intermediate_ports.PortConstraints.fixedSide
+              : intermediate_ports.PortConstraints.free,
+        );
+        continue;
+      }
       // The child's layout fixes its external ports for the later parent run.
       _declaredConstraints[owner] = intermediate_ports.PortConstraints.fixedPos;
       owner.setProperty(
@@ -1861,7 +2451,7 @@ class _Engine {
       _layoutPhases(graph);
     } else {
       final components = <LGraph>[];
-      graph.setProperty(cycleBreakingRandom, JavaRandom(1));
+      graph.setProperty(cycleBreakingRandom, _randomFor(_scopeOptions[graph]!));
       for (final nodes in groups) {
         final part = LGraph()
           ..copyPropertiesFrom(graph)
@@ -2040,7 +2630,13 @@ class _Engine {
     final scope = _scopeOptions[lg]!;
     if (lg.getProperty(sweepHierarchy)) {
       _greedySwitchGraphs[lg] = scope.hierarchicalGreedySwitchType;
-    } else if (scope.greedySwitchEnabled &&
+    } else if (scope.option('layered.crossingMinimization.strategy') !=
+            'INTERACTIVE' &&
+        scope
+                .option('layered.crossingMinimization.semiInteractive')
+                .toString() !=
+            'true' &&
+        scope.greedySwitchEnabled &&
         (scope.greedySwitchThreshold == 0 ||
             (unsplitNodeCount ?? lg.layerlessNodes.length) <
                 scope.greedySwitchThreshold)) {
@@ -2048,9 +2644,17 @@ class _Engine {
     }
     // ELK's GraphConfigurator gives every graph its own Random(randomSeed).
     if (lg.getProperty(cycleBreakingRandom) == null) {
-      lg.setProperty(cycleBreakingRandom, JavaRandom(1));
+      lg.setProperty(cycleBreakingRandom, _randomFor(scope));
+    }
+    if (lg.getProperty(mirrorCrossAxis)) {
+      mirrorCrossAxisGeometry(lg, beforeLayout: true);
     }
     _runProcessors(_preCrossminProcessors(lg), lg);
+  }
+
+  JavaRandom _randomFor(ElkLayoutOptions scope) {
+    final seed = int.tryParse('${scope.option('randomSeed')}') ?? 1;
+    return JavaRandom(seed == 0 ? math.Random().nextInt(0x7fffffff) : seed);
   }
 
   /// Complete independent children before sweeping the connected hierarchy.
@@ -2058,8 +2662,13 @@ class _Engine {
     if (_completed.contains(graph)) return;
     void prepareChildren(LGraph parent) {
       for (final child in _nestedGraphsOf(parent)) {
+        final strategy = _scopeOptions[parent]!.option(
+          'layered.crossingMinimization.strategy',
+        );
         if (parent.getProperty(sweepHierarchy) &&
-            child.getProperty(sweepHierarchy)) {
+            child.getProperty(sweepHierarchy) &&
+            strategy != 'INTERACTIVE' &&
+            strategy != 'NONE') {
           prepareChildren(child);
         } else {
           _phaseCrossmin(child);
@@ -2068,8 +2677,20 @@ class _Engine {
     }
 
     prepareChildren(graph);
+    final scope = _scopeOptions[graph]!;
     final minimizer = LayerSweepCrossingMinimizer();
-    minimizer.process(graph);
+    switch (scope.option('layered.crossingMinimization.strategy')) {
+      case 'INTERACTIVE':
+        sortByInteractivePosition(
+          graph,
+          center:
+              scope.option('layered.interactiveReferencePoint') != 'TOP_LEFT',
+        );
+      case 'NONE':
+        break;
+      default:
+        minimizer.process(graph);
+    }
     final greedy = _greedySwitchGraphs[graph] ?? ElkGreedySwitch.off;
     if (greedy != ElkGreedySwitch.off) {
       minimizer.processGreedy(
@@ -2094,6 +2715,9 @@ class _Engine {
       _applyChildGeometry(ln, nested, localDirection);
     }
     _runProcessors(_postCrossminProcessors(lg), lg);
+    if (lg.getProperty(mirrorCrossAxis)) {
+      mirrorCrossAxisGeometry(lg, beforeLayout: false);
+    }
     // ELK exports the dimensions from the layout phases and offsets every
     // child by the graph offset. Removed long-edge dummies can define its top.
     _upstreamBounds[lg] = (-lg.offset.x, -lg.offset.y, lg.size.x, lg.size.y);
@@ -2187,9 +2811,17 @@ class _Engine {
           insetX +
           bandX +
           minimumShift -
-          link.port.size.x / 2;
+          (link.port.explicitlySuppliedPortAnchor
+              ? link.port.anchor.x
+              : link.port.size.x / 2);
       final contentY =
-          dummyAnchor.y - nOy + insetY + bandY - link.port.size.y / 2;
+          dummyAnchor.y -
+          nOy +
+          insetY +
+          bandY -
+          (link.port.explicitlySuppliedPortAnchor
+              ? link.port.anchor.y
+              : link.port.size.y / 2);
       link.port.side = boundarySide;
       switch (boundarySide) {
         case PortSide.west:
@@ -2211,19 +2843,7 @@ class _Engine {
         case PortSide.undefined:
           break;
       }
-      // Anchor at the port's own position (size is zero), so the outer edge
-      // segment meets the border exactly where the inner segment does.
-      link.port.anchor
-        ..x = switch (boundarySide) {
-          PortSide.east => link.port.size.x,
-          PortSide.west => 0,
-          _ => link.port.size.x / 2,
-        }
-        ..y = switch (boundarySide) {
-          PortSide.south => link.port.size.y,
-          PortSide.north => 0,
-          _ => link.port.size.y / 2,
-        };
+      link.port.setSide(boundarySide);
     }
   }
 
@@ -2369,6 +2989,7 @@ class _Engine {
 
       return ElkPositionedNode(
         id: ln.identifier!,
+        computedLayoutOptions: _layerPositions[ln] ?? const {},
         x: x,
         y: y,
         width: w,
@@ -2417,6 +3038,16 @@ class _Engine {
           .singleWhere((candidate) => candidate.value == entry.value.port)
           .key;
       final port = ports.singleWhere((candidate) => candidate.id == portId);
+      if (entry.value.port.explicitlySuppliedPortAnchor ||
+          _hierarchyByGraph[nested] != _HierarchyMode.separateChildren) {
+        final anchor = entry.value.port.absoluteAnchor;
+        final output = parentOut(anchor.x, anchor.y);
+        _declaredBoundaryPoints[entry.key] = ElkPoint(
+          absX + output.x,
+          absY + output.y,
+        );
+        continue;
+      }
       final side = _declaredOutputSides[entry.value.port]!;
       _declaredBoundaryPoints[entry.key] = switch (side) {
         ElkPortSide.north => ElkPoint(
@@ -2447,6 +3078,7 @@ class _Engine {
 
     return ElkPositionedNode(
       id: ln.identifier!,
+      computedLayoutOptions: _layerPositions[ln] ?? const {},
       x: x,
       y: y,
       width: ow,
@@ -2486,15 +3118,20 @@ class _Engine {
         (() {
           final w = transpose ? label.size.y : label.size.x;
           final h = transpose ? label.size.x : label.size.y;
+          final original = label.getProperty(freeNodeLabelPosition);
           final result = ElkPositionedLabel(
             text: label.text,
             x:
-                (placement == ElkNodeLabelPlacement.topLeft ||
-                    placement == ElkNodeLabelPlacement.outsideTopLeft)
-                ? 0
-                : (width - w + (padding?.left ?? 0) - (padding?.right ?? 0)) /
-                      2,
-            y: y,
+                original?.$1 ??
+                ((placement == ElkNodeLabelPlacement.topLeft ||
+                        placement == ElkNodeLabelPlacement.outsideTopLeft)
+                    ? 0
+                    : (width -
+                              w +
+                              (padding?.left ?? 0) -
+                              (padding?.right ?? 0)) /
+                          2),
+            y: original?.$2 ?? y,
             width: w,
             height: h,
           );
@@ -2658,8 +3295,11 @@ class _Engine {
             in le.getProperty(junctionPoints)?.points ?? <KVector>[])
           at(point.x, point.y),
       ];
-      if (_crossSegmentEdges.contains(le)) {
+      if (_crossSegmentEdges.contains(le) ||
+          _parentEndpointSegments.contains(le)) {
         _crossSegmentJunctions[le] = junctions;
+      }
+      if (_crossSegmentEdges.contains(le)) {
         _crossSegmentPoints[le] = pts;
         if (labels.isNotEmpty) _crossSegmentLabels[le] = labels;
         continue;
@@ -2693,7 +3333,38 @@ class _Engine {
   /// Concatenates the per-segment polylines of each split cross-hierarchy edge
   /// into a single [ElkPositionedEdge], in source→target order, de-duplicating
   /// the coincident points where two segments meet at a cluster border.
+  // At a junction shared by a member-to-parent edge and an exported branch,
+  // Java assigns the point to the exported branch before rejoining the paths.
+  void _assignBoundaryJunctions() {
+    for (final edge in _parentEndpointSegments) {
+      final points = _crossSegmentJunctions[edge];
+      if (points == null || points.isEmpty) continue;
+      for (final candidate in [
+        ...edge.source!.outgoingEdges,
+        ...edge.target!.incomingEdges,
+      ]) {
+        if (_parentEndpointSegments.contains(candidate)) continue;
+        final path = _crossSegmentPoints[candidate];
+        if (path == null || path.length < 3) continue;
+        for (final junction in List.of(points)) {
+          if (path
+              .skip(1)
+              .take(path.length - 2)
+              .any(
+                (bend) =>
+                    (bend.x - junction.x).abs() <= 1e-6 &&
+                    (bend.y - junction.y).abs() <= 1e-6,
+              )) {
+            (_crossSegmentJunctions[candidate] ??= []).add(junction);
+            points.remove(junction);
+          }
+        }
+      }
+    }
+  }
+
   void _stitchCrossEdges() {
+    _assignBoundaryJunctions();
     for (final entry in _crossSegments.entries) {
       final pts = <ElkPoint>[];
       final labels = <(int, ElkPositionedLabel)>[];
@@ -2715,7 +3386,13 @@ class _Engine {
         }
         pts.addAll(bends);
         previousBend = bends.isEmpty ? source : bends.last;
-        labels.addAll(_crossSegmentLabels[seg] ?? const []);
+        labels.addAll(
+          (_crossSegmentLabels[seg] ?? const <(int, ElkPositionedLabel)>[])
+              .where(
+                (label) =>
+                    (_crossLabelOwners[label.$1] ?? entry.key) == entry.key,
+              ),
+        );
         junctions.addAll(_crossSegmentJunctions[seg] ?? const []);
       }
       if (target != null) pts.add(target);

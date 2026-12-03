@@ -231,7 +231,7 @@ def center(t):
             "ListIterator<LNode> nodeIterator = layer.getNodes().listIterator(); while (nodeIterator.hasNext()) { LNode node = nodeIterator.next();": "for(LNode node : layer.getNodes().toList()) {",
             "nodeIterator.remove();": "layer.getNodes().remove(node); node.layer=null;",
             "new KVector(node.getPosition())": "node.getPosition().clone()",
-            "layeredGraph.getProperty(LayeredOptions.EDGE_ROUTING) == EdgeRouting.POLYLINE": "false",
+            "layeredGraph.getProperty(LayeredOptions.EDGE_ROUTING) == EdgeRouting.POLYLINE": "layeredGraph.getProperty(routedAsPolyline)",
             "double edgeLabelSpacing =": "double edgeGap =",
             "thickness + edgeLabelSpacing": "thickness + edgeGap",
             "-thickness - edgeLabelSpacing": "-thickness - edgeGap",
