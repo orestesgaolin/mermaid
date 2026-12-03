@@ -58,7 +58,7 @@ void main() {
       final reference = elkReferenceFor(
         examples.singleWhere((e) => e.title == demo.title),
       );
-      final dart = const ElkLayered().layout(
+      final dart = const Elk().layout(
         ElkGraph.fromJson(reference.input),
       );
       for (final pair in [

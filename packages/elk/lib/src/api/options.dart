@@ -140,11 +140,13 @@ class ElkPadding {
 /// pattern applies to [padding], [direction] and [hierarchyHandling].
 class ElkLayoutOptions {
   const ElkLayoutOptions({
+    this.algorithm = "layered",
+    this.rawOptions = const {},
     this.padding,
     this.direction,
     this.spacingBaseValue = 40,
-    this.aspectRatio = 1.6,
-    this.separateConnectedComponents = false,
+    this._aspectRatio,
+    this._separateConnectedComponents,
     this.spacingComponentComponent,
     this.spacingEdgeNodeBetweenLayers,
     this.spacingEdgeEdgeBetweenLayers,
@@ -178,14 +180,34 @@ class ElkLayoutOptions {
     this.edgeLabelSideSelection = ElkEdgeLabelSideSelection.smartDown,
   });
 
+  /// Accepts a provider name or a qualified ELK algorithm identifier.
+  final String algorithm;
+
+  /// Algorithm identifier without the optional ELK namespace.
+  String get providerName => _providerName(algorithm);
+
+  /// Algorithm-specific properties that do not have a typed field.
+  final Map<String, dynamic> rawOptions;
+
+  /// Reads a provider property, giving the fully qualified name precedence.
+  Object? option(String key) =>
+      rawOptions["org.eclipse.elk.$key"] ??
+      rawOptions["elk.$key"] ??
+      rawOptions[key];
+
   /// Explicit padding of this graph or compound node, or null.
   ///
-  /// At the root, null keeps tight output bounds ([resolvedPadding] is zero).
+  /// At a layered root, null keeps tight output bounds.
   /// On a compound node, null uses ELK's default inset of 12 on each side.
   final ElkPadding? padding;
 
-  /// The root padding the layout uses: [padding], or zero when it is null.
-  ElkPadding get resolvedPadding => padding ?? const ElkPadding();
+  /// Explicit padding, or the default for this provider.
+  ElkPadding get resolvedPadding {
+    if (padding case final value?) return value;
+    if (providerName == 'layered') return const ElkPadding();
+    final inset = _providerPadding(providerName);
+    return ElkPadding(top: inset, left: inset, right: inset, bottom: inset);
+  }
 
   /// Explicit direction supplied for this graph or compound node.
   ///
@@ -200,8 +222,11 @@ class ElkLayoutOptions {
   /// Base spacing unit. ELK derives every spacing that is not set explicitly
   /// from it: the ELK default of that spacing times `spacingBaseValue / 20`.
   final double spacingBaseValue;
-  final double aspectRatio;
-  final bool separateConnectedComponents;
+  final double? _aspectRatio;
+  double get aspectRatio => _aspectRatio ?? _providerRatio(providerName);
+  final bool? _separateConnectedComponents;
+  bool get separateConnectedComponents =>
+      _separateConnectedComponents ?? providerName != 'layered';
 
   /// Spacing between packed connected components (ELK default 20).
   final double? spacingComponentComponent;
@@ -375,14 +400,32 @@ class ElkLayoutOptions {
       return null;
     }
 
-    final ratio = asNum(option('aspectRatio')) ?? 1.6;
+    final algorithm = option('algorithm')?.toString() ?? 'layered';
+    final provider = _providerName(algorithm);
+    final underlying = option('underlyingLayoutAlgorithm')?.toString();
+    final defaultPadding = _providerPadding(
+      (provider == 'sporeOverlap' || provider == 'sporeCompaction') &&
+              underlying != null
+          ? _providerName(underlying)
+          : provider,
+    );
+    final ratio = asNum(option('aspectRatio')) ?? _providerRatio(provider);
     return ElkLayoutOptions(
+      algorithm: algorithm,
+      rawOptions: Map.unmodifiable(m),
       padding: option('padding') == null
-          ? const ElkPadding(left: 12, top: 12, right: 12, bottom: 12)
+          ? ElkPadding(
+              left: defaultPadding,
+              top: defaultPadding,
+              right: defaultPadding,
+              bottom: defaultPadding,
+            )
           : ElkPadding._fromJson(option('padding')),
       direction: directionValue == null || directionValue == 'UNDEFINED'
           ? (root
-                ? (ratio >= 1 ? ElkDirection.right : ElkDirection.down)
+                ? (provider != "mrtree" && ratio >= 1
+                      ? ElkDirection.right
+                      : ElkDirection.down)
                 : null)
           : dir(directionValue),
       spacingBaseValue:
@@ -518,6 +561,8 @@ class ElkLayoutOptions {
   /// A copy with the given fields replaced. A null argument keeps the
   /// current value, so `copyWith` cannot clear a nullable field.
   ElkLayoutOptions copyWith({
+    String? algorithm,
+    Map<String, dynamic>? rawOptions,
     ElkPadding? padding,
     ElkDirection? direction,
     double? spacingBaseValue,
@@ -556,12 +601,14 @@ class ElkLayoutOptions {
     ElkEdgeLabelSideSelection? edgeLabelSideSelection,
   }) {
     return ElkLayoutOptions(
+      algorithm: algorithm ?? this.algorithm,
+      rawOptions: rawOptions ?? this.rawOptions,
       padding: padding ?? this.padding,
       direction: direction ?? this.direction,
       spacingBaseValue: spacingBaseValue ?? this.spacingBaseValue,
-      aspectRatio: aspectRatio ?? this.aspectRatio,
+      aspectRatio: aspectRatio ?? _aspectRatio,
       separateConnectedComponents:
-          separateConnectedComponents ?? this.separateConnectedComponents,
+          separateConnectedComponents ?? _separateConnectedComponents,
       spacingComponentComponent:
           spacingComponentComponent ?? this.spacingComponentComponent,
       spacingEdgeNodeBetweenLayers:
@@ -652,3 +699,25 @@ enum ElkEdgeLabelSideSelection {
         _ => null,
       };
 }
+
+String _providerName(String algorithm) {
+  const full = 'org.eclipse.elk.', short = 'elk.';
+  if (algorithm.startsWith(full)) return algorithm.substring(full.length);
+  if (algorithm.startsWith(short)) return algorithm.substring(short.length);
+  return algorithm;
+}
+
+double _providerRatio(String id) => switch (id) {
+  'box' || 'rectpacking' => 1.3,
+  'disco' => 1.0,
+  'force' || 'stress' => 1.600000023841858,
+  _ => 1.6,
+};
+
+double _providerPadding(String id) => switch (id) {
+  'force' || 'stress' => 50.0,
+  'mrtree' => 20.0,
+  'sporeOverlap' || 'sporeCompaction' => 8.0,
+  'box' || 'random' || 'fixed' || 'rectpacking' => 15.0,
+  _ => 12.0,
+};

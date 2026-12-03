@@ -1,0 +1,866 @@
+[
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "SIMPLE",
+        "elk.expandNodes": false,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 220.2,
+    "height": 127.2,
+    "rectangles": [
+      [
+        93,
+        3,
+        45,
+        30
+      ],
+      [
+        53.599999999999994,
+        3,
+        11,
+        8
+      ],
+      [
+        11,
+        3,
+        6,
+        5
+      ],
+      [
+        145.2,
+        3,
+        70,
+        55
+      ],
+      [
+        71.8,
+        3,
+        14,
+        20
+      ],
+      [
+        37.4,
+        3,
+        9,
+        9
+      ],
+      [
+        24.2,
+        3,
+        6,
+        5
+      ],
+      [
+        11,
+        65.2,
+        120,
+        50
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "SIMPLE",
+        "elk.expandNodes": true,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 220.2,
+    "height": 127.2,
+    "rectangles": [
+      [
+        93,
+        3,
+        45,
+        55
+      ],
+      [
+        53.599999999999994,
+        3,
+        11,
+        55
+      ],
+      [
+        11,
+        3,
+        6,
+        55
+      ],
+      [
+        145.2,
+        3,
+        70,
+        55
+      ],
+      [
+        71.8,
+        3,
+        14,
+        55
+      ],
+      [
+        37.4,
+        3,
+        9,
+        55
+      ],
+      [
+        24.2,
+        3,
+        6,
+        55
+      ],
+      [
+        11,
+        65.2,
+        204.2,
+        50
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "GROUP_INC",
+        "elk.expandNodes": false,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 213.2,
+    "height": 152.2,
+    "rectangles": [
+      [
+        162.2,
+        3,
+        45,
+        30
+      ],
+      [
+        11,
+        19.2,
+        11,
+        8
+      ],
+      [
+        11,
+        3,
+        6,
+        5
+      ],
+      [
+        11,
+        85.2,
+        70,
+        55
+      ],
+      [
+        29.2,
+        19.2,
+        14,
+        20
+      ],
+      [
+        37.4,
+        3,
+        9,
+        9
+      ],
+      [
+        24.2,
+        3,
+        6,
+        5
+      ],
+      [
+        88.2,
+        85.2,
+        120,
+        50
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "GROUP_INC",
+        "elk.expandNodes": true,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 213.2,
+    "height": 152.2,
+    "rectangles": [
+      [
+        162.2,
+        3,
+        46,
+        75
+      ],
+      [
+        11,
+        19.2,
+        11,
+        58.8
+      ],
+      [
+        11,
+        3,
+        6,
+        9
+      ],
+      [
+        11,
+        85.2,
+        70,
+        55
+      ],
+      [
+        29.2,
+        19.2,
+        125.8,
+        58.8
+      ],
+      [
+        37.4,
+        3,
+        117.6,
+        9
+      ],
+      [
+        24.2,
+        3,
+        6,
+        9
+      ],
+      [
+        88.2,
+        85.2,
+        119.99999999999999,
+        55
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "GROUP_DEC",
+        "elk.expandNodes": false,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 213.2,
+    "height": 152.2,
+    "rectangles": [
+      [
+        11,
+        65.2,
+        45,
+        30
+      ],
+      [
+        11,
+        102.4,
+        11,
+        8
+      ],
+      [
+        45.4,
+        102.4,
+        6,
+        5
+      ],
+      [
+        138.2,
+        3,
+        70,
+        55
+      ],
+      [
+        63.2,
+        65.2,
+        14,
+        20
+      ],
+      [
+        29.2,
+        102.4,
+        9,
+        9
+      ],
+      [
+        58.599999999999994,
+        102.4,
+        6,
+        5
+      ],
+      [
+        11,
+        3,
+        120,
+        50
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "GROUP_DEC",
+        "elk.expandNodes": true,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 213.2,
+    "height": 152.2,
+    "rectangles": [
+      [
+        11,
+        65.2,
+        45,
+        30
+      ],
+      [
+        11,
+        102.4,
+        11,
+        37.8
+      ],
+      [
+        45.4,
+        102.4,
+        6,
+        37.8
+      ],
+      [
+        138.2,
+        3,
+        70,
+        55
+      ],
+      [
+        63.2,
+        65.2,
+        145,
+        30
+      ],
+      [
+        29.2,
+        102.4,
+        9,
+        37.8
+      ],
+      [
+        58.599999999999994,
+        102.4,
+        149.6,
+        37.8
+      ],
+      [
+        11,
+        3,
+        120,
+        55
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "GROUP_MIXED",
+        "elk.expandNodes": false,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 160,
+    "height": 373.8,
+    "rectangles": [
+      [
+        11,
+        112.4,
+        45,
+        30
+      ],
+      [
+        11,
+        183.6,
+        11,
+        8
+      ],
+      [
+        11,
+        15.2,
+        6,
+        5
+      ],
+      [
+        11,
+        249.60000000000002,
+        70,
+        55
+      ],
+      [
+        11,
+        85.2,
+        14,
+        20
+      ],
+      [
+        11,
+        167.4,
+        9,
+        9
+      ],
+      [
+        11,
+        3,
+        6,
+        5
+      ],
+      [
+        11,
+        311.8,
+        120,
+        50
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "box",
+        "elk.box.packingMode": "GROUP_MIXED",
+        "elk.expandNodes": true,
+        "elk.spacing.nodeNode": 7.2,
+        "elk.padding": "[top=3,left=11,bottom=12,right=5]",
+        "elk.nodeSize.minimum": "(160,90)",
+        "elk.nodeSize.constraints": "[MINIMUM_SIZE]"
+      },
+      "children": [
+        {
+          "id": "n0",
+          "width": 45,
+          "height": 30
+        },
+        {
+          "id": "n1",
+          "width": 11,
+          "height": 8
+        },
+        {
+          "id": "n2",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n3",
+          "width": 70,
+          "height": 55
+        },
+        {
+          "id": "n4",
+          "width": 14,
+          "height": 20
+        },
+        {
+          "id": "n5",
+          "width": 9,
+          "height": 9
+        },
+        {
+          "id": "n6",
+          "width": 6,
+          "height": 5
+        },
+        {
+          "id": "n7",
+          "width": 120,
+          "height": 50
+        }
+      ]
+    },
+    "width": 160,
+    "height": 373.8,
+    "rectangles": [
+      [
+        11,
+        112.4,
+        144,
+        47.8
+      ],
+      [
+        11,
+        183.6,
+        144,
+        58.8
+      ],
+      [
+        11,
+        15.2,
+        144,
+        62.8
+      ],
+      [
+        11,
+        249.60000000000002,
+        144,
+        55
+      ],
+      [
+        11,
+        85.2,
+        144,
+        20
+      ],
+      [
+        11,
+        167.4,
+        144,
+        9
+      ],
+      [
+        11,
+        3,
+        144,
+        5
+      ],
+      [
+        11,
+        311.8,
+        144,
+        50
+      ]
+    ]
+  }
+]

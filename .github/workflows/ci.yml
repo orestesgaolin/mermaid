@@ -54,6 +54,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/ci-evidence
+          flutter pub get
           python3 -u tool/experiments/elk_java_to_dart/reproduce.py 2>&1 | tee build/ci-evidence/upstream-elk.log
       - name: Retain comparison results
         if: always()

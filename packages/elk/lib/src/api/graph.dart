@@ -4,6 +4,8 @@
 library;
 
 import 'options.dart';
+import 'input_geometry.dart';
+import 'result.dart' show ElkEdgeSection, ElkPoint;
 
 /// Position of an edge label along its directed route.
 enum ElkEdgeLabelPlacement { center, head, tail }
@@ -18,13 +20,20 @@ class ElkLabel {
     this.inline = false,
     this.centerPlacement,
     this.preservedPosition,
+    this.fixedPosition,
+    this.x = 0,
+    this.y = 0,
   });
 
   factory ElkLabel.fromJson(Map<String, dynamic> m, {bool edgeLabel = false}) {
     final options = (m['layoutOptions'] as Map?) ?? const {};
     Object? option(String key) =>
         options['org.eclipse.elk.$key'] ?? options['elk.$key'] ?? options[key];
+
     return ElkLabel(
+      x: (m['x'] as num?)?.toDouble() ?? 0,
+      y: (m['y'] as num?)?.toDouble() ?? 0,
+      fixedPosition: inputPoints(option('position')).firstOrNull,
       preservedPosition:
           edgeLabel &&
               ((m['text'] ?? '').toString().isEmpty ||
@@ -52,6 +61,11 @@ class ElkLabel {
   /// Rectangle origin retained by ELK for JSON edge labels excluded from layout.
   final (double, double)? preservedPosition;
 
+  /// Optional position supplied by `elk.position` for the fixed provider.
+  final ElkPoint? fixedPosition;
+
+  /// Input coordinates relative to the owning shape.
+  final double x, y;
   final String text;
   final double width;
   final double height;
@@ -73,6 +87,7 @@ class ElkPort {
   const ElkPort({
     required this.id,
     this.side,
+    this.fixedPosition,
     this.x = 0,
     this.y = 0,
     this.index,
@@ -96,6 +111,7 @@ class ElkPort {
     return ElkPort(
       id: m['id'].toString(),
       side: side,
+      fixedPosition: inputPoints(_option(m, "position")).firstOrNull,
       x: (m['x'] as num?)?.toDouble() ?? 0,
       y: (m['y'] as num?)?.toDouble() ?? 0,
       index: int.tryParse('${_option(m, 'port.index')}'),
@@ -110,6 +126,9 @@ class ElkPort {
 
   final String id;
   final ElkPortSide? side;
+
+  /// Optional position supplied by `elk.position` for the fixed provider.
+  final ElkPoint? fixedPosition;
   final double x, y;
   final int? index;
   final double width;
@@ -156,6 +175,7 @@ class ElkNode {
     this.sizeForPortLabels = false,
     this.preserveMinimumSize = true,
     this.priority = 0,
+    this.stressFixed = false,
     this.nodeFlexibility,
     this.portConstraints,
     this.selfLoopOrdering = ElkSelfLoopOrdering.stacked,
@@ -180,11 +200,10 @@ class ElkNode {
       x: (m['x'] as num?)?.toDouble(),
       y: (m['y'] as num?)?.toDouble(),
       layoutOptions: switch (m['layoutOptions']) {
-        final Map options when (m['children'] as List?)?.isNotEmpty == true =>
-          ElkLayoutOptions.fromElkJson(
-            options.cast<String, dynamic>(),
-            root: false,
-          ),
+        final Map options => ElkLayoutOptions.fromElkJson(
+          options.cast<String, dynamic>(),
+          root: false,
+        ),
         _ => null,
       },
       labelPlacement: switch ('${_option(m, 'nodeLabels.placement') ?? ''}') {
@@ -201,6 +220,7 @@ class ElkNode {
           ElkNodeLabelPlacement.topCenter,
         _ => null,
       },
+      stressFixed: '${_option(m, 'stress.fixed')}' == 'true',
       priority: int.tryParse('${_option(m, 'priority')}') ?? 0,
       nodeFlexibility: ElkNodeFlexibility.parse(
         _option(m, 'layered.nodePlacement.networkSimplex.nodeFlexibility'),
@@ -285,6 +305,9 @@ class ElkNode {
   /// Treats the declared width and height as minima during content sizing.
   final bool preserveMinimumSize;
   final int priority;
+
+  /// Keeps the node fixed during interactive stress minimization.
+  final bool stressFixed;
   final ElkNodeFlexibility? nodeFlexibility;
   final ElkPortConstraints? portConstraints;
   final ElkSelfLoopOrdering selfLoopOrdering;
@@ -322,12 +345,33 @@ class ElkEdge {
     required this.targets,
     this.labels = const [],
     this.thickness = 1,
+    this.sections = const [],
+    this.desiredEdgeLength,
+    this.repulsivePower = 0,
+    this.fixedBendPoints = const [],
   });
 
   factory ElkEdge.fromJson(Map<String, dynamic> m) => ElkEdge(
     id: (m['id'] ?? '').toString(),
     sources: [for (final s in (m['sources'] as List? ?? const [])) '$s'],
     targets: [for (final t in (m['targets'] as List? ?? const [])) '$t'],
+    sections: [
+      for (final section in (m['sections'] as List? ?? const []))
+        if (section is Map)
+          ElkEdgeSection(
+            startPoint: _point(section['startPoint']),
+            endPoint: _point(section['endPoint']),
+            bendPoints: [
+              for (final point in (section['bendPoints'] as List? ?? const []))
+                _point(point),
+            ],
+          ),
+    ],
+    fixedBendPoints: inputPoints(_option(m, 'bendPoints')),
+    repulsivePower: int.tryParse('${_option(m, 'force.repulsivePower')}') ?? 0,
+    desiredEdgeLength: double.tryParse(
+      '${_option(m, 'stress.desiredEdgeLength')}',
+    ),
     thickness:
         ((m['layoutOptions'] as Map?)?['elk.edge.thickness'] as num?)
             ?.toDouble() ??
@@ -346,6 +390,26 @@ class ElkEdge {
   final List<ElkLabel> labels;
   final double thickness;
 
+  /// Existing routed sections for fixed layout or component compaction.
+  final List<ElkEdgeSection> sections;
+
+  /// Edge-specific ideal distance for stress minimization.
+  final double? desiredEdgeLength;
+
+  /// Number of repulsive bend particles for force layout.
+  final int repulsivePower;
+
+  /// Fixed vector chain, including the first and last attachment points.
+  final List<ElkPoint> fixedBendPoints;
+
+  static ElkPoint _point(Object? value) {
+    if (value is! Map) throw FormatException('Expected an ELK section point');
+    return ElkPoint(
+      (value['x'] as num).toDouble(),
+      (value['y'] as num).toDouble(),
+    );
+  }
+
   String get source => sources.first;
   String get target => targets.first;
 }
@@ -355,6 +419,8 @@ class ElkGraph {
   const ElkGraph({
     this.id = 'root',
     this.allowMixedHierarchyDirections = true,
+    this.width = 0,
+    this.height = 0,
     this.layoutOptions = const ElkLayoutOptions(),
     this.children = const [],
     this.edges = const [],
@@ -366,6 +432,8 @@ class ElkGraph {
     return ElkGraph(
       id: (m['id'] ?? 'root').toString(),
       allowMixedHierarchyDirections: false,
+      width: (m["width"] as num?)?.toDouble() ?? 0,
+      height: (m["height"] as num?)?.toDouble() ?? 0,
       layoutOptions: ElkLayoutOptions.fromElkJson(
         (m['layoutOptions'] as Map?)?.cast<String, dynamic>() ?? const {},
       ),
@@ -377,6 +445,9 @@ class ElkGraph {
   /// Allow included child graphs to override the enclosing layout direction.
   /// ELK JSON uses a single direction for each included hierarchy.
   final bool allowMixedHierarchyDirections;
+
+  /// Initial graph size, used by fixed and position-dependent providers.
+  final double width, height;
   final String id;
   final ElkLayoutOptions layoutOptions;
   final List<ElkNode> children;

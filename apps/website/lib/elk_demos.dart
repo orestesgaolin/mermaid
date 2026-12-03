@@ -20,6 +20,8 @@ class ElkDemo {
     this.title,
     this.blurb,
     this.svg, {
+    required this.algorithm,
+    required this.referenceEngine,
     this.wide = false,
     this.comparisonNote,
     this.trackingIssue,
@@ -30,6 +32,8 @@ class ElkDemo {
     this.dimensions = '',
     this.referenceDimensions = '',
   });
+  final String algorithm;
+  final String referenceEngine;
   final String title;
   final String blurb;
   final String svg;
@@ -40,13 +44,12 @@ class ElkDemo {
   final String version, inputJson, dimensions, referenceDimensions;
 }
 
-/// Builds every demo by laying its graph out with [ElkLayered] and rendering
-/// the result to an inline SVG string.
+/// Graphs shown in the ELK gallery and sent to the upstream reference generators.
 List<ElkStressExample> buildElkExamples() {
   return [
     _example(
       'Branch & merge',
-      'The graph runs from top to bottom. Edges turn at right angles.',
+      'Layered arranges the graph from top to bottom. Edges turn at right angles.',
       const ElkGraph(
         layoutOptions: ElkLayoutOptions(direction: ElkDirection.down),
         children: [
@@ -72,6 +75,7 @@ List<ElkStressExample> buildElkExamples() {
         'e': 'Deploy',
       },
     ),
+    ..._algorithmExamples(),
     _example(
       'Nested cluster',
       'The worker pool contains two nodes. Edges cross its border at right angles.',
@@ -149,6 +153,126 @@ List<ElkStressExample> buildElkExamples() {
   ];
 }
 
+/// Tree layouts share a topology. Position-based algorithms share five rectangles
+/// of different sizes so their spacing and packing are visible.
+Iterable<ElkStressExample> _algorithmExamples() sync* {
+  const layouts = [
+    (
+      'mrtree',
+      'Mr. Tree',
+      'A rooted tree grows downward. Siblings share a level.',
+    ),
+    (
+      'vertiflex',
+      'VertiFlex',
+      'VertiFlex lays out a vertical tree with room for its branches.',
+    ),
+    (
+      'radial',
+      'Radial',
+      'Branches spread around the root. Each generation occupies a ring.',
+    ),
+    (
+      'force',
+      'Force',
+      'Springs pull connected nodes together while nearby nodes repel each other.',
+    ),
+    (
+      'stress',
+      'Stress',
+      'Node distances approximate the shortest-path distances in the graph.',
+    ),
+    (
+      'fixed',
+      'Fixed positions',
+      'The five rectangles retain their supplied positions relative to one another.',
+    ),
+    (
+      'topdownpacking',
+      'Top-down packing',
+      'Five leaf nodes fit into a container with a prescribed child size and aspect ratio.',
+    ),
+    ('box', 'Box packing', 'Independent rectangles are grouped into rows.'),
+    (
+      'rectpacking',
+      'Rectangle packing',
+      'Different node sizes determine how the rectangles fit together.',
+    ),
+    (
+      'random',
+      'Random placement',
+      'A fixed seed makes the scatter of rectangles reproducible.',
+    ),
+    (
+      'disco',
+      'Disconnected components',
+      'DisCo packs five independent components into a compact area.',
+    ),
+    (
+      'sporeOverlap',
+      'Overlap removal',
+      'SPOrE moves overlapping rectangles apart.',
+    ),
+    (
+      'sporeCompaction',
+      'Compaction',
+      'SPOrE closes excess space between positioned rectangles.',
+    ),
+  ];
+  for (final (algorithm, title, description) in layouts) {
+    final connected = const {
+      'mrtree',
+      'radial',
+      'vertiflex',
+      'force',
+      'stress',
+    }.contains(algorithm);
+    final gap = switch (algorithm) {
+      'sporeOverlap' => 14.0,
+      'sporeCompaction' => 190.0,
+      _ => 86.0,
+    };
+    yield _example(
+      title,
+      description,
+      ElkGraph(
+        layoutOptions: ElkLayoutOptions(
+          algorithm: algorithm,
+          spacingNodeNode: algorithm == 'topdownpacking' ? 12 : null,
+          rawOptions: algorithm == 'topdownpacking'
+              ? const {
+                  'elk.topdownLayout': true,
+                  'elk.topdown.nodeType': 'ROOT_NODE',
+                  'elk.topdown.hierarchicalNodeWidth': 68,
+                  'elk.topdown.hierarchicalNodeAspectRatio': 2,
+                }
+              : const {},
+        ),
+        children: [
+          for (var index = 0; index < 5; index++)
+            ElkNode(
+              id: 'n$index',
+              width: 58.0 + index * 4,
+              height: 28.0 + (index % 2) * 6,
+              x: connected ? null : [0.0, 1.0, 0.3, 1.8, 0.8][index] * gap,
+              y: connected ? null : index * gap / 2,
+            ),
+        ],
+        edges: [
+          if (connected)
+            for (final (parent, child) in [(0, 1), (0, 2), (1, 3), (1, 4)])
+              ElkEdge(
+                id: 'e$child',
+                sources: ['n$parent'],
+                targets: ['n$child'],
+              ),
+        ],
+      ),
+      const {'n0': 'A', 'n1': 'B', 'n2': 'C', 'n3': 'D', 'n4': 'E'},
+    );
+  }
+}
+
 ElkStressExample _example(
   String title,
   String blurb,
@@ -182,7 +306,7 @@ List<ElkDemo> buildElkDemos() => [
 ElkDemo _demo(ElkStressExample example) {
   final reference = elkReferenceFor(example);
   final graph = ElkGraph.fromJson(reference.input);
-  final result = const ElkLayered().layout(graph);
+  final result = const Elk().layout(graph);
   final other = reference.result;
   final bounds = other == null
       ? _geometryBounds(result, graph)
@@ -191,19 +315,21 @@ ElkDemo _demo(ElkStressExample example) {
     example.title,
     example.description,
     _renderSvg(result, graph, example.labels, '${example.title} Dart', bounds),
+    algorithm: graph.layoutOptions.algorithm,
+    referenceEngine: reference.engine,
     referenceSvg: other == null
         ? null
         : _renderSvg(
             other,
             graph,
             example.labels,
-            '${example.title} elkjs',
+            '${example.title} ${reference.engine}',
             bounds,
           ),
     referenceError: reference.error,
     comparisonNote: example.comparisonNote,
     trackingIssue: example.trackingIssue,
-    version: reference.elkjsVersion,
+    version: reference.version,
     inputJson: const JsonEncoder.withIndent('  ').convert(reference.input),
     dimensions: '${_n(result.width)} × ${_n(result.height)}',
     referenceDimensions: other == null

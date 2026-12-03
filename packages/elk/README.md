@@ -5,14 +5,39 @@
 elkjs-style graph model and supports compound graphs, ports, configurable
 spacing, model-order constraints, and orthogonal edge routing.
 
-> [!IMPORTANT]
-> Only the **layered** algorithm (`elk.layered`) is ported. ELK's other
-> algorithms (force, stress, mrtree, radial, rectpacking, and others) are not
-> available. `ElkLayoutOptions.fromElkJson` reads the layered options it knows
-> (see [Options](#options)) and ignores other keys, so elkjs input that
-> depends on other algorithms or options does not give the same layout.
+Use `const Elk().layout(graph)` to select the provider with
+`ElkLayoutOptions(algorithm: 'radial')` or the JSON option `elk.algorithm`.
+Short names and full `org.eclipse.elk.*` IDs are accepted.
+The default is `layered`. The existing `ElkLayered` entry point always runs
+the layered provider.
 
-The five layout stages use Dart code generated from Eclipse Layout Kernel
+| Provider | Inputs and behavior |
+| --- | --- |
+| layered | Compound directed graphs, ports, labels, and orthogonal routes |
+| mrtree | Flat directed graphs with binary node-to-node edges. Mr. Tree extracts a spanning tree per component, restores the other edges and packs the components. Self-loops have no routed section. |
+| radial | A connected, directed rooted tree with node endpoints. Crowded rings expand to provide node spacing. |
+| vertiflex | A directed rooted tree with optional per-node vertical constraints and straight or bent edges |
+| topdownpacking | Packs a grid of equally sized cells. With top-down layout enabled, the parent assigns space before laying out its children. |
+| force, stress | Flat graphs with binary node-to-node edges |
+| fixed | Existing node positions and edge sections |
+| box, rectpacking | Rectangle packing with model sizes |
+| random | Random positions and bends, repeatable with a nonzero random seed |
+| disco | Repositions connected components of a positioned graph |
+| sporeOverlap, sporeCompaction | Removes overlaps or reduces gaps between positioned nodes |
+
+Compound nodes can select a separate provider for their contents. An interior
+without an explicit provider uses layered. Edges between separate provider
+scopes must attach to the compound node or its port. The providers implement
+subsets of the upstream options. The demo gallery shows the same input in
+Dart and a reference engine. VertiFlex and Topdown Packing use the JVM
+reference because elkjs does not bundle them. Layered has broader upstream
+validation.
+
+For provider-specific settings, pass ELK option names in `rawOptions`,
+for example `ElkLayoutOptions(algorithm: 'random', rawOptions: {'randomSeed': 7})`.
+The JSON importer reads the same keys from `layoutOptions`.
+
+The five layered layout stages use Dart code generated from Eclipse Layout Kernel
 0.12.2, with Dart adapters for the public graph model. Applications run the
 layout synchronously in Dart. Java, Maven and Python are development tools.
 The public JSON tests compare complete layouts with the Java release.

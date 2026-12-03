@@ -1,3 +1,9 @@
+## Unreleased
+
+- Add `Elk().layout(graph)` for algorithm selection through typed options
+  or elkjs JSON. Add native force, stress, tree, packing, fixed, random,
+  and compaction providers, with reference comparisons in the demo gallery.
+
 ## 0.4.0
 
 - **Breaking:** spacings that ELK derives from `spacing.baseValue` are now

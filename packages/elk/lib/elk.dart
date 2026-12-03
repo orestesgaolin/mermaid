@@ -1,6 +1,5 @@
-/// Pure-Dart layered graph layout (Sugiyama-style), inspired by the Eclipse
-/// Layout Kernel (ELK). The graph model and result mirror the elkjs JSON
-/// shape, so this is a recognizable, synchronous, dependency-free alternative.
+/// Synchronous graph layout in Dart, with an elkjs-style graph model.
+/// Select a provider with [ElkLayoutOptions.algorithm] and [Elk.layout].
 ///
 /// ```dart
 /// final result = const ElkLayered().layout(ElkGraph(
@@ -18,3 +17,4 @@ export 'src/api/graph.dart';
 export 'src/api/options.dart';
 export 'src/api/result.dart';
 export 'src/engine/elk_layered.dart';
+export 'src/engine/elk_engine.dart';

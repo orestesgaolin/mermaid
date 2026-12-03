@@ -29,6 +29,11 @@ if head != revision:
 subprocess.run(["git", "-C", upstream, "diff", "--quiet", "HEAD", "--", "test"], check=True)
 os.environ["ELK_UPSTREAM_DIR"] = str(upstream)
 
+run("providers/generate.py", upstream, "--check")
+run("force_disco/generate.py", upstream, "--check")
+run("tree_packing/generate.py", upstream, "--check")
+run("vertiflex/generate.py", upstream, "--check")
+run("provider_layout/run.py", output / "provider-layout")
 run("tree/generate_upstream_tests.py", "--check")
 run("ordering/run.py", output / "ordering")
 current = output / "ordering/0.12.2"

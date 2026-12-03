@@ -1,0 +1,1207 @@
+{
+  "0 cells": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": []
+    },
+    "output": {
+      "id": "g",
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "ROOT_NODE"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "edges": []
+    }
+  },
+  "2 cells": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "n0"
+        },
+        {
+          "id": "n1"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "n0",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 3.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "n1",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 88.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "childAreaHeight": "40.0",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "165.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 171.0,
+      "height": 46.0,
+      "edges": []
+    }
+  },
+  "3 cells": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "n0"
+        },
+        {
+          "id": "n1"
+        },
+        {
+          "id": "n2"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "n0",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 3.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "n1",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 88.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "n2",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 3.0,
+          "y": 48.0,
+          "width": 165.0,
+          "height": 40.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "childAreaHeight": "85.0",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "165.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 171.0,
+      "height": 91.0,
+      "edges": []
+    }
+  },
+  "5 cells": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "n0"
+        },
+        {
+          "id": "n1"
+        },
+        {
+          "id": "n2"
+        },
+        {
+          "id": "n3"
+        },
+        {
+          "id": "n4"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "n0",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 3.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "n1",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 88.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "n2",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 173.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "n3",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 3.0,
+          "y": 48.0,
+          "width": 122.5,
+          "height": 40.0
+        },
+        {
+          "id": "n4",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 130.5,
+          "y": 48.0,
+          "width": 122.5,
+          "height": 40.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "childAreaHeight": "85.0",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "250.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 256.0,
+      "height": 91.0,
+      "edges": []
+    }
+  },
+  "mixed fixed": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "p",
+          "layoutOptions": {
+            "elk.algorithm": "fixed",
+            "elk.topdownLayout": true,
+            "elk.topdown.nodeType": "HIERARCHICAL_NODE",
+            "elk.nodeSize.fixedGraphSize": true,
+            "elk.padding": "[left=4,right=5,top=6,bottom=7]"
+          },
+          "children": [
+            {
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "width": 90,
+              "height": 35
+            },
+            {
+              "id": "b",
+              "x": 10,
+              "y": 40,
+              "width": 35,
+              "height": 50
+            }
+          ]
+        },
+        {
+          "id": "other"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "p",
+          "children": [
+            {
+              "id": "a",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 9.333333333333334,
+              "y": 14.0,
+              "width": 90.0,
+              "height": 35.0
+            },
+            {
+              "id": "b",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 19.333333333333336,
+              "y": 54.0,
+              "width": 35.0,
+              "height": 50.0
+            }
+          ],
+          "layoutOptions": {
+            "algorithm": "fixed",
+            "childAreaHeight": "90.0",
+            "contentAlignment": "[V_TOP, H_LEFT]",
+            "topdownLayout": "true",
+            "elk.padding": "[top=6.0,left=4.0,bottom=7.0,right=5.0]",
+            "topdown.scaleFactor": "0.3",
+            "aspectRatio": "2.6296296296296298",
+            "childAreaWidth": "90.0",
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "nodeSize.fixedGraphSize": "true",
+            "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+            "topdown.nodeType": "HIERARCHICAL_NODE",
+            "hierarchyHandling": "SEPARATE_CHILDREN"
+          },
+          "x": 3.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        },
+        {
+          "id": "other",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 88.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "childAreaHeight": "40.0",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "165.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 171.0,
+      "height": 46.0,
+      "edges": []
+    }
+  },
+  "extra area": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "PARALLEL_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "n0"
+        },
+        {
+          "id": "n1"
+        },
+        {
+          "id": "n2"
+        },
+        {
+          "id": "n3"
+        },
+        {
+          "id": "n4"
+        }
+      ],
+      "width": 410,
+      "height": 130
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "n0",
+          "x": 3.0,
+          "y": 3.0,
+          "width": 131.33333333333334,
+          "height": 53.0
+        },
+        {
+          "id": "n1",
+          "x": 139.33333333333334,
+          "y": 16.0,
+          "width": 131.33333333333334,
+          "height": 53.0
+        },
+        {
+          "id": "n2",
+          "x": 275.6666666666667,
+          "y": 29.0,
+          "width": 131.33333333333334,
+          "height": 53.0
+        },
+        {
+          "id": "n3",
+          "x": 3.0,
+          "y": 87.0,
+          "width": 199.5,
+          "height": 53.0
+        },
+        {
+          "id": "n4",
+          "x": 207.5,
+          "y": 100.0,
+          "width": 199.5,
+          "height": 53.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "aspectRatio": "3.2580645161290325",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "PARALLEL_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 410.0,
+      "height": 130.0,
+      "edges": []
+    }
+  },
+  "COUNT_CHILDREN": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "fixed",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "p",
+          "layoutOptions": {
+            "elk.algorithm": "fixed",
+            "elk.topdownLayout": true,
+            "elk.topdown.nodeType": "HIERARCHICAL_NODE",
+            "elk.nodeSize.fixedGraphSize": true,
+            "elk.padding": "[left=4,right=5,top=6,bottom=7]",
+            "elk.topdown.sizeApproximator": "COUNT_CHILDREN"
+          },
+          "children": [
+            {
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "width": 90,
+              "height": 35
+            },
+            {
+              "id": "b",
+              "x": 10,
+              "y": 40,
+              "width": 35,
+              "height": 50
+            }
+          ]
+        },
+        {
+          "id": "other"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "p",
+          "children": [
+            {
+              "id": "a",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 0.0,
+              "y": 0.0,
+              "width": 90.0,
+              "height": 35.0
+            },
+            {
+              "id": "b",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 10.0,
+              "y": 40.0,
+              "width": 35.0,
+              "height": 50.0
+            }
+          ],
+          "layoutOptions": {
+            "algorithm": "fixed",
+            "childAreaHeight": "90.0",
+            "contentAlignment": "[V_TOP, H_LEFT]",
+            "topdownLayout": "true",
+            "elk.padding": "[top=6.0,left=4.0,bottom=7.0,right=5.0]",
+            "topdown.sizeApproximator": "COUNT_CHILDREN",
+            "topdown.scaleFactor": "1.0",
+            "aspectRatio": "1.414",
+            "childAreaWidth": "90.0",
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "nodeSize.fixedGraphSize": "true",
+            "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+            "topdown.nodeType": "HIERARCHICAL_NODE",
+            "hierarchyHandling": "SEPARATE_CHILDREN"
+          },
+          "x": 0.0,
+          "y": 0.0,
+          "width": 221.13203435596427,
+          "height": 163.02265513151647
+        },
+        {
+          "id": "other",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 0.0,
+          "y": 0.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "fixed",
+        "childAreaHeight": "163.02265513151647",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "nodeSize.constraints": "[]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "221.13203435596427",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 227.13203435596427,
+      "height": 169.02265513151647,
+      "edges": []
+    }
+  },
+  "LOOKAHEAD_LAYOUT": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "fixed",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "p",
+          "layoutOptions": {
+            "elk.algorithm": "fixed",
+            "elk.topdownLayout": true,
+            "elk.topdown.nodeType": "HIERARCHICAL_NODE",
+            "elk.nodeSize.fixedGraphSize": true,
+            "elk.padding": "[left=4,right=5,top=6,bottom=7]",
+            "elk.topdown.sizeApproximator": "LOOKAHEAD_LAYOUT"
+          },
+          "children": [
+            {
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "width": 90,
+              "height": 35
+            },
+            {
+              "id": "b",
+              "x": 10,
+              "y": 40,
+              "width": 35,
+              "height": 50
+            }
+          ]
+        },
+        {
+          "id": "other"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "p",
+          "children": [
+            {
+              "id": "a",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 0.0,
+              "y": 0.0,
+              "width": 90.0,
+              "height": 35.0
+            },
+            {
+              "id": "b",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 10.0,
+              "y": 40.0,
+              "width": 35.0,
+              "height": 50.0
+            }
+          ],
+          "layoutOptions": {
+            "algorithm": "fixed",
+            "childAreaHeight": "90.0",
+            "contentAlignment": "[V_TOP, H_LEFT]",
+            "topdownLayout": "true",
+            "elk.padding": "[top=6.0,left=4.0,bottom=7.0,right=5.0]",
+            "topdown.sizeApproximator": "LOOKAHEAD_LAYOUT",
+            "topdown.scaleFactor": "1.0",
+            "aspectRatio": "1.8",
+            "childAreaWidth": "90.0",
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "nodeSize.fixedGraphSize": "true",
+            "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+            "topdown.nodeType": "HIERARCHICAL_NODE",
+            "hierarchyHandling": "SEPARATE_CHILDREN"
+          },
+          "x": 0.0,
+          "y": 0.0,
+          "width": 221.13203435596427,
+          "height": 130.85113019775793
+        },
+        {
+          "id": "other",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 0.0,
+          "y": 0.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "fixed",
+        "childAreaHeight": "130.85113019775793",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "nodeSize.constraints": "[]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "221.13203435596427",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 227.13203435596427,
+      "height": 136.85113019775793,
+      "edges": []
+    }
+  },
+  "FIXED_INTEGER_RATIO_BOXES": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "fixed",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "p",
+          "layoutOptions": {
+            "elk.algorithm": "fixed",
+            "elk.topdownLayout": true,
+            "elk.topdown.nodeType": "HIERARCHICAL_NODE",
+            "elk.nodeSize.fixedGraphSize": true,
+            "elk.padding": "[left=4,right=5,top=6,bottom=7]",
+            "elk.topdown.sizeApproximator": "FIXED_INTEGER_RATIO_BOXES"
+          },
+          "children": [
+            {
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "width": 90,
+              "height": 35
+            },
+            {
+              "id": "b",
+              "x": 10,
+              "y": 40,
+              "width": 35,
+              "height": 50
+            }
+          ]
+        },
+        {
+          "id": "other"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "p",
+          "children": [
+            {
+              "id": "a",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 0.08709894980248567,
+              "y": 0.13064842470372806,
+              "width": 90.0,
+              "height": 35.0
+            },
+            {
+              "id": "b",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 10.087098949802485,
+              "y": 40.13064842470373,
+              "width": 35.0,
+              "height": 50.0
+            }
+          ],
+          "layoutOptions": {
+            "algorithm": "fixed",
+            "childAreaHeight": "90.0",
+            "contentAlignment": "[V_TOP, H_LEFT]",
+            "topdownLayout": "true",
+            "elk.padding": "[top=6.0,left=4.0,bottom=7.0,right=5.0]",
+            "topdown.sizeApproximator": "FIXED_INTEGER_RATIO_BOXES",
+            "topdown.scaleFactor": "0.9786892975011787",
+            "aspectRatio": "1.5440151588142723",
+            "childAreaWidth": "90.0",
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "nodeSize.fixedGraphSize": "true",
+            "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+            "topdown.nodeType": "HIERARCHICAL_NODE",
+            "hierarchyHandling": "SEPARATE_CHILDREN"
+          },
+          "x": 0.0,
+          "y": 0.0,
+          "width": 145.0,
+          "height": 101.08203677510609
+        },
+        {
+          "id": "other",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 0.0,
+          "y": 0.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "fixed",
+        "childAreaHeight": "101.08203677510609",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "nodeSize.constraints": "[]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "145.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 151.0,
+      "height": 107.08203677510609,
+      "edges": []
+    }
+  },
+  "LAYOUT_NEXT_LEVEL": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "fixed",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "p",
+          "layoutOptions": {
+            "elk.algorithm": "fixed",
+            "elk.topdownLayout": true,
+            "elk.topdown.nodeType": "HIERARCHICAL_NODE",
+            "elk.nodeSize.fixedGraphSize": true,
+            "elk.padding": "[left=4,right=5,top=6,bottom=7]",
+            "elk.topdown.sizeApproximator": "LAYOUT_NEXT_LEVEL"
+          },
+          "children": [
+            {
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "width": 90,
+              "height": 35
+            },
+            {
+              "id": "b",
+              "x": 10,
+              "y": 40,
+              "width": 35,
+              "height": 50
+            }
+          ]
+        },
+        {
+          "id": "other"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "p",
+          "children": [
+            {
+              "id": "a",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 0.0,
+              "y": 0.0,
+              "width": 90.0,
+              "height": 35.0
+            },
+            {
+              "id": "b",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 10.0,
+              "y": 40.0,
+              "width": 35.0,
+              "height": 50.0
+            }
+          ],
+          "layoutOptions": {
+            "algorithm": "org.eclipse.elk.fixed",
+            "childAreaHeight": "90.0",
+            "contentAlignment": "[V_TOP, H_LEFT]",
+            "topdownLayout": "true",
+            "elk.padding": "[top=6.0,left=4.0,bottom=7.0,right=5.0]",
+            "topdown.sizeApproximator": "LAYOUT_NEXT_LEVEL",
+            "topdown.scaleFactor": "1.0",
+            "childAreaWidth": "90.0",
+            "aspectRatio": "1.0",
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "nodeSize.fixedGraphSize": "true",
+            "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+            "topdown.nodeType": "HIERARCHICAL_NODE",
+            "hierarchyHandling": "SEPARATE_CHILDREN"
+          },
+          "x": 0.0,
+          "y": 0.0,
+          "width": 99.0,
+          "height": 103.0
+        },
+        {
+          "id": "other",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 0.0,
+          "y": 0.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "fixed",
+        "childAreaHeight": "103.0",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "nodeSize.constraints": "[]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "99.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 105.0,
+      "height": 109.0,
+      "edges": []
+    }
+  },
+  "mixed fixed edge": {
+    "version": "Java ELK 0.12.2",
+    "input": {
+      "id": "g",
+      "layoutOptions": {
+        "elk.algorithm": "topdownpacking",
+        "elk.topdownLayout": true,
+        "elk.topdown.nodeType": "ROOT_NODE",
+        "elk.topdown.hierarchicalNodeWidth": 80,
+        "elk.topdown.hierarchicalNodeAspectRatio": 2,
+        "elk.spacing.nodeNode": 5,
+        "elk.padding": "[left=3,right=3,top=3,bottom=3]"
+      },
+      "children": [
+        {
+          "id": "p",
+          "layoutOptions": {
+            "elk.algorithm": "fixed",
+            "elk.topdownLayout": true,
+            "elk.topdown.nodeType": "HIERARCHICAL_NODE",
+            "elk.nodeSize.fixedGraphSize": true,
+            "elk.padding": "[left=4,right=5,top=6,bottom=7]"
+          },
+          "children": [
+            {
+              "id": "a",
+              "x": 0,
+              "y": 0,
+              "width": 90,
+              "height": 35
+            },
+            {
+              "id": "b",
+              "x": 10,
+              "y": 40,
+              "width": 35,
+              "height": 50
+            }
+          ],
+          "edges": [
+            {
+              "id": "ab",
+              "sources": [
+                "a"
+              ],
+              "targets": [
+                "b"
+              ],
+              "sections": [
+                {
+                  "id": "s0",
+                  "startPoint": {
+                    "x": 45,
+                    "y": 35
+                  },
+                  "endPoint": {
+                    "x": 30,
+                    "y": 40
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "other"
+        }
+      ]
+    },
+    "output": {
+      "id": "g",
+      "children": [
+        {
+          "id": "p",
+          "children": [
+            {
+              "id": "a",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 9.333333333333334,
+              "y": 14.0,
+              "width": 90.0,
+              "height": 35.0
+            },
+            {
+              "id": "b",
+              "layoutOptions": {
+                "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+                "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+              },
+              "x": 19.333333333333336,
+              "y": 54.0,
+              "width": 35.0,
+              "height": 50.0
+            }
+          ],
+          "layoutOptions": {
+            "algorithm": "fixed",
+            "childAreaHeight": "90.0",
+            "contentAlignment": "[V_TOP, H_LEFT]",
+            "topdownLayout": "true",
+            "elk.padding": "[top=6.0,left=4.0,bottom=7.0,right=5.0]",
+            "topdown.scaleFactor": "0.3",
+            "aspectRatio": "2.6296296296296298",
+            "childAreaWidth": "90.0",
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "nodeSize.fixedGraphSize": "true",
+            "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.fixed",
+            "topdown.nodeType": "HIERARCHICAL_NODE",
+            "hierarchyHandling": "SEPARATE_CHILDREN"
+          },
+          "x": 3.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0,
+          "edges": [
+            {
+              "id": "ab",
+              "sources": [
+                "a"
+              ],
+              "targets": [
+                "b"
+              ],
+              "sections": [
+                {
+                  "id": "s0",
+                  "startPoint": {
+                    "x": 54.333333333333336,
+                    "y": 49.0
+                  },
+                  "endPoint": {
+                    "x": 39.333333333333336,
+                    "y": 54.0
+                  },
+                  "incomingShape": "a",
+                  "outgoingShape": "b"
+                }
+              ],
+              "layoutOptions": {
+                "junctionPoints": "()"
+              }
+            }
+          ]
+        },
+        {
+          "id": "other",
+          "layoutOptions": {
+            "margins": "[top=0.0,left=0.0,bottom=0.0,right=0.0]",
+            "elk.padding": "[top=12.0,left=12.0,bottom=12.0,right=12.0]"
+          },
+          "x": 88.0,
+          "y": 3.0,
+          "width": 80.0,
+          "height": 40.0
+        }
+      ],
+      "layoutOptions": {
+        "algorithm": "topdownpacking",
+        "childAreaHeight": "40.0",
+        "topdownLayout": "true",
+        "topdown.hierarchicalNodeAspectRatio": "2.0",
+        "elk.padding": "[top=3.0,left=3.0,bottom=3.0,right=3.0]",
+        "aspectRatio": "1.0",
+        "childAreaWidth": "165.0",
+        "topdown.hierarchicalNodeWidth": "80.0",
+        "spacing.nodeNode": "5.0",
+        "resolvedAlgorithm": "Layout Algorithm: org.eclipse.elk.topdownpacking",
+        "topdown.nodeType": "ROOT_NODE",
+        "hierarchyHandling": "SEPARATE_CHILDREN"
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 171.0,
+      "height": 46.0,
+      "edges": []
+    }
+  }
+}
