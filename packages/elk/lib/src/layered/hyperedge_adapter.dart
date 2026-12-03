@@ -10,6 +10,12 @@ class HyperedgeExpansion {
     final used = <String>{};
     void scan(List<ElkNode> values, List<ElkEdge> edges) {
       for (final e in edges) {
+        if (!input.expandLayeredHyperedges &&
+            (e.sources.length > 1 || e.targets.length > 1)) {
+          throw ArgumentError(
+            'Layered layout requires a single source and target.',
+          );
+        }
         used.add(e.id);
       }
       for (final n in values) {
@@ -67,6 +73,7 @@ class HyperedgeExpansion {
                     targets: [port(edge, target, false)],
                     labels: branches.isEmpty ? edge.labels : const [],
                     thickness: edge.thickness,
+                    crossingGroupId: edge.crossingGroupId,
                   ),
                 );
               }
@@ -111,7 +118,10 @@ class HyperedgeExpansion {
     ];
     graph = ElkGraph(
       allowMixedHierarchyDirections: input.allowMixedHierarchyDirections,
+      expandLayeredHyperedges: input.expandLayeredHyperedges,
       id: input.id,
+      width: input.width,
+      height: input.height,
       layoutOptions: input.layoutOptions,
       children: clone(input.children),
       edges: rootEdges,
@@ -136,6 +146,7 @@ class HyperedgeExpansion {
           width: n.width,
           height: n.height,
           children: clean(n.children),
+          computedLayoutOptions: n.computedLayoutOptions,
           labels: n.labels,
           ports: n.ports.where((p) => !syntheticPorts.contains(p.id)).toList(),
         ),

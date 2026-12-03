@@ -25,22 +25,25 @@ def block(source, marker):
 def translate(source):
     license = source[:source.index("*/") + 2]
     java = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
-    # The Dart public options use unweighted integral crossing counts.
+    # The weighted and integral loops make the same restart and sweep decisions.
     restarts = block(block(java, "private void compareDifferentRandomizedLayouts"), "else {")
     iteration = block(java, "private int minimizeCrossingsWithCounter")
-    methods = "void run() {" + restarts + "}\nint runOnce() {" + iteration + "}"
+    methods = "void run() {" + restarts + "}\nnum runOnce() {" + iteration + "}"
     no_counter = block(java, "private void minimizeCrossingsNoCounter")
     methods += "\nvoid runNoCounter() {" + no_counter.replace("improved |= sweepReducingCrossings(gData, isForwardSweep, false);", "improved = sweep(isForwardSweep, false) || improved;") + "}"
     for java, dart in {
         "gData.lGraph().getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_STRATEGY) != OrderingStrategy.NONE": "useModelOrder",
         "gData.lGraph().getProperty(LayeredOptions.CONSIDER_MODEL_ORDER_STRATEGY) == OrderingStrategy.NONE": "!useModelOrder",
         "gData.lGraph().getProperty(LayeredOptions.THOROUGHNESS)": "thoroughness",
-        "Integer.MAX_VALUE": "0x7fffffff",
+        "int bestCrossings": "num bestCrossings",
+        "int crossings": "num crossings",
+        "int oldNumberOfCrossings": "num oldNumberOfCrossings",
+        "Integer.MAX_VALUE": "double.infinity",
         "minimizeCrossingsWithCounter(gData)": "runOnce()",
         "saveAllNodeOrdersOfChangedGraphs()": "saveBest()",
         "setCurrentlyBestNodeOrders()": "saveCurrent()",
         "countCurrentNumberOfCrossings(gData)": "count()",
-        "double initialCrossings": "int initialCrossings",
+        "double initialCrossings": "num initialCrossings",
         "boolean improved": "bool improved",
         "boolean isForwardSweep": "bool isForwardSweep",
         "gData.crossMinimizer().setFirstLayerOrder(gData.currentNodeOrder(), ": "setFirstLayer(",
@@ -56,7 +59,7 @@ def translate(source):
 // Generated from ELK 0.12.2 LayerSweepCrossingMinimizer.java.
 import '../java_random.dart';
 
-/// Controls retries for the barycenter minimizer with integral crossing counts.
+/// Controls retries for the barycenter minimizer with weighted or integral crossing counts.
 class SweepDriver {
   SweepDriver({required this.random, required this.thoroughness,
     required this.useModelOrder, required this.count, required this.setFirstLayer,
@@ -64,7 +67,7 @@ class SweepDriver {
   final JavaRandom random;
   final int thoroughness;
   final bool useModelOrder;
-  final int Function() count;
+  final num Function() count;
   final bool Function(bool forward) setFirstLayer;
   final bool Function(bool forward, bool firstSweep) sweep;
   final void Function() saveCurrent, saveBest;

@@ -4,6 +4,7 @@ import '../api/graph.dart';
 import '../api/options.dart';
 import '../api/result.dart';
 import 'flat_layout.dart';
+import 'node_micro_layout.dart';
 
 part 'vertiflex.g.dart';
 
@@ -15,9 +16,14 @@ class _Outline {
 }
 
 class _Node {
-  _Node(this.input, this.nodeModelOrder);
+  _Node(this.input, this._modelOrder, this.margins);
   final ElkNode input;
-  final int nodeModelOrder;
+  final int? _modelOrder;
+  int get nodeModelOrder =>
+      _modelOrder ??
+      (throw UnsupportedError(
+        'VertiFlex cannot compare model order outside its container',
+      ));
   final children = <_Node>[];
   _Node? parent;
   double x = 0, y = 0;
@@ -29,7 +35,7 @@ class _Node {
   bool get considerOrder =>
       '${input.layoutOptions?.option("vertiflex.considerNodeModelOrder")}' !=
       'false';
-  late final ElkPadding margins = _margins(input);
+  final ElkPadding margins;
   late _Outline leftOutline, rightOutline;
   double outlineMaxDepth = 0,
       minX = 0,
@@ -53,36 +59,90 @@ void _sort(List<_Node> nodes, bool descending) {
 }
 
 /// Layout an acyclic directed tree with optional per-node vertical constraints.
-ElkResult layoutVertiFlex(ElkGraph graph) {
+ElkResult layoutVertiFlex(
+  ElkGraph graph, {
+  List<ElkNode> externalNodes = const [],
+  Map<String, ElkPoint>? externalPositions,
+}) {
   if (graph.children.isEmpty) {
     return const ElkResult(children: [], edges: [], width: 0, height: 0);
   }
   final options = graph.layoutOptions;
   final spacing = options.spacingNodeNode ?? 20;
-  final byId = {for (final (i, n) in graph.children.indexed) n.id: _Node(n, i)};
-  for (final edge in graph.edges) {
-    if (edge.sources.length != 1 || edge.targets.length != 1) {
-      throw UnsupportedError(
-        'VertiFlex expects one source and one target per edge',
-      );
+  final omitShapes = options.option('omitNodeMicroLayout').toString() == 'true';
+  final children = [
+    for (final n in graph.children)
+      omitShapes ? n : layoutNodeShapes(n, options),
+  ];
+  final endLabels = edgeEndLabels(graph.edges);
+  final labelSpacing =
+      double.tryParse('${options.option("spacing.labelNode")}') ?? 5.0;
+  final byId = {
+    for (final (i, n) in children.indexed)
+      n.id: _Node(
+        n,
+        i,
+        omitShapes
+            ? _margins(n)
+            : nodeShapeMargins(
+                n,
+                endLabels: endLabels,
+                labelSpacing: labelSpacing,
+              ),
+      ),
+  };
+  final allNodes = {
+    ...byId,
+    for (final n in externalNodes) n.id: _Node(n, null, const ElkPadding()),
+  };
+  final endpoints = {
+    ...allNodes,
+    for (final n in allNodes.values)
+      for (final p in n.input.ports) p.id: n,
+  };
+  final incoming = <_Node>{}, directIncoming = <_Node>{};
+  final outgoing = <_Node, List<ElkEdge>>{}, directEdgesToPort = <_Node>{};
+  for (final e in graph.edges) {
+    if (e.sources.isEmpty || e.targets.isEmpty) {
+      throw ArgumentError('VertiFlex requires an edge source and target');
     }
-    final from = byId[edge.sources.single], to = byId[edge.targets.single];
-    if (from == null || to == null || to.parent != null) {
-      throw UnsupportedError(
-        'VertiFlex expects node endpoints and one parent per child',
-      );
+    for (final id in e.targets) {
+      final owner = endpoints[id];
+      if (owner == null) throw ArgumentError('Unknown VertiFlex edge endpoint');
+      incoming.add(owner);
+      if (byId.containsKey(id) && !directIncoming.add(owner)) {
+        throw UnsupportedError('VertiFlex expects one parent per child');
+      }
     }
-    from.children.add(to);
-    to.parent = from;
+    final to = endpoints[e.target]!;
+    for (final source in e.sources) {
+      final from = endpoints[source];
+      if (from == null) throw ArgumentError('Unknown VertiFlex edge endpoint');
+      (outgoing[from] ??= []).add(e);
+      if (allNodes.containsKey(source)) {
+        if (allNodes.containsKey(e.target)) {
+          from.children.add(to);
+          to.parent = from;
+        } else {
+          directEdgesToPort.add(from);
+        }
+      }
+    }
   }
-  final roots = byId.values.where((n) => n.parent == null).toList();
-  if (roots.length != 1 || byId.length != graph.children.length) {
-    throw UnsupportedError('VertiFlex expects a single rooted tree');
+  final root = byId.values.where((n) => !incoming.contains(n)).firstOrNull;
+  if (root == null || byId.length != children.length) {
+    throw UnsupportedError('VertiFlex requires a root');
   }
-  final root = roots.single;
-  var count = 0;
+  final visited = <_Node>{};
   void check(_Node n, double min) {
-    count++;
+    if (!visited.add(n)) {
+      throw UnsupportedError('VertiFlex expects an acyclic tree');
+    }
+    if (directEdgesToPort.contains(n)) {
+      throw UnsupportedError(
+        'VertiFlex placement requires direct node targets',
+      );
+    }
     final base = n.constraint ?? min;
     final next = base + n.height + math.max(n.margins.bottom, spacing);
     for (final child in n.children) {
@@ -97,9 +157,22 @@ ElkResult layoutVertiFlex(ElkGraph graph) {
   }
 
   check(root, 0);
-  if (count != byId.length) {
-    throw UnsupportedError('VertiFlex expects an acyclic tree');
+  final reached = <_Node>{}, active = <_Node>{};
+  final routedFrom = <ElkEdge, _Node>{};
+  void routeReachable(_Node n) {
+    if (active.contains(n)) {
+      throw UnsupportedError('VertiFlex cannot route cyclic graphs');
+    }
+    if (!reached.add(n)) return;
+    active.add(n);
+    for (final e in outgoing[n] ?? const <ElkEdge>[]) {
+      routedFrom[e] = n;
+      routeReachable(endpoints[e.target]!);
+    }
+    active.remove(n);
   }
+
+  routeReachable(root);
   final placer = _Placement(
     double.tryParse('${options.option("vertiflex.layerDistance")}') ?? 50,
     spacing,
@@ -114,8 +187,13 @@ ElkResult layoutVertiFlex(ElkGraph graph) {
   }
   root.x -= placer.findMinimalX(root);
   placer.absoluteTreeCoords(root);
+  for (final n in visited) {
+    if (!byId.containsKey(n.input.id)) {
+      externalPositions?[n.input.id] = ElkPoint(n.x, n.y);
+    }
+  }
   final geometry = finishFlatLayout(
-    graph,
+    ElkGraph(children: children, edges: graph.edges, layoutOptions: options),
     [for (final n in byId.values) ElkPoint(n.x, n.y)],
     normalize: false,
     route: false,
@@ -132,13 +210,14 @@ ElkResult layoutVertiFlex(ElkGraph graph) {
     children: geometry.children,
     edges: [
       for (final e in graph.edges)
-        _route(
-          e,
-          byId[e.sources.single]!,
-          byId[e.targets.single]!,
-          bent,
-          spacing,
-        ),
+        if (routedFrom[e] case final from?)
+          _route(e, from, endpoints[e.target]!, bent, spacing)
+        else
+          ElkPositionedEdge(
+            id: e.id,
+            sections: e.sections,
+            labels: [for (final l in e.labels) positionedLabel(l)],
+          ),
     ],
   );
 }

@@ -18,11 +18,17 @@ class ElkPoint {
 /// edges retain one section per source-target branch.
 class ElkEdgeSection {
   const ElkEdgeSection({
+    this.id,
+    this.incomingShape,
+    this.outgoingShape,
     required this.startPoint,
     required this.endPoint,
     this.bendPoints = const [],
   });
 
+  final String? id;
+  final String? incomingShape;
+  final String? outgoingShape;
   final ElkPoint startPoint;
   final ElkPoint endPoint;
   final List<ElkPoint> bendPoints;
@@ -76,6 +82,7 @@ class ElkPositionedNode {
     required this.width,
     required this.height,
     this.children = const [],
+    this.computedLayoutOptions = const {},
     this.topdownScaleFactor = 1,
     this.labels = const [],
     this.ports = const [],
@@ -86,6 +93,13 @@ class ElkPositionedNode {
   final double y;
   final double width;
   final double height;
+
+  /// Layout options written by the provider while placing this node.
+  final Map<String, Object> computedLayoutOptions;
+
+  /// ELK rectpacking.currentPosition, assigned during interactive reordering.
+  int? get rectPackingCurrentPosition =>
+      computedLayoutOptions['rectpacking.currentPosition'] as int?;
 
   /// Factor applied to coordinates and dimensions inside this node.
   final double topdownScaleFactor;
@@ -118,6 +132,8 @@ class ElkResult {
     required this.height,
     required this.children,
     this.topdownScaleFactor = 1,
+    this.labels = const [],
+    this.ports = const [],
     required this.edges,
   });
 
@@ -126,6 +142,8 @@ class ElkResult {
 
   /// Factor applied to coordinates and dimensions inside this node.
   final double topdownScaleFactor;
+  final List<ElkPositionedLabel> labels;
+  final List<ElkPositionedPort> ports;
   final List<ElkPositionedNode> children;
   final List<ElkPositionedEdge> edges;
 
@@ -144,6 +162,7 @@ class ElkResult {
         final ax = n.x * scale + dx, ay = n.y * scale + dy;
         out[n.id] = ElkPositionedNode(
           id: n.id,
+          computedLayoutOptions: n.computedLayoutOptions,
           x: ax,
           y: ay,
           width: n.width * scale,

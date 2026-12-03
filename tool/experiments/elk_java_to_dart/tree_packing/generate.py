@@ -45,13 +45,13 @@ def radial(java):
     code = body(java, 'positionNodes').replace('Math.', 'math.')
     code = code.replace('RadialUtil.centerNodesOnRadi(node, xPos, yPos);', 'node.origin=ElkPoint(xPos-node.node.width/2,yPos-node.node.height/2);')
     code = re.sub(r'annulusWedgeCriteria.calculateWedgeSpace\((\w+)\)',r'\1.wedge',code)
-    code = re.sub(r'List<ElkNode> successors = .*?;\s*if \(sorter != null\) \{.*?\}', 'final successors = node.children;',code,flags=re.S)
-    code = code.replace('ElkNode child : successors','final child in successors').replace('positionNodes(child,','_positionNodes(child,radius,')
+    code = re.sub(r'List<ElkNode> successors = .*?;\s*if \(sorter != null\) \{.*?\}', 'final successors = ordering.successors(node, initialize: true);',code,flags=re.S)
+    code = code.replace('ElkNode child : successors','final child in successors').replace('positionNodes(child,','_positionNodes(child,ordering,radius,')
     # Upstream gives zero-size subtrees zero angular weight. Split equally
     # when all weights are zero so graph coordinates stay finite.
     code = code.replace('alpha + s * numberOfChildLeafs', 'alpha + step').replace('alpha += s * numberOfChildLeafs','alpha += step')
     code = code.replace('double numberOfChildLeafs = child.wedge;', 'double numberOfChildLeafs=child.wedge; final step = numberOfLeafs == 0 ? (maxAlpha-minAlpha)/successors.length : s*numberOfChildLeafs;')
-    return 'void _positionNodes(_Vertex node,double radius,double currentRadius,double minAlpha,double maxAlpha,double optimalOffset){'+code+'}\n'
+    return 'void _positionNodes(_Vertex node,_RadialOrder ordering,double radius,double currentRadius,double minAlpha,double maxAlpha,double optimalOffset){'+code+'}\n'
 
 def packing(java, util):
     code = 'double _scaleMeasure(double width,double height,double dar){'+body(util,'computeScaleMeasure')+'}\n'

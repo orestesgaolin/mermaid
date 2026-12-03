@@ -54,39 +54,55 @@ class _Shape {
   }
 
   bool intersects(_Rect cell) {
-    final contour = polygon;
-    if (contour == null) return true;
-    // Clip each contour segment against the cell. If every segment misses,
-    // a ray crossing test detects cells contained entirely inside the stroke.
-    var inside = false;
+    final contour =
+        polygon ??
+        [
+          ElkPoint(bounds.left, bounds.top),
+          ElkPoint(bounds.right, bounds.top),
+          ElkPoint(bounds.right, bounds.bottom),
+          ElkPoint(bounds.left, bounds.bottom),
+        ];
+    bool inside(ElkPoint p) =>
+        cell.left < p.x &&
+        p.x < cell.right &&
+        cell.top < p.y &&
+        p.y < cell.bottom;
+    if (contour.every(inside)) return true;
+    const epsilon = 0.00001;
+    bool strictlyBetween(double fraction) =>
+        fraction > epsilon && fraction < 1 - epsilon;
     for (var i = 0; i < contour.length; i++) {
       final a = contour[i], b = contour[(i + 1) % contour.length];
       final dx = b.x - a.x, dy = b.y - a.y;
-      var lo = 0.0, hi = 1.0;
-      bool clips(double start, double delta, double min, double max) {
-        if (delta == 0) return start >= min && start <= max;
-        final t0 = (min - start) / delta, t1 = (max - start) / delta;
-        lo = math.max(lo, math.min(t0, t1));
-        hi = math.min(hi, math.max(t0, t1));
-        return lo <= hi;
+      if ((dx * cell.height).abs() > epsilon) {
+        for (final x in [cell.left, cell.right]) {
+          final t = (x - a.x) / dx;
+          if (strictlyBetween(t) &&
+              strictlyBetween((a.y + t * dy - cell.top) / cell.height)) {
+            return true;
+          }
+        }
       }
-
-      if (clips(a.x, dx, cell.left, cell.right) &&
-          clips(a.y, dy, cell.top, cell.bottom)) {
-        return true;
-      }
-      if ((a.y > cell.top) != (b.y > cell.top) &&
-          cell.left < a.x + dx * (cell.top - a.y) / dy) {
-        inside = !inside;
+      if ((dy * cell.width).abs() > epsilon) {
+        for (final y in [cell.top, cell.bottom]) {
+          final t = (y - a.y) / dy;
+          if (strictlyBetween(t) &&
+              strictlyBetween((a.x + t * dx - cell.left) / cell.width)) {
+            return true;
+          }
+        }
       }
     }
-    return inside;
+    return false;
   }
 }
 
 class _Component {
-  _Component(this.nodes, this.shapes, this.order)
-    : bounds = shapes.map((s) => s.bounds).reduce((a, b) => a.boundingBox(b));
+  _Component(this.nodes, this.shapes, this.order, List<_Rect> extents)
+    : bounds = [
+        ...shapes.map((s) => s.bounds),
+        ...extents,
+      ].reduce((a, b) => a.boundingBox(b));
   final List<ElkNode> nodes;
   final List<_Shape> shapes;
   final int order;
@@ -154,7 +170,97 @@ class _Component {
   }
 }
 
-ElkResult layoutDisco(ElkGraph graph) {
+/// Imports DisCo extensions in the scope that moves the local endpoint.
+class HierarchyDiscoLayout {
+  HierarchyDiscoLayout(this.children);
+  final List<ElkNode> children;
+  final edges = <String, ElkPositionedEdge>{};
+  late final _nodes = _index();
+  Map<String, ElkNode> _index() {
+    final nodes = <String, ElkNode>{};
+    void index(ElkNode n) {
+      nodes[n.id] = n;
+      for (final p in n.ports) {
+        nodes[p.id] = n;
+      }
+      for (final child in n.children) {
+        index(child);
+      }
+    }
+
+    for (final n in children) {
+      index(n);
+    }
+    return nodes;
+  }
+
+  ElkResult? layout(ElkGraph scope, Iterable<ElkEdge> candidates) {
+    if (scope.layoutOptions.providerName != 'disco' ||
+        candidates.isEmpty ||
+        scope.children.any((n) => n.isCompound)) {
+      return null;
+    }
+    final ids = {
+      for (final n in scope.children) n.id,
+      for (final n in scope.children)
+        for (final p in n.ports) p.id,
+    };
+    final extensions = <_DiscoExtension>[];
+    for (final e in candidates) {
+      final source = _nodes[e.source]!, target = _nodes[e.target]!;
+      final incoming = source.id == scope.id && ids.contains(e.target);
+      if (!incoming &&
+          (!ids.contains(e.source) ||
+              source.children.any((n) => n.id == target.id))) {
+        continue;
+      }
+      final external = incoming ? source : target;
+      extensions.add(
+        _DiscoExtension(e, incoming, external, external.id == scope.id),
+      );
+    }
+    if (extensions.isEmpty) return null;
+    final result = _layoutDisco(scope, extensions);
+    final local = {for (final e in scope.edges) e.id};
+    for (final edge in result.edges.where((e) => !local.contains(e.id))) {
+      edges[edge.id] = edge;
+    }
+    return ElkResult(
+      width: result.width,
+      height: result.height,
+      children: result.children,
+      edges: result.edges.where((e) => local.contains(e.id)).toList(),
+    );
+  }
+}
+
+/// A short hierarchical edge reaches the border of an external endpoint.
+class _DiscoExtension {
+  _DiscoExtension(this.edge, this.incoming, this.external, this.parent);
+  final ElkEdge edge;
+  final bool incoming, parent;
+  final ElkNode external;
+  List<ElkPoint> get points =>
+      edge.sections.firstOrNull?.points ??
+      const [ElkPoint(0, 0), ElkPoint(0, 0)];
+  ElkPoint get outer => incoming ? points.first : points.last;
+  ElkPoint get inner => incoming ? points[1] : points[points.length - 2];
+  ElkPortSide get side {
+    final distances = {
+      ElkPortSide.north: outer.y.abs(),
+      ElkPortSide.south: (external.height - outer.y).abs(),
+      ElkPortSide.west: outer.x.abs(),
+      ElkPortSide.east: (external.width - outer.x).abs(),
+    };
+    return distances.entries.reduce((a, b) => a.value <= b.value ? a : b).key;
+  }
+
+  String get endpoint => incoming ? edge.target : edge.source;
+}
+
+ElkResult layoutDisco(ElkGraph graph) => _layoutDisco(graph, const []);
+
+ElkResult _layoutDisco(ElkGraph graph, List<_DiscoExtension> extensions) {
   final opts = graph.layoutOptions;
   final requested = opts.option(
     'disco.componentCompaction.componentLayoutAlgorithm',
@@ -251,12 +357,53 @@ ElkResult layoutDisco(ElkGraph graph) {
           );
         }
         final radius = (spacing + e.thickness) / 2;
-        for (final section in sections(e)) {
-          shapes.add(_Shape.stroke(section.points, radius));
-        }
+        shapes.add(_Shape.stroke(sections(e).first.points, radius));
       }
     }
-    components.add(_Component(nodes, shapes, components.length));
+    final extents = <_Rect>[];
+    for (final ext in extensions.where(
+      (e) => nodes.contains(owners[e.endpoint]),
+    )) {
+      if (ext.points.length > 2) {
+        final fixed = ext.incoming
+            ? ext.points.skip(1)
+            : ext.points.reversed.skip(1);
+        shapes.add(
+          _Shape.stroke(fixed.toList(), (spacing + ext.edge.thickness) / 2),
+        );
+      }
+      for (final l in ext.edge.labels) {
+        add(
+          l.preservedPosition?.$1 ?? l.x,
+          l.preservedPosition?.$2 ?? l.y,
+          l.width,
+          l.height,
+        );
+      }
+      final horizontal =
+          ext.side == ElkPortSide.west || ext.side == ElkPortSide.east;
+      final rad = (spacing + ext.edge.thickness) / 2;
+      if (horizontal) {
+        extents.add(
+          _Rect(
+            ext.inner.x,
+            math.min(ext.inner.y, ext.outer.y) - rad,
+            0,
+            (ext.inner.y - ext.outer.y).abs() + 2 * rad,
+          ),
+        );
+      } else {
+        extents.add(
+          _Rect(
+            math.min(ext.inner.x, ext.outer.x) - rad,
+            ext.inner.y,
+            (ext.inner.x - ext.outer.x).abs() + 2 * rad,
+            0,
+          ),
+        );
+      }
+    }
+    components.add(_Component(nodes, shapes, components.length, extents));
   }
   if (components.isEmpty) return finishFlatLayout(graph, []);
   var sum = 0.0, product = 0.0;
@@ -271,6 +418,8 @@ ElkResult layoutDisco(ElkGraph graph) {
     c.rasterize(cellWidth, cellHeight);
     if ('${opts.option('polyomino.fill')}' != 'false') c.fillHoles();
   }
+  // Java DisCo constructs a fresh Polyominoes holder without forwarding
+  // the traversal or sorting options from the parent graph.
   components.sort((a, b) {
     final cmp = b.shapeScore.compareTo(a.shapeScore);
     return cmp != 0 ? cmp : a.order.compareTo(b.order);
@@ -318,21 +467,63 @@ ElkResult layoutDisco(ElkGraph graph) {
   );
   final edges = <ElkPositionedEdge>[];
   for (final e in graph.edges) {
+    final chain = sections(e);
+    final first = chain.first;
     final offset = offsets[owners[e.source]]!;
     ElkPoint translate(ElkPoint p) => ElkPoint(p.x + offset.x, p.y + offset.y);
     edges.add(
       ElkPositionedEdge(
         id: e.id,
         sections: [
-          for (final s in sections(e))
-            ElkEdgeSection(
-              startPoint: translate(s.startPoint),
-              endPoint: translate(s.endPoint),
-              bendPoints: s.bendPoints.map(translate).toList(),
-            ),
+          ElkEdgeSection(
+            startPoint: translate(first.startPoint),
+            endPoint: translate(first.endPoint),
+            bendPoints: first.bendPoints.map(translate).toList(),
+          ),
+          ...chain.skip(1),
         ],
         labels: [
           for (final l in e.labels)
+            ElkPositionedLabel(
+              text: l.text,
+              width: l.width,
+              height: l.height,
+              x: (l.preservedPosition?.$1 ?? l.x) + offset.x,
+              y: (l.preservedPosition?.$2 ?? l.y) + offset.y,
+            ),
+        ],
+      ),
+    );
+  }
+  for (final ext in extensions) {
+    final offset = offsets[owners[ext.endpoint]]!;
+    final points = [
+      for (final p in ext.points) ElkPoint(p.x + offset.x, p.y + offset.y),
+    ];
+    final index = ext.incoming ? 0 : points.length - 1;
+    final p = points[index];
+    points[index] = switch (ext.side) {
+      ElkPortSide.north => ElkPoint(p.x, 0),
+      ElkPortSide.south => ElkPoint(
+        p.x,
+        ext.parent ? result.height : ext.external.height,
+      ),
+      ElkPortSide.west => ElkPoint(0, p.y),
+      _ => ElkPoint(ext.parent ? result.width : ext.external.width, p.y),
+    };
+    edges.add(
+      ElkPositionedEdge(
+        id: ext.edge.id,
+        sections: [
+          ElkEdgeSection(
+            startPoint: points.first,
+            endPoint: points.last,
+            bendPoints: points.sublist(1, points.length - 1),
+          ),
+          ...ext.edge.sections.skip(1),
+        ],
+        labels: [
+          for (final l in ext.edge.labels)
             ElkPositionedLabel(
               text: l.text,
               width: l.width,

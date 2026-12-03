@@ -4,6 +4,13 @@
   or elkjs JSON. Add native force, stress, tree, packing, fixed, random,
   and compaction providers, with reference comparisons in the demo gallery.
 
+- Add all nine layered cycle-breaking and layer-assignment strategies, weighted
+  model-order comparisons, graph wrapping, comment boxes, partitions, and
+  polyline and spline routing.
+- Match Java ELK 0.12.2 on additional hierarchy, root shape, declared port,
+  label, and multi-endpoint cases. Add Java reference fixtures and an option
+  comparison runner covering the 14 built-in providers.
+
 ## 0.4.0
 
 - **Breaking:** spacings that ELK derives from `spacing.baseValue` are now

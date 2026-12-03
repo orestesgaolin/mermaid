@@ -5,9 +5,12 @@
 import 'dart:math' as math;
 
 import '../api/graph.dart';
+import '../api/input_geometry.dart';
 import '../api/options.dart';
 import '../api/result.dart';
 import 'flat_layout.dart';
+import 'node_micro_layout.dart' show movedShapeLabel;
+import 'sized_leaf.dart';
 import 'provider_geometry.g.dart';
 
 class _Group {
@@ -101,7 +104,14 @@ class _Queue {
 }
 
 class _Packing {
-  _Packing(this.spacing, this.expand, this.minWidth, this.minHeight);
+  _Packing(
+    this.spacing,
+    this.expand,
+    this.minWidth,
+    this.minHeight,
+    this.nodes,
+  );
+  final List<ElkNode> nodes;
   final double spacing, minWidth, minHeight;
   final bool expand;
 
@@ -111,6 +121,11 @@ class _Packing {
     double ratio, {
     bool simple = false,
   }) {
+    for (final box in boxes.where((b) => b.index >= 0)) {
+      final node = nodes[box.index];
+      box.width = node.width;
+      box.height = node.height;
+    }
     final parent = _Group(List.of(boxes));
     final total = boxes.fold(0.0, (s, b) => s + b.area);
     final mean = total / boxes.length;
@@ -223,7 +238,7 @@ class _Packing {
   }
 }
 
-ElkResult layoutBox(ElkGraph graph) {
+ElkResult layoutBox(ElkGraph graph, {bool modelOrderPriority = false}) {
   final opts = graph.layoutOptions, p = opts.resolvedPadding;
   final spacing = opts.spacingNodeNode ?? 15;
   final mode = '${opts.option('box.packingMode') ?? 'SIMPLE'}'.toUpperCase();
@@ -247,23 +262,26 @@ ElkResult layoutBox(ElkGraph graph) {
     minWidth = math.max(0, minWidth - p.left - p.right);
     minHeight = math.max(0, minHeight - p.top - p.bottom);
   }
+  final nodes = graph.children;
+  final resized = [for (final n in nodes) _resizeBox(n, opts.direction)];
   final packing = _Packing(
     spacing,
     '${opts.option('expandNodes')}' == 'true',
     minWidth,
     minHeight,
+    resized,
   );
   final leaves = [
     for (final (i, n) in graph.children.indexed)
       _Group.leaf(i, n.width, n.height),
   ];
-  final nodes = graph.children;
   final interactive = '${opts.option('interactive')}' == 'true';
   final boxes = List.of(leaves);
   if (mode != 'GROUP_MIXED') {
     boxes.sort((a, b) {
       final u = nodes[a.index], v = nodes[b.index];
       if (simple) {
+        if (modelOrderPriority) return a.index.compareTo(b.index);
         final priority = v.priority.compareTo(u.priority);
         if (priority != 0) return priority;
         if (interactive) {
@@ -293,7 +311,7 @@ ElkResult layoutBox(ElkGraph graph) {
     simple: simple,
   );
   final result = finishFlatLayout(
-    graph,
+    ElkGraph(children: resized, edges: graph.edges, layoutOptions: opts),
     [for (final g in leaves) ElkPoint(g.x, g.y)],
     route: false,
     normalize: false,
@@ -325,4 +343,107 @@ ElkResult layoutBox(ElkGraph graph) {
         ),
     ],
   );
+}
+
+/// Box uses ElkUtil.resizeNode before laying out each row of boxes.
+ElkNode _resizeBox(ElkNode n, ElkDirection? direction) {
+  final opt = n.layoutOptions;
+  final raw = opt?.option('nodeSize.constraints')?.toString();
+  final minimum =
+      raw?.contains('MINIMUM_SIZE') ?? (!n.fixedSize && n.preserveMinimumSize);
+  if (!minimum && !n.sizeForLabels && !n.sizeForPorts && !n.sizeForPortLabels) {
+    return n;
+  }
+  final min = inputPoints(opt?.option('nodeSize.minimum')).firstOrNull;
+  final defaults = (opt?.option('nodeSize.options') ?? 'DEFAULT_MINIMUM_SIZE')
+      .toString()
+      .contains('DEFAULT_MINIMUM_SIZE');
+  double bound(double? value) =>
+      minimum ? ((value ?? 0) <= 0 && defaults ? 20 : value ?? 0) : 0;
+  double w = bound(min?.x), h = bound(min?.y);
+  final sizes = {for (final s in ElkPortSide.values) s: 2.0};
+  final sides = <ElkPort, ElkPortSide?>{};
+  final fixed = n.portConstraints == ElkPortConstraints.fixedPos;
+  for (final p in n.ports) {
+    final s = p.side ?? _boxPortSide(n, p, direction);
+    sides[p] = s;
+    if (s == null || !n.sizeForPorts) continue;
+    final horizontal = s == ElkPortSide.north || s == ElkPortSide.south;
+    final length = horizontal ? p.width : p.height;
+    sizes[s] = fixed
+        ? math.max(sizes[s]!, length + (horizontal ? p.x : p.y))
+        : sizes[s]! + length + 2;
+  }
+  if (n.sizeForPorts) {
+    w = math.max(
+      w,
+      math.max(sizes[ElkPortSide.north]!, sizes[ElkPortSide.south]!),
+    );
+    h = math.max(
+      h,
+      math.max(sizes[ElkPortSide.east]!, sizes[ElkPortSide.west]!),
+    );
+  }
+  final dx = w - n.width, dy = h - n.height;
+  final ports = <ElkPort>[];
+  for (final p in n.ports) {
+    final s = sides[p];
+    var x = p.x, y = p.y;
+    if (s == ElkPortSide.north || s == ElkPortSide.south) {
+      if (!fixed) x *= w / n.width;
+      if (s == ElkPortSide.south) y += dy;
+    } else if (s != null) {
+      if (!fixed) y *= h / n.height;
+      if (s == ElkPortSide.east) x += dx;
+    }
+    ports.add(
+      ElkPort(
+        id: p.id,
+        side: s,
+        x: x,
+        y: y,
+        width: p.width,
+        height: p.height,
+        anchor: p.anchor,
+        crossingGroupId: p.crossingGroupId,
+        fixedPosition: p.fixedPosition,
+        borderOffset: p.borderOffset,
+        index: p.index,
+        labels: p.labels,
+      ),
+    );
+  }
+  final labels = <ElkLabel>[];
+  for (final l in n.labels) {
+    final mx = l.x + l.width / 2, my = l.y + l.height / 2;
+    final fx = mx / n.width, fy = my / n.height;
+    var x = l.x, y = l.y;
+    if (fx + fy >= 1) {
+      if (fx > fy && my >= 0) {
+        x += dx;
+        y += dy * fy;
+      } else if (fx < fy && mx >= 0) {
+        x += dx * fx;
+        y += dy;
+      }
+    }
+    labels.add(movedShapeLabel(l, x, y));
+  }
+  return sizedLeaf(n, w, h, ports: ports, labels: labels);
+}
+
+ElkPortSide? _boxPortSide(ElkNode node, ElkPort p, ElkDirection? direction) {
+  if (node.width <= 0 && node.height <= 0) return null;
+  if (direction == ElkDirection.left || direction == ElkDirection.right) {
+    if (p.x < 0) return ElkPortSide.west;
+    if (p.x + p.width > node.width) return ElkPortSide.east;
+  } else if (direction == ElkDirection.down || direction == ElkDirection.up) {
+    if (p.y < 0) return ElkPortSide.north;
+    if (p.y + p.height > node.height) return ElkPortSide.south;
+  }
+  final fx = (p.x + p.width / 2) / node.width,
+      fy = (p.y + p.height / 2) / node.height;
+  if (fx + fy <= 1 && fx <= fy) return ElkPortSide.west;
+  if (fx + fy >= 1 && fx >= fy) return ElkPortSide.east;
+  return fy < 0.5 ? ElkPortSide.north : ElkPortSide.south;
 }

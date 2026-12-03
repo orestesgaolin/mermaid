@@ -857,10 +857,11 @@ def phases(t):
             )
             result += m(cls, "computeSelfLoopTypes")
         elif cls == "SelfLoopRouter":
+            result += "SelfLoopRouter([OrthogonalSelfLoopRouter? router]):router=router??OrthogonalSelfLoopRouter(); final OrthogonalSelfLoopRouter router;\n"
             result += "final routingDirector=RoutingDirector(); final labelPlacer=LabelPlacer(); final routingSlotAssigner=RoutingSlotAssigner();\n"
             extra.update(
                 {
-                    "AbstractSelfLoopRouter router = routerForGraph(graph);": "final router=OrthogonalSelfLoopRouter();",
+                    "AbstractSelfLoopRouter router = routerForGraph(graph);": "",
                     "ILabelManager labelManager = graph.getProperty(LabelManagementOptions.LABEL_MANAGER);": "",
                     "processNode(slHolder, labelManager, router, progressMonitor)": "processNode(slHolder!,router)",
                 }

@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: EPL-2.0
 // Based on ELK MrTree NodePlacer (Walker) and radial EadesRadial.
+import 'dart:collection';
 import 'dart:math' as math;
 
 import '../api/graph.dart';
+import '../api/input_geometry.dart';
 import '../api/options.dart';
 import '../api/result.dart';
 import 'flat_layout.dart';
+import 'node_micro_layout.dart';
+import 'sized_leaf.dart';
 
 part 'tree_layouts.g.dart';
+part 'radial_phases.dart';
 part 'mrtree_graph.dart';
+part 'mrtree_phases.dart';
 
 class _Vertex {
   _Vertex(this.node);
@@ -47,6 +53,10 @@ class _Tree {
     final roots = byId.values.where((v) => v.parent == null).toList();
     if (roots.length != 1) throw UnsupportedError('Expected one rooted tree');
     root = roots.single;
+    _orderMrTree(
+      root,
+      graph.layoutOptions.option('mrtree.weighting').toString(),
+    );
     final queue = [root];
     final previous = <int, _Vertex>{};
     for (var i = 0; i < queue.length; i++) {
@@ -62,14 +72,74 @@ class _Tree {
       throw UnsupportedError('Tree contains a disconnected cycle');
     }
   }
+  // The radial provider starts at the first node without incoming edges.
+  // Disconnected nodes retain their input origins. Incoming port endpoints
+  // resolve to their owner; outgoing port edges do not participate in the tree.
+  _Tree.radial(ElkGraph graph, List<ElkNode> externalNodes) {
+    final owners = <String, _Vertex>{};
+    for (final n in [...graph.children, ...externalNodes]) {
+      final v = _Vertex(n);
+      if (!externalNodes.contains(n)) byId[n.id] = v;
+      owners[n.id] = v;
+      for (final p in n.ports) {
+        owners[p.id] = v;
+      }
+    }
+    for (final edge in graph.edges) {
+      final src = edge.sources.first, dst = edge.targets.first;
+      final a = owners[src], b = owners[dst];
+      if (a == null || b == null) {
+        throw ArgumentError('Unknown radial endpoint in ${edge.id}');
+      }
+      b.parent ??= a;
+      if (src == a.node.id) {
+        a.children.add(b);
+        radialTargets[edge] = b;
+      }
+    }
+    root = byId.values.firstWhere(
+      (v) => v.parent == null,
+      orElse: () => throw UnsupportedError('Radial layout requires a root'),
+    );
+    final visiting = <_Vertex>{};
+    void visit(_Vertex v) {
+      if (!visiting.add(v)) {
+        throw UnsupportedError('Cycle in rooted radial component');
+      }
+      if (reachable.add(v)) {
+        for (final child in v.children) {
+          visit(child);
+        }
+      }
+      visiting.remove(v);
+    }
+
+    visit(root);
+  }
+  final radialTargets = <ElkEdge, _Vertex>{};
+  final reachable = <_Vertex>{};
   final byId = <String, _Vertex>{};
   late final _Vertex root;
 }
 
-ElkResult layoutRadial(ElkGraph graph) {
+ElkResult layoutRadial(
+  ElkGraph graph, {
+  List<ElkNode> externalNodes = const [],
+}) {
   if (graph.children.isEmpty) return finishFlatLayout(graph, []);
-  final tree = _Tree(graph);
   final opts = graph.layoutOptions;
+  final omitShapes = opts.option('omitNodeMicroLayout').toString() == 'true';
+  if (!omitShapes) {
+    graph = ElkGraph(
+      id: graph.id,
+      width: graph.width,
+      height: graph.height,
+      layoutOptions: opts,
+      edges: graph.edges,
+      children: [for (final n in graph.children) layoutNodeShapes(n, opts)],
+    );
+  }
+  final tree = _Tree.radial(graph, externalNodes);
   final leaves =
       opts.option('radial.wedgeCriteria')?.toString().toUpperCase() ==
       'LEAF_NUMBER';
@@ -80,7 +150,7 @@ ElkResult layoutRadial(ElkGraph graph) {
     final diagonal = math.sqrt(
       node.width * node.width + node.height * node.height,
     );
-    largest = math.max(largest, diagonal);
+    if (tree.byId.containsKey(node.id)) largest = math.max(largest, diagonal);
     final children = vertex.children.fold<double>(
       0,
       (sum, child) => sum + measure(child),
@@ -91,54 +161,46 @@ ElkResult layoutRadial(ElkGraph graph) {
   }
 
   measure(tree.root);
-  if (radius == 0) radius = largest;
-  _positionNodes(tree.root, radius, 0, 0, 2 * math.pi, 0);
-  if (radius > 0) _expandRadialLayers(tree.root, opts.spacingNodeNode ?? 20);
-  return finishFlatLayout(graph, [for (final v in tree.byId.values) v.origin]);
-}
-
-/// ELK RadiusExtensionOverlapRemoval expands adjacent rectangles in ring order
-/// and propagates the current ring's displacement to the following ring.
-void _expandRadialLayers(_Vertex root, double spacing) {
-  void move(_Vertex vertex, double distance) {
-    final x = vertex.origin.x + vertex.node.width / 2;
-    final y = vertex.origin.y + vertex.node.height / 2;
-    final length = math.sqrt(x * x + y * y);
-    if (length > 0) {
-      vertex.origin = ElkPoint(
-        vertex.origin.x + distance * x / length,
-        vertex.origin.y + distance * y / length,
-      );
+  if (radius == 0) {
+    for (final n in graph.children) {
+      largest = math.max(largest, _length(n.width, n.height));
     }
+    radius = largest;
   }
-
-  bool overlaps(_Vertex a, _Vertex b) {
-    final x = b.origin.x - a.origin.x, y = b.origin.y - a.origin.y;
-    return x != 0 &&
-        y != 0 &&
-        x > -b.node.width - spacing &&
-        x < a.node.width + spacing &&
-        y > -b.node.height - spacing &&
-        y < a.node.height + spacing;
-  }
-
-  var ring = root.children;
-  while (ring.isNotEmpty) {
-    var distance = 0.0;
-    while (ring.length > 1 &&
-        ring.indexed.any(
-          (item) => overlaps(item.$2, ring[(item.$1 + 1) % ring.length]),
-        )) {
-      for (final v in ring) {
-        move(v, 1);
+  final order = _RadialOrder(tree, opts.option('radial.sorter'));
+  final opt = opts.option('radial.optimizationCriteria');
+  var angle = 0.0;
+  if (opt != null && opt != 'NONE') {
+    var best = double.infinity;
+    for (var degrees = 0; degrees < 360; degrees++) {
+      final offset = degrees * (math.pi / 180);
+      _positionNodes(tree.root, order, radius, 0, 0, 2 * math.pi, offset);
+      final score = _radialScore(tree.root, opt, order.positions);
+      if (score < best) {
+        best = score;
+        angle = offset;
       }
-      distance++;
-    }
-    ring = [for (final vertex in ring) ...vertex.children];
-    for (final v in ring) {
-      move(v, distance);
     }
   }
+  _positionNodes(tree.root, order, radius, 0, 0, 2 * math.pi, angle);
+  final spacing = opts.spacingNodeNode ?? 20;
+  if (radius > 0) {
+    _expandRadialLayers(tree.root, spacing);
+    final mode = opts.option('radial.compactor');
+    if (mode == 'RADIAL_COMPACTION' || mode == 'WEDGE_COMPACTION') {
+      order.initialize();
+      final step =
+          int.tryParse('${opts.option('radial.compactionStepSize')}') ?? 1;
+      if (step <= 0) {
+        throw ArgumentError('radial.compactionStepSize must be positive');
+      }
+      _compactRadial(tree.root, mode, spacing, step.toDouble(), order);
+    }
+  }
+  if ('${opts.option('radial.rotate')}' == 'true') {
+    _rotateRadial(tree, opts);
+  }
+  return _finishRadial(graph, tree, order, omitShapes);
 }
 
 ElkResult _placeMrTree(ElkGraph graph) {
@@ -226,6 +288,15 @@ ElkResult _placeMrTree(ElkGraph graph) {
     apportion,
   );
   secondWalk(tree.root, -heights[0]! / 2, 0);
+  if (opts.option('mrtree.compaction').toString() == 'true') {
+    _compactMrTree(
+      tree,
+      orientation,
+      spacing,
+      (opts.option('mrtree.edgeRoutingMode') ?? 'AVOID_OVERLAP') ==
+          'AVOID_OVERLAP',
+    );
+  }
   return _mrResult(graph, tree, orientation);
 }
 
@@ -247,90 +318,12 @@ ElkResult _mrResult(ElkGraph graph, _Tree tree, ElkDirection dir) {
         y: v.origin.y + dy,
         width: n.width,
         height: n.height,
-        labels: [
-          for (final label in n.labels)
-            ElkPositionedLabel(
-              text: label.text,
-              x: 0,
-              y: 0,
-              width: label.width,
-              height: label.height,
-            ),
-        ],
-      ),
-    );
-  }
-  final byId = {for (final n in children) n.id: n};
-  final edges = <ElkPositionedEdge>[];
-  final clearance =
-      double.tryParse(
-        '${graph.layoutOptions.option('mrtree.edgeEndTextureLength')}',
-      ) ??
-      7;
-  final gap = graph.layoutOptions.spacingEdgeNode ?? 3;
-  for (final e in graph.edges) {
-    final parent = tree.byId[e.sources.single]!,
-        child = tree.byId[e.targets.single]!;
-    final from = byId[parent.node.id]!, to = byId[child.node.id]!;
-    final fraction =
-        (1 + parent.children.indexOf(child)) / (1 + parent.children.length);
-    final (start, bend, end) = switch (dir) {
-      ElkDirection.down => (
-        ElkPoint(from.x + fraction * from.width, from.y + from.height),
-        ElkPoint(0, gap),
-        ElkPoint(to.x + to.width / 2, to.y),
-      ),
-      ElkDirection.up => (
-        ElkPoint(from.x + fraction * from.width, from.y),
-        ElkPoint(0, -gap),
-        ElkPoint(to.x + to.width / 2, to.y + to.height),
-      ),
-      ElkDirection.right => (
-        ElkPoint(from.x + from.width, from.y + fraction * from.height),
-        ElkPoint(gap, 0),
-        ElkPoint(to.x, to.y + to.height / 2),
-      ),
-      ElkDirection.left => (
-        ElkPoint(from.x, from.y + fraction * from.height),
-        ElkPoint(-gap, 0),
-        ElkPoint(to.x + to.width, to.y + to.height / 2),
-      ),
-    };
-    final firstBend = ElkPoint(start.x + bend.x, start.y + bend.y);
-    final horizontal = dir == ElkDirection.left || dir == ElkDirection.right;
-    final vx = to.x + to.width / 2 - firstBend.x;
-    final vy = to.y + to.height / 2 - firstBend.y;
-    final cross = horizontal ? vy : vx;
-    final along = horizontal ? vx : vy;
-    final steep = cross.abs() * 40 > along.abs() * 50;
-    final endShift = -cross.sign * clearance / 2;
-    final approach =
-        (dir == ElkDirection.left || dir == ElkDirection.up ? 1 : -1) *
-        clearance /
-        5.3;
-    edges.add(
-      ElkPositionedEdge(
-        id: e.id,
-        sections: [
-          ElkEdgeSection(
-            startPoint: start,
-            endPoint: end,
-            bendPoints: [
-              firstBend,
-              if (clearance > 0 && steep)
-                ElkPoint(
-                  end.x + (horizontal ? approach : endShift),
-                  end.y + (horizontal ? endShift : approach),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }
   return ElkResult(
     children: children,
-    edges: edges,
+    edges: const [],
     width:
         children.map((n) => n.x + n.width / 2).reduce(math.max) -
         children.map((n) => n.x - n.width / 2).reduce(math.min) +

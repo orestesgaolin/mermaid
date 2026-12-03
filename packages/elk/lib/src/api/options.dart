@@ -38,6 +38,7 @@ enum ElkNodeFlexibility {
 /// Strategy that assigns in-layer coordinates
 /// (`elk.layered.nodePlacement.strategy`). ELK's default is Brandes–Köpf.
 enum ElkNodePlacement {
+  interactive,
   brandesKoepf,
   networkSimplex,
   linearSegments,
@@ -45,6 +46,7 @@ enum ElkNodePlacement {
 
   static ElkNodePlacement? parse(Object? value) =>
       switch (value?.toString().toUpperCase()) {
+        'INTERACTIVE' => interactive,
         'SIMPLE' => simple,
         'LINEAR_SEGMENTS' => linearSegments,
         'NETWORK_SIMPLEX' => networkSimplex,
@@ -86,6 +88,10 @@ enum ElkCycleBreaking {
   interactive,
   modelOrder,
   greedyModelOrder,
+  bfsNodeOrder,
+  dfsNodeOrder,
+  sccConnectivity,
+  sccNodeType,
 }
 
 /// Insets around the root layout, in final output coordinates.
@@ -142,6 +148,7 @@ class ElkLayoutOptions {
   const ElkLayoutOptions({
     this.algorithm = "layered",
     this.rawOptions = const {},
+    this.preserveUnplacedNodeLabels = false,
     this.padding,
     this.direction,
     this.spacingBaseValue = 40,
@@ -188,6 +195,10 @@ class ElkLayoutOptions {
 
   /// Algorithm-specific properties that do not have a typed field.
   final Map<String, dynamic> rawOptions;
+
+  /// Keep the input rectangles of node labels whose placement is unspecified.
+  /// ELK JSON uses this behavior. The native Mermaid profile stacks the labels.
+  final bool preserveUnplacedNodeLabels;
 
   /// Reads a provider property, giving the fully qualified name precedence.
   Object? option(String key) =>
@@ -402,17 +413,20 @@ class ElkLayoutOptions {
 
     final algorithm = option('algorithm')?.toString() ?? 'layered';
     final provider = _providerName(algorithm);
-    final underlying = option('underlyingLayoutAlgorithm')?.toString();
+    final underlying = switch (provider) {
+      'sporeOverlap' ||
+      'sporeCompaction' => option('underlyingLayoutAlgorithm'),
+      'disco' => option('disco.componentCompaction.componentLayoutAlgorithm'),
+      _ => null,
+    };
     final defaultPadding = _providerPadding(
-      (provider == 'sporeOverlap' || provider == 'sporeCompaction') &&
-              underlying != null
-          ? _providerName(underlying)
-          : provider,
+      underlying == null ? provider : _providerName(underlying.toString()),
     );
     final ratio = asNum(option('aspectRatio')) ?? _providerRatio(provider);
     return ElkLayoutOptions(
       algorithm: algorithm,
       rawOptions: Map.unmodifiable(m),
+      preserveUnplacedNodeLabels: true,
       padding: option('padding') == null
           ? ElkPadding(
               left: defaultPadding,
@@ -433,7 +447,7 @@ class ElkLayoutOptions {
             layeredOption('spacing.baseValue') ?? option('spacing.baseValue'),
           ) ??
           20,
-      aspectRatio: ratio,
+      aspectRatio: asNum(option('aspectRatio')),
       separateConnectedComponents:
           option('separateConnectedComponents') == null ||
           asBool(option('separateConnectedComponents')),
@@ -499,6 +513,10 @@ class ElkLayoutOptions {
         'INTERACTIVE' => ElkCycleBreaking.interactive,
         'MODEL_ORDER' => ElkCycleBreaking.modelOrder,
         'GREEDY_MODEL_ORDER' => ElkCycleBreaking.greedyModelOrder,
+        'BFS_NODE_ORDER' => ElkCycleBreaking.bfsNodeOrder,
+        'DFS_NODE_ORDER' => ElkCycleBreaking.dfsNodeOrder,
+        'SCC_CONNECTIVITY' => ElkCycleBreaking.sccConnectivity,
+        'SCC_NODE_TYPE' => ElkCycleBreaking.sccNodeType,
         _ => ElkCycleBreaking.greedy,
       },
       considerModelOrder:
@@ -603,6 +621,7 @@ class ElkLayoutOptions {
     return ElkLayoutOptions(
       algorithm: algorithm ?? this.algorithm,
       rawOptions: rawOptions ?? this.rawOptions,
+      preserveUnplacedNodeLabels: preserveUnplacedNodeLabels,
       padding: padding ?? this.padding,
       direction: direction ?? this.direction,
       spacingBaseValue: spacingBaseValue ?? this.spacingBaseValue,

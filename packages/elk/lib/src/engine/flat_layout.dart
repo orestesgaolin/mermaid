@@ -9,6 +9,10 @@ ElkResult finishFlatLayout(
   List<ElkPoint> origins, {
   bool normalize = true,
   bool route = true,
+  bool preserveSections = false,
+  bool translateEdgeLabels = false,
+  bool routeToPortOwner = false,
+  Map<String, Map<String, Object>> computedNodeOptions = const {},
   double? width,
   double? height,
 }) {
@@ -26,6 +30,7 @@ ElkResult finishFlatLayout(
     final n = graph.children[i];
     final node = ElkPositionedNode(
       id: n.id,
+      computedLayoutOptions: computedNodeOptions[n.id] ?? const {},
       x: origins[i].x + dx,
       y: origins[i].y + dy,
       width: n.width,
@@ -46,17 +51,68 @@ ElkResult finishFlatLayout(
     nodes.add(node);
     endpoints[n.id] = node;
     for (final p in node.ports) {
-      endpoints[p.id] = ElkPositionedNode(
-        id: p.id,
-        x: node.x + p.x,
-        y: node.y + p.y,
-        width: p.width,
-        height: p.height,
-      );
+      endpoints[p.id] = routeToPortOwner
+          ? node
+          : ElkPositionedNode(
+              id: p.id,
+              x: node.x + p.x,
+              y: node.y + p.y,
+              width: p.width,
+              height: p.height,
+            );
     }
     right = math.max(right, node.x + node.width);
     bottom = math.max(bottom, node.y + node.height);
   }
+  ElkPositionedNode endpoint(String id) =>
+      endpoints[id] ?? (throw ArgumentError('Unknown endpoint $id'));
+  ElkEdgeSection connect(String source, String target) {
+    final a = endpoint(source), b = endpoint(target);
+    return straightNodeSection(a, b);
+  }
+
+  return ElkResult(
+    width: width ?? right + padding.right,
+    height: height ?? bottom + padding.bottom,
+    children: nodes,
+    edges: [
+      for (final e in graph.edges)
+        ElkPositionedEdge(
+          id: e.id,
+          labels: [
+            for (final l in e.labels)
+              positionedLabel(
+                l,
+                dx: translateEdgeLabels ? dx : 0,
+                dy: translateEdgeLabels ? dy : 0,
+              ),
+          ],
+          sections: [
+            if (preserveSections) ...e.sections,
+            if (route)
+              for (final source in e.sources)
+                for (final target in e.targets) connect(source, target),
+          ],
+        ),
+    ],
+  );
+}
+
+ElkPositionedLabel positionedLabel(
+  ElkLabel l, {
+  double dx = 0,
+  double dy = 0,
+}) => ElkPositionedLabel(
+  text: l.text,
+  x: (l.preservedPosition?.$1 ?? l.x) + dx,
+  y: (l.preservedPosition?.$2 ?? l.y) + dy,
+  width: l.width,
+  height: l.height,
+);
+
+/// Clips a straight section against the source and target rectangles in their
+/// current coordinate system, in the same order as ELK.
+ElkEdgeSection straightNodeSection(ElkPositionedNode a, ElkPositionedNode b) {
   ElkPoint border(ElkPositionedNode a, ElkPoint target) {
     final x = a.x + a.width / 2, y = a.y + a.height / 2;
     final vx = target.x - x, vy = target.y - y;
@@ -68,37 +124,6 @@ ElkResult finishFlatLayout(
     return ElkPoint(x + math.min(1, t) * vx, y + math.min(1, t) * vy);
   }
 
-  ElkPositionedNode endpoint(String id) =>
-      endpoints[id] ?? (throw ArgumentError('Unknown endpoint $id'));
-  ElkEdgeSection connect(String source, String target) {
-    final a = endpoint(source), b = endpoint(target);
-    final start = border(a, ElkPoint(b.x + b.width / 2, b.y + b.height / 2));
-    return ElkEdgeSection(startPoint: start, endPoint: border(b, start));
-  }
-
-  return ElkResult(
-    width: width ?? right + padding.right,
-    height: height ?? bottom + padding.bottom,
-    children: nodes,
-    edges: [
-      for (final e in graph.edges)
-        ElkPositionedEdge(
-          id: e.id,
-          labels: [for (final l in e.labels) positionedLabel(l)],
-          sections: [
-            if (route)
-              for (final source in e.sources)
-                for (final target in e.targets) connect(source, target),
-          ],
-        ),
-    ],
-  );
+  final start = border(a, ElkPoint(b.x + b.width / 2, b.y + b.height / 2));
+  return ElkEdgeSection(startPoint: start, endPoint: border(b, start));
 }
-
-ElkPositionedLabel positionedLabel(ElkLabel l) => ElkPositionedLabel(
-  text: l.text,
-  x: l.preservedPosition?.$1 ?? l.x,
-  y: l.preservedPosition?.$2 ?? l.y,
-  width: l.width,
-  height: l.height,
-);

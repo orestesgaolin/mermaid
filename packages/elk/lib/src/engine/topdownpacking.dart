@@ -301,7 +301,16 @@ ElkLayoutOptions _localOptions(ElkLayoutOptions o, {double? aspectRatio}) =>
 
 /// Places one hierarchy level before its descendants, preserving each local
 /// scale factor and exporting routed edges in the root coordinate space.
-ElkResult layoutTopdownHierarchy(ElkGraph graph) => _topdown(graph, {}, null);
+ElkResult layoutTopdownHierarchy(ElkGraph graph) {
+  if (graph.children.isNotEmpty &&
+      graph.layoutOptions.option('topdown.nodeType') == null) {
+    throw ArgumentError(
+      '${graph.id} has not been assigned a top-down node type.',
+    );
+  }
+  return _topdown(graph, {}, null);
+}
+
 ElkResult _topdown(
   ElkGraph graph,
   Map<ElkNode, ElkResult> plans,

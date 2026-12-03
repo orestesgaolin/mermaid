@@ -15,7 +15,7 @@
 // Generated from ELK 0.12.2 LayerSweepCrossingMinimizer.java.
 import '../java_random.dart';
 
-/// Controls retries for the barycenter minimizer with integral crossing counts.
+/// Controls retries for the barycenter minimizer with weighted or integral crossing counts.
 class SweepDriver {
   SweepDriver({
     required this.random,
@@ -30,7 +30,7 @@ class SweepDriver {
   final JavaRandom random;
   final int thoroughness;
   final bool useModelOrder;
-  final int Function() count;
+  final num Function() count;
   final bool Function(bool forward) setFirstLayer;
   final bool Function(bool forward, bool firstSweep) sweep;
   final void Function() saveCurrent, saveBest;
@@ -40,13 +40,13 @@ class SweepDriver {
   set secondTry(bool value) => firstTry = value;
 
   void run() {
-    int bestCrossings = 0x7fffffff;
+    num bestCrossings = double.infinity;
     if (useModelOrder) {
       firstTry = true;
     }
     int runCount = thoroughness;
     for (int i = 0; i < runCount; i++) {
-      int crossings = runOnce();
+      num crossings = runOnce();
       if (crossings < bestCrossings) {
         bestCrossings = crossings;
         saveBest();
@@ -57,10 +57,10 @@ class SweepDriver {
     }
   }
 
-  int runOnce() {
+  num runOnce() {
     bool isForwardSweep = random.nextBoolean();
 
-    int initialCrossings = count();
+    num initialCrossings = count();
     if (initialCrossings == 0 && firstTry) {
       return 0;
     }
@@ -78,8 +78,8 @@ class SweepDriver {
       firstTry = false;
       secondTry = true;
     }
-    int crossingsInGraph = count();
-    int oldNumberOfCrossings;
+    num crossingsInGraph = count();
+    num oldNumberOfCrossings;
     do {
       saveCurrent();
 

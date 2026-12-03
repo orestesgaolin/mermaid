@@ -1,11 +1,13 @@
 // Adapted from Eclipse ELK SPOrE, GrowTreePhase and DepthFirstCompaction.
 // Copyright Kiel University and others. SPDX-License-Identifier: EPL-2.0
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../api/graph.dart';
 import '../api/result.dart';
 import '../layered/java_random.dart';
 import 'flat_layout.dart';
+import 'node_micro_layout.dart' show edgeEndLabels, nodeShapeMargins;
 import 'provider_geometry.g.dart';
 
 typedef _Vector = math.Point<double>;
@@ -25,14 +27,25 @@ class _Spore {
   Object? _option(String key) =>
       graph.layoutOptions.option(key) ??
       graph.layoutOptions.option('spore.$key');
-  double hx(int a, int b) => (nodes[a].width + nodes[b].width) / 2 + spacing;
-  double hy(int a, int b) => (nodes[a].height + nodes[b].height) / 2 + spacing;
-  double radius(int i) =>
-      _Vector(nodes[i].width + spacing, nodes[i].height + spacing).magnitude /
-      2;
+  late final _endLabels = edgeEndLabels(graph.edges);
+  late final margins = [
+    for (final node in nodes)
+      nodeShapeMargins(
+        node,
+        endLabels: _endLabels,
+        labelSpacing:
+            double.tryParse(
+              '${graph.layoutOptions.option("spacing.labelNode")}',
+            ) ??
+            5,
+      ),
+  ];
+  double hx(int a, int b) => (width(a) + width(b)) / 2;
+  double hy(int a, int b) => (height(a) + height(b)) / 2;
+  double radius(int i) => centers[i].distanceTo(bounds[i]);
 
   double stretch(int a, int b) {
-    final d = centers[b] - centers[a];
+    final d = rectCenter(b) - rectCenter(a);
     return math.min(
       d.x == 0 ? double.infinity : hx(a, b) / d.x.abs(),
       d.y == 0 ? double.infinity : hy(a, b) / d.y.abs(),
@@ -42,12 +55,14 @@ class _Spore {
   late final bounds = [
     for (final (i, n) in nodes.indexed)
       _Vector(
-        centers[i].x - n.width / 2 - spacing / 2,
-        centers[i].y - n.height / 2 - spacing / 2,
+        centers[i].x - n.width / 2 - spacing / 2 - margins[i].left,
+        centers[i].y - n.height / 2 - spacing / 2 - margins[i].top,
       ),
   ];
-  double width(int i) => nodes[i].width + spacing;
-  double height(int i) => nodes[i].height + spacing;
+  double width(int i) =>
+      nodes[i].width + spacing + margins[i].left + margins[i].right;
+  double height(int i) =>
+      nodes[i].height + spacing + margins[i].top + margins[i].bottom;
   _Vector rectCenter(int i) =>
       _Vector(bounds[i].x + width(i) / 2, bounds[i].y + height(i) / 2);
 
@@ -57,7 +72,8 @@ class _Spore {
   double overlap(int a, int b) {
     final v = rectCenter(b) - rectCenter(a);
     final dx = v.x.abs(), dy = v.y.abs();
-    if (dx > width(a) / 2 + width(b) / 2 || dy > height(a) / 2 + height(b) / 2) {
+    if (dx > width(a) / 2 + width(b) / 2 ||
+        dy > height(a) / 2 + height(b) / 2) {
       return 1;
     }
     if (dx == 0 && dy == 0) return 0;
@@ -86,7 +102,8 @@ class _Spore {
             centers[b].distanceTo(centers[root]),
           );
         case 'RECTANGLE_UNDERLAP':
-          return distance * math.max(0, 1 - stretch(a, b));
+          return rectCenter(a).distanceTo(rectCenter(b)) *
+              math.max(0, 1 - stretch(a, b));
         case 'INVERTED_OVERLAP':
           break;
         default:
@@ -110,6 +127,11 @@ class _Spore {
   }
 
   ElkResult layout(bool grow) {
+    if (graph.edges.any(
+      (e) => e.sources.length != 1 || e.targets.length != 1,
+    )) {
+      throw ArgumentError('SPOrE requires a single source and target per edge');
+    }
     // Exact duplicate centers cannot define a direction for a tree edge.
     final seed =
         int.tryParse('${graph.layoutOptions.option("randomSeed")}') ?? 1;
@@ -144,6 +166,9 @@ class _Spore {
                 ? a
                 : b,
           );
+    // SPOrE reuses the overlap HashSet after clearing it: Java keeps its
+    // bucket count, which breaks ties between equal-cost spanning tree edges.
+    var overlapCapacity = 16;
     for (var pass = 0; pass < (grow ? limit : 1); pass++) {
       final neighbors = <(int, int)>{};
       if (grow && '${_option("overlapRemoval.runScanline")}' != 'false') {
@@ -159,15 +184,13 @@ class _Spore {
           });
         final active = <int>[];
         for (final i in sorted) {
-          active.removeWhere(
-            (j) => top(j) + nodes[j].height + spacing <= top(i),
-          );
+          active.removeWhere((j) => top(j) + height(j) <= top(i));
           active.sort((a, b) {
             final c = left(a).compareTo(left(b));
             return c != 0 ? c : centers[a].x.compareTo(centers[b].x);
           });
           for (final j in active) {
-            if ((centers[i].x - centers[j].x).abs() < hx(i, j) - .0001) {
+            if ((rectCenter(i).x - rectCenter(j).x).abs() < hx(i, j) - .0001) {
               neighbors.add(_edge(i, j));
             }
           }
@@ -175,10 +198,22 @@ class _Spore {
         }
         if (neighbors.isEmpty) break;
       }
-      neighbors.addAll(_triangulate(centers));
+      final scan =
+          grow && '${_option("overlapRemoval.runScanline")}' != 'false';
+      final triangulated = _triangulate(centers);
+      neighbors.addAll(triangulated);
+      final hashes = centers.map(_vectorHash).toList();
+      if (scan) overlapCapacity = _capacity(neighbors.length, overlapCapacity);
+      final edgeOrder = scan
+          ? _javaOrder(
+              neighbors,
+              overlapCapacity,
+              (e) => hashes[e.$1] + hashes[e.$2],
+            )
+          : triangulated;
       final ranked =
           [
-            for (final (i, e) in neighbors.indexed)
+            for (final (i, e) in edgeOrder.indexed)
               (edge: e, weight: cost(e.$1, e.$2, grow, root), index: i),
           ]..sort((a, b) {
             final maximum =
@@ -248,17 +283,23 @@ class _Spore {
               moving.addAll(children[moving[i]]);
             }
             var delta = centers[node] - centers[child];
-            var travel = math.max(0.0, 1 - stretch(child, node));
+            var travel = delta.magnitude == 0
+                ? 0.0
+                : rectCenter(node).distanceTo(rectCenter(child)) *
+                      math.max(0.0, 1 - stretch(child, node)) /
+                      delta.magnitude;
             if ('${_option("compaction.orthogonal")}' == 'true') {
               final alongX = delta.x.abs() >= delta.y.abs();
               final distance = alongX ? delta.x : delta.y;
-              final transverse = alongX ? delta.y : delta.x;
+              final rectDelta = rectCenter(node) - rectCenter(child);
+              final transverse = alongX ? rectDelta.y : rectDelta.x;
               final extent = alongX ? hx(node, child) : hy(node, child);
               final transverseExtent = alongX
                   ? hy(node, child)
                   : hx(node, child);
               final amount = transverse.abs() < transverseExtent
-                  ? distance.sign * (distance.abs() - extent)
+                  ? distance.sign *
+                        ((alongX ? rectDelta.x : rectDelta.y).abs() - extent)
                   : distance;
               delta = alongX ? _Vector(amount, 0) : _Vector(0, amount);
               travel = 1;
@@ -271,6 +312,7 @@ class _Spore {
             }
             for (final descendant in moving) {
               centers[descendant] += delta * travel;
+              bounds[descendant] += delta * travel;
             }
           }
         }
@@ -278,19 +320,21 @@ class _Spore {
         compact(root);
       }
     }
-    return finishFlatLayout(graph, [
-      for (var i = 0; i < nodes.length; i++)
-        ElkPoint(
-          centers[i].x - nodes[i].width / 2,
-          centers[i].y - nodes[i].height / 2,
-        ),
-    ]);
+    return finishFlatLayout(
+      graph,
+      [
+        for (var i = 0; i < nodes.length; i++)
+          ElkPoint(bounds[i].x, bounds[i].y),
+      ],
+      routeToPortOwner: true,
+      translateEdgeLabels: true,
+    );
   }
 
   // First point where the moving rectangle enters the stationary rectangle
   // expanded by the configured spacing, along a normalized translation.
   double _collision(int a, int b, _Vector delta) {
-    final gap = centers[b] - centers[a];
+    final gap = rectCenter(b) - rectCenter(a);
     const epsilon = 0.0001;
     if (gap.x.abs() <= hx(a, b) + epsilon &&
         gap.y.abs() <= hy(a, b) + epsilon) {
@@ -302,30 +346,69 @@ class _Spore {
       }
       return double.infinity;
     }
-    var enter = double.negativeInfinity, leave = double.infinity;
-    for (final (distance, extent, speed) in [
-      (gap.x, hx(a, b), delta.x),
-      (gap.y, hy(a, b), delta.y),
-    ]) {
-      if (speed == 0) {
-        if (distance.abs() >= extent) return double.infinity;
-      } else {
-        final t0 = (distance - extent) / speed,
-            t1 = (distance + extent) / speed;
-        enter = math.max(enter, math.min(t0, t1));
-        leave = math.min(leave, math.max(t0, t1));
+    if (delta.magnitude == 0) return double.infinity;
+    final moving = _sides(a), stationary = _sides(b);
+    var shortest = double.infinity;
+    for (final (p, q) in stationary) {
+      for (final (r, s) in moving) {
+        shortest = math.min(shortest, _trace(p, q, r, s, delta));
+        shortest = math.min(shortest, _trace(r, s, p, q, delta * -1));
       }
     }
-    return leave > math.max(0.0, enter)
-        ? math.max(0.0, enter)
-        : double.infinity;
+    return shortest / delta.magnitude;
+  }
+
+  List<(_Vector, _Vector)> _sides(int i) {
+    final tl = bounds[i],
+        tr = tl + _Vector(width(i), 0),
+        bl = tl + _Vector(0, height(i)),
+        br = tl + _Vector(width(i), height(i));
+    return [(tl, tr), (tl, bl), (br, tr), (br, bl)];
+  }
+
+  // ElkMath.traceRays counts a ray that hits an endpoint only when the
+  // second ray also hits, or the translated segment crosses the side.
+  double _trace(_Vector a, _Vector b, _Vector c, _Vector d, _Vector v) {
+    bool near(_Vector p, _Vector q) =>
+        (p.x - q.x).abs() <= 0.05 && (p.y - q.y).abs() <= 0.05;
+    final translated = _intersection(a, b - a, c + v, d - c);
+    final interior =
+        translated != null && !near(translated, a) && !near(translated, b);
+    bool endpoint = false;
+    var result = double.infinity;
+    for (final p in [c, d]) {
+      final hit = _intersection(a, b - a, p, v);
+      if (hit == null) continue;
+      if (endpoint || near(hit, a) == near(hit, b) || interior) {
+        result = math.min(result, hit.distanceTo(p));
+      } else {
+        endpoint = true;
+      }
+    }
+    return result;
+  }
+
+  _Vector? _intersection(_Vector p, _Vector r, _Vector q, _Vector s) {
+    double cross(_Vector a, _Vector b) => a.x * b.y - a.y * b.x;
+    final pq = q - p, det = cross(r, s);
+    if (det == 0) {
+      if (cross(pq, r) != 0) return null;
+      final center = q + s * 0.5;
+      final d1 = p.distanceTo(center),
+          d2 = (p + r).distanceTo(center),
+          half = s.magnitude * 0.5;
+      if (d1 < d2 && d1 <= half) return p;
+      return d2 <= half ? p + r : null;
+    }
+    final t = cross(pq, s) / det, u = cross(pq, r) / det;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? p + r * t : null;
   }
 }
 
 (int, int) _edge(int a, int b) => a < b ? (a, b) : (b, a);
 
 /// Bowyer-Watson construction from ELK's common geometry package.
-Set<(int, int)> _triangulate(List<_Vector> centers) {
+List<(int, int)> _triangulate(List<_Vector> centers) {
   final n = centers.length;
   final left = centers.map((p) => p.x).reduce(math.min);
   final right = centers.map((p) => p.x).reduce(math.max);
@@ -339,34 +422,87 @@ Set<(int, int)> _triangulate(List<_Vector> centers) {
     _Vector(right + h / 2 + 50, top + h / 2),
   ];
   final triangles = <(int, int, int)>{(n, n + 1, n + 2)};
+  final hashes = points.map(_vectorHash).toList();
+  int triangleHash((int, int, int) t) =>
+      hashes[t.$1] + hashes[t.$2] + hashes[t.$3];
+  var capacity = 16;
   for (var i = 0; i < n; i++) {
     final boundary = <(int, int), int>{};
     final oriented = <(int, int), (int, int)>{};
-    triangles.removeWhere((triangle) {
+    for (final triangle in _javaOrder(triangles, capacity, triangleHash)) {
       final (ia, ib, ic) = triangle;
       final a = points[ia];
       final center = circumcenter(a, points[ib], points[ic]);
-      if (!center.x.isFinite || !center.y.isFinite) return false;
+      if (!center.x.isFinite || !center.y.isFinite) continue;
       if (center.distanceTo(points[i]) >= center.distanceTo(a) - 0.0001) {
-        return false;
+        continue;
       }
       for (final pair in [(ia, ib), (ib, ic), (ic, ia)]) {
         final edge = _edge(pair.$1, pair.$2);
         oriented[edge] = pair;
         boundary.update(edge, (count) => count + 1, ifAbsent: () => 1);
       }
-      return true;
-    });
+      triangles.remove(triangle);
+    }
     for (final entry in boundary.entries) {
       if (entry.value == 1) {
         final (a, b) = oriented[entry.key]!;
         triangles.add((i, a, b));
       }
     }
+    capacity = _capacity(triangles.length, capacity);
   }
-  return {
-    for (final (a, b, c) in triangles)
-      for (final edge in [_edge(a, b), _edge(b, c), _edge(c, a)])
-        if (edge.$2 < n) edge,
+  final edges = {
+    for (final (a, b, c) in _javaOrder(triangles, capacity, triangleHash))
+      for (final edge in [_edge(a, b), _edge(b, c), _edge(c, a)]) edge,
   };
+  return [
+    for (final e in _javaOrder(
+      edges,
+      _capacity(edges.length, 16),
+      (e) => hashes[e.$1] + hashes[e.$2],
+    ))
+      if (e.$2 < n) e,
+  ];
+}
+
+// ELK uses KVector.hashCode, TEdge.hashCode, and Java HashMap's bucket walk.
+// They determine which equal-cost edge is first in NaiveMinST's stable sort.
+int _capacity(int size, int capacity) {
+  while (size > capacity * 3 ~/ 4) {
+    capacity *= 2;
+  }
+  return capacity;
+}
+
+List<T> _javaOrder<T>(Iterable<T> values, int capacity, int Function(T) hash) {
+  final entries = [
+    for (final (index, value) in values.indexed)
+      (value: value, index: index, bucket: _bucket(hash(value), capacity)),
+  ];
+  entries.sort((a, b) {
+    final order = a.bucket.compareTo(b.bucket);
+    return order == 0 ? a.index.compareTo(b.index) : order;
+  });
+  return [for (final e in entries) e.value];
+}
+
+int _bucket(int hash, int capacity) {
+  final bits = hash.toUnsigned(32);
+  return (bits ^ (bits >>> 16)) & (capacity - 1);
+}
+
+final _doubleBits = ByteData(8);
+int _doubleHash(double v) {
+  _doubleBits.setFloat64(0, v);
+  return _doubleBits.getUint32(0) ^ _doubleBits.getUint32(4);
+}
+
+int _vectorHash(_Vector v) {
+  var y = _doubleHash(v.y);
+  y = ((y >>> 1) & 0x55555555) | ((y & 0x55555555) << 1);
+  y = ((y >>> 2) & 0x33333333) | ((y & 0x33333333) << 2);
+  y = ((y >>> 4) & 0x0f0f0f0f) | ((y & 0x0f0f0f0f) << 4);
+  y = ((y >>> 8) & 0x00ff00ff) | ((y & 0x00ff00ff) << 8);
+  return _doubleHash(v.x) + ((y >>> 16) | ((y & 0xffff) << 16));
 }

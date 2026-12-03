@@ -2,7 +2,60 @@
 // Adapted from ELK 0.12.2 DFSTreeifyer, RootProcessor and ComponentsProcessor.
 part of 'tree_layouts.dart';
 
-ElkResult layoutMrTree(ElkGraph graph) {
+ElkResult layoutMrTree(ElkGraph input) {
+  final opts = input.layoutOptions;
+  final omit = opts.option('omitNodeMicroLayout').toString() == 'true';
+  final shapes = [
+    for (final n in input.children) omit ? n : layoutNodeShapes(n, opts),
+  ];
+  final owners = {
+    for (final n in shapes)
+      for (final p in n.ports) p.id: n.id,
+  };
+  // The importer routes on the owning TNode even when an endpoint names a port.
+  final bySource = <String, List<ElkEdge>>{};
+  final originalIds = <String, String>{};
+  final usedIds = {for (final e in input.edges) e.id};
+  var syntheticId = 0;
+  for (final e in input.edges) {
+    if (e.sources.isEmpty || e.targets.isEmpty) {
+      throw ArgumentError('MrTree requires an edge source and target');
+    }
+    // MrTree imports one TEdge for each incident source to the first target.
+    for (final source in e.sources) {
+      var id = e.id;
+      if (e.sources.length > 1) {
+        do {
+          id = 'mrtree.${syntheticId++}';
+        } while (!usedIds.add(id));
+      }
+      originalIds[id] = e.id;
+      (bySource[source] ??= []).add(
+        ElkEdge(
+          id: id,
+          sources: [owners[source] ?? source],
+          targets: [owners[e.target] ?? e.target],
+        ),
+      );
+    }
+  }
+  final traversalEdgesByOwner = [
+    for (final n in shapes)
+      for (final id in [n.id, ...n.ports.map((p) => p.id)])
+        ...?bySource.remove(id),
+  ];
+  if (bySource.isNotEmpty) throw ArgumentError('Unknown MrTree edge source');
+  final graph = ElkGraph(
+    id: input.id,
+    layoutOptions: opts,
+    edges: traversalEdgesByOwner,
+    children: [
+      for (final n in shapes)
+        n.width >= 1 && n.height >= 1
+            ? n
+            : sizedLeaf(n, math.max(1, n.width), math.max(1, n.height)),
+    ],
+  );
   final nodes = {for (final node in graph.children) node.id: node};
   if (nodes.length != graph.children.length) {
     throw ArgumentError('Duplicate node ID');
@@ -69,21 +122,30 @@ ElkResult layoutMrTree(ElkGraph graph) {
         outgoing,
       ),
   ];
-  if (drawings.length == 1) return _modelOrder(graph, drawings.single);
-  return _modelOrder(
-    graph,
-    _packMrComponents(drawings, nodes, graph.layoutOptions),
+  final drawing = drawings.length == 1
+      ? drawings.single
+      : _packMrComponents(drawings, nodes, opts);
+  final placed = {for (final n in drawing.children) n.id: n};
+  final routes = {for (final e in drawing.edges) originalIds[e.id]!: e};
+  final results = finishFlatLayout(
+    ElkGraph(children: shapes, layoutOptions: opts),
+    [for (final n in shapes) ElkPoint(placed[n.id]!.x, placed[n.id]!.y)],
+    route: false,
+    normalize: false,
   );
-}
-
-ElkResult _modelOrder(ElkGraph graph, ElkResult drawing) {
-  final nodes = {for (final n in drawing.children) n.id: n};
-  final edges = {for (final e in drawing.edges) e.id: e};
+  final fixed = opts.option('nodeSize.fixedGraphSize').toString() == 'true';
   return ElkResult(
-    width: drawing.width,
-    height: drawing.height,
-    children: [for (final n in graph.children) nodes[n.id]!],
-    edges: [for (final e in graph.edges) edges[e.id]!],
+    width: fixed ? input.width : drawing.width,
+    height: fixed ? input.height : drawing.height,
+    children: results.children,
+    edges: [
+      for (final e in input.edges)
+        ElkPositionedEdge(
+          id: e.id,
+          sections: routes[e.id]!.sections,
+          labels: [for (final l in e.labels) positionedLabel(l)],
+        ),
+    ],
   );
 }
 
@@ -161,7 +223,6 @@ ElkResult _placeComponent(
     layoutOptions: options,
   );
   final drawing = _placeMrTree(tree);
-  if (retained.length == edges.length && dummy == null) return drawing;
   final real = drawing.children.where((n) => n.id != dummy).toList();
   final level = <String, int>{};
   final parents = {for (final e in treeEdges) e.target: e.source};
@@ -346,7 +407,12 @@ List<ElkPositionedEdge> _routeMrGraph(
       final x = box.x + box.w * ((i + 1) / (list.length + 1));
       chains[e]!.addAll([
         ElkPoint(x, box.y + box.h),
-        ElkPoint(x, levelBottom[levels[e.source]]! + gap),
+        ElkPoint(
+          x,
+          dir == ElkDirection.up || dir == ElkDirection.left
+              ? math.max(levelBottom[levels[e.source]]!, box.y + box.h + gap)
+              : levelBottom[levels[e.source]]! + gap,
+        ),
       ]);
     }
   }
@@ -457,21 +523,26 @@ List<ElkPositionedEdge> _routeMrGraph(
     return ElkPoint(cx + dx * f, cy + dy * f);
   }
 
+  final mode = options.option('mrtree.edgeRoutingMode');
+  List<ElkPoint> route(ElkEdge edge) {
+    if (mode == 'NONE') {
+      throw ArgumentError(
+        'MrTree needs a source and target point for ${edge.id}.',
+      );
+    }
+    final start = border(edge.source, edge.target);
+    final end = border(edge.target, edge.source);
+    if (mode == 'MIDDLE_TO_MIDDLE') return [start, start, end, end];
+    final chain = chains[edge];
+    return chain == null || chain.length < 2 ? [start, end] : chain;
+  }
+
   return [
     for (final e in edges)
       if (e.source == e.target)
         ElkPositionedEdge(id: e.id, sections: [])
       else
-        _mrRouteResult(
-          e.id,
-          ((chains[e]?.length ?? 0) < 2 ||
-                      options.option('mrtree.edgeRoutingMode') ==
-                          'MIDDLE_TO_MIDDLE'
-                  ? [border(e.source, e.target), border(e.target, e.source)]
-                  : chains[e]!)
-              .map(toPage)
-              .toList(),
-        ),
+        _mrRouteResult(e.id, route(e).map(toPage).toList()),
   ];
 }
 

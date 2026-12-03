@@ -8,6 +8,7 @@ import 'generated/binary_indexed_tree.dart';
 import 'generated/crossing_count.dart';
 import 'generated/forster_constraint_resolver.dart';
 import 'generated/model_order_sort.dart';
+import 'generated/sort_by_input.dart' show modelOrderCost;
 import 'generated/port_ranks.dart';
 import 'generated/greedy_cycle_breaker.dart' show cycleBreakingRandom;
 import 'generated/network_simplex_layerer.dart' show layerThoroughness;
@@ -92,7 +93,10 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       _process(graph, oneSided ? _SweepMode.oneSided : _SweepMode.twoSided);
 
   @override
-  void process(LGraph graph) => _process(graph, _SweepMode.barycenter);
+  void process(LGraph graph) => _process(
+    graph,
+    graph.getProperty(medianSweep) ? _SweepMode.median : _SweepMode.barycenter,
+  );
 
   void _process(LGraph graph, _SweepMode mode) {
     final layers = graph.layers;
@@ -142,7 +146,13 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       late bool Function(int, bool) distribute;
       late bool Function(bool) firstLayer;
       late bool Function(int, bool, bool) minimize;
-      if (mode != _SweepMode.barycenter) {
+      if (mode == _SweepMode.median) {
+        final median = _MedianHeuristic(order, local);
+        firstLayer = median.first;
+        minimize = median.minimize;
+        distribute = (i, f) =>
+            portDistributor!.distributePortsWhileSweeping(order, i, f);
+      } else if (mode != _SweepMode.barycenter) {
         final greedy = GreedySwitch(
           order,
           totalPorts,
@@ -204,11 +214,12 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       work.addAll(children);
     }
 
-    int count(_GraphSweep graph) {
-      var result = graph.counter.countAllCrossings(graph.order);
+    num count(_GraphSweep graph, {bool weighted = true}) {
+      num result = graph.counter.countAllCrossings(graph.order);
+      if (weighted) result += modelOrderCost(graph.graph, graph.order);
       for (final child in graph.children) {
         final nested = data[child]!;
-        if (!nested.bottomUp) result = (result + count(nested)).toSigned(32);
+        if (!nested.bottomUp) result += count(nested, weighted: false);
       }
       return result;
     }
@@ -293,7 +304,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       driver.firstTry = graph.graph.getProperty(firstTryWithInitialOrder);
       if (mode == _SweepMode.barycenter) {
         driver.run();
-      } else if (mode == _SweepMode.oneSided) {
+      } else if (mode == _SweepMode.oneSided || mode == _SweepMode.median) {
         driver.runOnce();
       } else {
         driver.runNoCounter();
@@ -388,7 +399,66 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
 // (BarycenterHeuristic.java — inner calculation methods)
 // ---------------------------------------------------------------------------
 
-enum _SweepMode { barycenter, oneSided, twoSided }
+const medianSweep = Property<bool>('medianSweep', false);
+
+// ELK 0.12.2 MedianHeuristic. A sweep propagates node weights across
+// adjacent layers and keeps the previous order when the medians are equal.
+class _MedianHeuristic {
+  _MedianHeuristic(this.order, this.random);
+  final List<List<LNode>> order;
+  final JavaRandom random;
+  final weights = <LNode, double>{};
+
+  void _sort(List<LNode> nodes) {
+    final prior = {for (final (i, n) in nodes.indexed) n: i};
+    nodes.sort((a, b) {
+      final comparison = weights[a]!.compareTo(weights[b]!);
+      return comparison == 0 ? prior[a]!.compareTo(prior[b]!) : comparison;
+    });
+  }
+
+  bool first(bool forward) {
+    final nodes = forward ? order.first : order.last;
+    for (final n in nodes) {
+      weights[n] = random.nextDouble();
+    }
+    _sort(nodes);
+    for (final (i, n) in nodes.indexed) {
+      weights[n] = (i + 1).toDouble();
+    }
+    return false;
+  }
+
+  bool minimize(int index, bool forward, bool firstSweep) {
+    final ref = order[index + (forward ? -1 : 1)].toSet();
+    double maxWeight = double.maxFinite, minWeight = double.minPositive;
+    final revisit = <LNode>[];
+    for (final n in order[index]) {
+      final neighbors = <double>[];
+      for (final e in n.connectedEdges) {
+        for (final v in [e.target!.node, e.source!.node]) {
+          if (ref.contains(v)) neighbors.add(weights[v] ?? 0);
+        }
+      }
+      if (neighbors.isEmpty) {
+        revisit.add(n);
+      } else {
+        neighbors.sort();
+        final weight = neighbors[neighbors.length ~/ 2];
+        weights[n] = weight;
+        if (weight < minWeight) minWeight = weight;
+        if (weight > maxWeight) maxWeight = weight;
+      }
+    }
+    for (final n in revisit) {
+      weights[n] = (minWeight + maxWeight) / 2;
+    }
+    _sort(order[index]);
+    return false;
+  }
+}
+
+enum _SweepMode { barycenter, median, oneSided, twoSided }
 
 class _GraphSweep {
   _GraphSweep(

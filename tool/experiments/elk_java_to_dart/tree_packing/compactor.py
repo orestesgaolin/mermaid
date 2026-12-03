@@ -23,9 +23,11 @@ def compact_sources(upstream):
         code=re.sub(r'/\*.*?\*/|//[^\n]*','',code,flags=re.S)
         code=code[code.index('public '):]
         code=re.sub(r'\n\s*\n','\n',code)
-        # Exclude unused whitespace expansion (it requires ELK's resize/translation
-        # model) and simple methods outside the default compaction path.
-        for method in ['expand','calculateBlockStacks','getPotentialAdditionalWidthToGetLastBlock','setPotentialAdditionalWidthToGetLastBlock','getSmallestRectWidth','setSmallestRectWidth']:
+        # Omit unused routines and Java's nested-content translation. The hierarchy
+        # driver supplies already laid-out children as leaves at this level.
+        code=re.sub(r'            double (?:old|new)(?:Width|Height) = rect.get(?:Width|Height)\(\);\n','',code)
+        code=re.sub(r'            ElkUtil.translate\(rect,.*?;','',code)
+        for method in ['calculateBlockStacks','getPotentialAdditionalWidthToGetLastBlock','setPotentialAdditionalWidthToGetLastBlock','getSmallestRectWidth','setSmallestRectWidth']:
             code=drop_method(code,method)
         code=code.replace('    private double potentialAdditionalWidthToGetLastBlock = 0;','')
         code=re.sub(r'\b(public|protected|private|final|new)\s+','',code)

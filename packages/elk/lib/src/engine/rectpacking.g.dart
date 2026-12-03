@@ -76,6 +76,21 @@ class _BlockRow {
     this.height = height - nodeNodeSpacing;
   }
 
+  void expand(double widthForRow, double additionalHeightForRow, int index) {
+    double additionalWidthForRect =
+        (widthForRow - this.width) / this.rects.length;
+    int i = 0;
+    this.height += additionalHeightForRow;
+    this.width = widthForRow;
+    for (final rect in rects) {
+      rect.setX(rect.getX() + i * additionalWidthForRect);
+      rect.setY(rect.getY() + index * additionalHeightForRow);
+      rect.setWidth(rect.getWidth() + additionalWidthForRect);
+      rect.setHeight(this.height);
+      i++;
+    }
+  }
+
   double getY() {
     return y;
   }
@@ -340,6 +355,18 @@ class _Block {
     this.parentRow.notifyAboutNodeChange();
   }
 
+  void expand(double additionalWidthPerBlock, double additionalHeightForBlock) {
+    double widthForRow = this.width + additionalWidthPerBlock;
+    this.width += additionalWidthPerBlock;
+    this.height += additionalHeightForBlock;
+    double additionalHeightForRow = additionalHeightForBlock / this.rows.length;
+    int index = 0;
+    for (final row in rows) {
+      row.expand(widthForRow, additionalHeightForRow, index);
+      index++;
+    }
+  }
+
   double getWidth() {
     return width;
   }
@@ -466,6 +493,22 @@ class _RectRow {
     }
     this.width = totalStackWidth;
     this.height = newMaxHeight;
+  }
+
+  void expand(double width, double additionalHeight) {
+    double additionalWidth = width - this.width;
+    double additionalWidthPerStack = additionalWidth / stacks.length;
+    int index = 0;
+    for (final stack in stacks) {
+      double additionalHeightForStack =
+          this.getHeight() - stack.getHeight() + additionalHeight;
+      stack.setLocation(
+        stack.getX() + index * additionalWidthPerStack,
+        stack.getY(),
+      );
+      stack.expand(additionalWidthPerStack, additionalHeightForStack);
+      index++;
+    }
   }
 
   _Block getFirstBlock() {
@@ -622,6 +665,22 @@ class _BlockStack {
     }
     this.width = currentWidth;
     this.height = currentHeight;
+  }
+
+  void expand(double additionalWidth, double additionalHeight) {
+    int index = 0;
+    double additionalHeightPerBlock = additionalHeight / blocks.length;
+    for (final block in blocks) {
+      block.setLocation(
+        block.getX(),
+        block.getY() + index * additionalHeightPerBlock,
+      );
+      block.expand(
+        this.getWidth() - block.getWidth() + additionalWidth,
+        additionalHeightPerBlock,
+      );
+      index++;
+    }
   }
 
   double getMinimumWidth() {

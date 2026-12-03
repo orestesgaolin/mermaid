@@ -15,12 +15,21 @@
 // Generated from ELK 0.12.2 SortByInputModelProcessor and its comparators.
 import '../lgraph.dart';
 import '../phase.dart';
+import '../model_order_groups.dart';
 import '../property.dart';
 import '../intermediate_ports.dart' show portConstraints, PortConstraints;
 import '../intermediate_edges.dart' show longEdgeTarget;
 import '../p3_layer_sweep_crossing_minimizer.dart'
     show modelOrder, edgeModelOrder, considerModelOrder, ModelOrderStrategy;
 
+part '../weighted_model_order.dart';
+
+int _groupedOrder(
+  LGraphElement element,
+  LGraphElement other,
+  LGraph graph,
+  int offset,
+) => groupedModelOrder(element, other, graph, offset, _order(element));
 const _longTargetNode = Property<LNode?>('longEdgeTargetNode');
 const _targetOrders = Property<Map<LNode, int>?>('targetNodeModelOrder');
 bool _hasOrder(LGraphElement e) =>
@@ -33,13 +42,15 @@ class _NodeComparator {
     this.graph,
     this.previousLayer,
     this.orderingStrategy,
-    this.beforePorts,
-  );
+    this.beforePorts, {
+    int? missingOrder,
+  }) : missingEdgeOrder =
+           missingOrder ?? graph.getProperty(longEdgeMissingOrder);
   final LGraph graph;
   final List<LNode> previousLayer;
   final ModelOrderStrategy orderingStrategy;
   final bool beforePorts;
-  static const int missingEdgeOrder = 0x7fffffff;
+  final int missingEdgeOrder;
   final biggerThan = <LNode, Set<LNode>>{}, smallerThan = <LNode, Set<LNode>>{};
   int compare(LNode n1, LNode n2) {
     if (!biggerThan.containsKey(n1)) {
@@ -154,8 +165,18 @@ class _NodeComparator {
       }
     }
     if (_hasOrder(n1) && _hasOrder(n2)) {
-      int n1ModelOrder = _order(n1);
-      int n2ModelOrder = _order(n2);
+      int n1ModelOrder = _groupedOrder(
+        n1,
+        n2,
+        graph,
+        graph.getProperty(maximumNodeOrder),
+      );
+      int n2ModelOrder = _groupedOrder(
+        n2,
+        n1,
+        graph,
+        graph.getProperty(maximumNodeOrder),
+      );
       if (n1ModelOrder > n2ModelOrder) {
         updateBiggerAndSmallerAssociations(n1, n2);
         return 1;
@@ -473,8 +494,18 @@ class _PortComparator {
           p2TargetNode != null &&
           _hasOrder(p1TargetNode) &&
           _hasOrder(p2TargetNode)) {
-        int p1MO = _order(p1TargetNode);
-        int p2MO = _order(p2TargetNode);
+        int p1MO = _groupedOrder(
+          p1TargetNode,
+          p2TargetNode,
+          graph,
+          graph.getProperty(maximumNodeOrder),
+        );
+        int p2MO = _groupedOrder(
+          p2TargetNode,
+          p1TargetNode,
+          graph,
+          graph.getProperty(maximumNodeOrder),
+        );
         if (p1MO > p2MO) {
           updateBiggerAndSmallerAssociations(p1, p2, reverseOrder);
           return reverseOrder;
@@ -498,10 +529,20 @@ class _PortComparator {
       int p1Order = 0;
       int p2Order = 0;
       if (_hasOrder(p1.outgoingEdges.first)) {
-        p1Order = _order(p1.outgoingEdges.first);
+        p1Order = _groupedOrder(
+          p1.outgoingEdges.first,
+          p2.outgoingEdges.first,
+          graph,
+          p1.outgoingEdges.length + p1.incomingEdges.length,
+        );
       }
       if (_hasOrder(p2.outgoingEdges.first)) {
-        p2Order = _order(p2.outgoingEdges.first);
+        p2Order = _groupedOrder(
+          p2.outgoingEdges.first,
+          p1.outgoingEdges.first,
+          graph,
+          p2.outgoingEdges.length + p2.incomingEdges.length,
+        );
       }
       if (p1TargetNode != null && p1TargetNode == p2TargetNode) {
         if (p1Order > p2Order) {
@@ -535,8 +576,9 @@ class _PortComparator {
       updateBiggerAndSmallerAssociations(p2, p1, reverseOrder);
       return -1;
     } else if (_hasOrder(p1) && _hasOrder(p2)) {
-      int p1MO = _order(p1);
-      int p2MO = _order(p2);
+      int numberOfPorts = p1.node.ports.length;
+      int p1MO = _groupedOrder(p1, p2, graph, numberOfPorts);
+      int p2MO = _groupedOrder(p2, p1, graph, numberOfPorts);
       if (p1.side == PortSide.west && p2.side == PortSide.west ||
           p1.side == PortSide.south && p2.side == PortSide.south) {
         reverseOrder = -reverseOrder;
@@ -555,9 +597,10 @@ class _PortComparator {
   }
 
   int checkPortModelOrder(LPort p1, LPort p2) {
+    int numberOfPorts = p1.node.ports.length;
     if (_hasOrder(p1) && _hasOrder(p2)) {
-      int p1Order = _order(p1);
-      int p2Order = _order(p2);
+      int p1Order = _groupedOrder(p1, p2, graph, numberOfPorts);
+      int p2Order = _groupedOrder(p2, p1, graph, numberOfPorts);
       return p1Order.compareTo(p2Order);
     }
     return 0;
@@ -620,6 +663,7 @@ class SortByInputModelProcessor implements ILayoutProcessor {
       final previousLayer = graph.layers[i == 0 ? 0 : i - 1];
       final explicitOrder =
           strategy != ModelOrderStrategy.preferEdges &&
+          graph.getProperty(crossingGroupStrategy) != 'ENFORCED' &&
           _sortByExplicitOrder(layer.nodes);
       if (!explicitOrder) {
         insertionSort(
@@ -638,7 +682,7 @@ class SortByInputModelProcessor implements ILayoutProcessor {
             referenceNodes,
             strategy,
             _targets(node),
-            false,
+            graph.getProperty(portModelOrderEnabled),
           );
           _sortPorts(node.ports, comparator.compare);
         }

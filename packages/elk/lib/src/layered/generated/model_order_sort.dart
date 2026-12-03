@@ -28,13 +28,12 @@
  *******************************************************************************/
 // GENERATED from ELK 0.12.2 with ordering/generate_typed.py.
 import '../barycenter_calculation.dart';
+import '../model_order_groups.dart';
 import '../intermediate_constraints.dart' show LayerConstraint, layerConstraint;
 import '../lgraph.dart' show LNode;
 import '../property.dart' show Property;
 
 /// Applies the node model index and barycenter strategies exposed by ElkLayoutOptions.
-/// The graph builder uses ungrouped model indices. Group model-order settings
-/// would also need a typed graph property before they can be exposed.
 class ModelOrderSort {
   ModelOrderSort(this.modelOrder, {required this.preferNodeOrder});
   final Property<int> modelOrder;
@@ -61,9 +60,31 @@ class ModelOrderSort {
     }
 
     if (n1.hasProperty(modelOrder) && n2.hasProperty(modelOrder)) {
-      final value = n1
-          .getProperty(modelOrder)
-          .compareTo(n2.getProperty(modelOrder));
+      final graph = n1.graph;
+      final offset = graph.getProperty(maximumNodeOrder);
+      final id = n1.getProperty(crossingGroupId);
+      final otherId = n2.getProperty(crossingGroupId);
+      // The Java heuristic compares boxed Integer ids by identity.
+      final onlyWithin =
+          graph.getProperty(crossingGroupStrategy) == 'ONLY_WITHIN_GROUP';
+      final separateGroups = id != otherId || id < -128 || id > 127;
+      final value = onlyWithin && separateGroups
+          ? 0
+          : groupedModelOrder(
+              n1,
+              n2,
+              graph,
+              offset,
+              n1.getProperty(modelOrder),
+            ).compareTo(
+              groupedModelOrder(
+                n2,
+                n1,
+                graph,
+                offset,
+                n2.getProperty(modelOrder),
+              ),
+            );
       if (value < 0) {
         _updateOrdering(n1, n2);
         return value;

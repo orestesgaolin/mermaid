@@ -132,7 +132,10 @@ class LabelDummyRemover implements ILayoutProcessor {
             );
           }
           originEdge.labels.addAll(representedLabels);
-          LongEdgeJoiner.joinAt(node, false);
+          LongEdgeJoiner.joinAt(
+            node,
+            layeredGraph.getProperty(routedAsPolyline),
+          );
           layer.nodes.remove(node);
           node.layer = null;
         }

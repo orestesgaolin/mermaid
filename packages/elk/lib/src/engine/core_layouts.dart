@@ -84,6 +84,9 @@ ElkResult layoutFixed(ElkGraph graph) {
   }
   final edges = <ElkPositionedEdge>[];
   for (final e in graph.edges) {
+    if (e.sources.length != 1 || e.targets.length != 1) {
+      throw ArgumentError('Fixed layout requires a single source and target.');
+    }
     final bends = e.fixedBendPoints;
     final sections = bends.length >= 2
         ? [
@@ -118,20 +121,28 @@ ElkResult layoutFixed(ElkGraph graph) {
   );
 }
 
-ElkResult layoutRandom(ElkGraph graph) {
+ElkResult layoutRandom(ElkGraph graph, {int? outgoingEdgeCount}) {
   final o = graph.layoutOptions, nodes = graph.children, p = o.resolvedPadding;
   final seed = int.tryParse('${o.option("randomSeed")}') ?? 0;
   final rng = JavaRandom(seed == 0 ? math.Random().nextInt(0x7fffffff) : seed);
   final spacing = o.spacingNodeNode ?? 15;
   final aspect = Float32List.fromList([o.aspectRatio]).first;
   final area = nodes.fold(0.0, (s, n) => s + n.width * n.height);
+  final outgoing = <String, List<ElkEdge>>{};
+  for (final edge in graph.edges) {
+    for (final id in edge.sources.toSet()) {
+      (outgoing[id] ??= []).add(edge);
+    }
+  }
   final (width, height) = randomDrawingSize(
     area,
     nodes.fold(0.0, (v, n) => math.max(v, n.width)),
     nodes.fold(0.0, (v, n) => math.max(v, n.height)),
     aspect,
     spacing,
-    graph.edges.length + 1,
+    1 +
+        (outgoingEdgeCount ??
+            outgoing.values.fold<int>(0, (sum, edges) => sum + edges.length)),
     nodes.length,
   );
   final points = [
@@ -150,19 +161,27 @@ ElkResult layoutRandom(ElkGraph graph) {
     height: height + 2 * (p.top + p.bottom),
   );
   final routes = <String, ElkEdgeSection>{};
-  final outgoing = <String, List<ElkEdge>>{};
-  for (final e in graph.edges) {
-    if (e.sources.isNotEmpty) (outgoing[e.sources.first] ??= []).add(e);
-  }
+  final sourceNodes = {
+    for (final n in result.children)
+      for (final id in [n.id, ...n.ports.map((p) => p.id)]) id: n,
+  };
   for (final n in result.children) {
     for (final id in [n.id, ...n.ports.map((p) => p.id)]) {
       for (final e in outgoing[id] ?? const <ElkEdge>[]) {
+        if (e.sections.length > 1) {
+          throw UnsupportedError(
+            'Random layout expects one section on ${e.id}',
+          );
+        }
         // Upstream RandomLayoutProvider uses the first source for both
         // endpoints. Keep this behavior so seeded drawings are reproducible.
-        final ports = n.ports.where((p) => p.id == id);
+        final source = sourceNodes[e.sources.first]!;
+        final ports = source.ports.where((p) => p.id == e.sources.first);
         final port = ports.firstOrNull;
-        final x = port == null ? n.x : port.x + 2 * n.x, y = port?.y ?? n.y;
-        final w = port?.width ?? n.width, h = port?.height ?? n.height;
+        final x = port == null ? source.x : port.x + 2 * source.x,
+            y = port?.y ?? source.y;
+        final w = port?.width ?? source.width,
+            h = port?.height ?? source.height;
         final start = ElkPoint(x + w, y + h / 2),
             end = ElkPoint(x + w / 2, y + h);
         final bends = rng.nextInt(5) + 1;

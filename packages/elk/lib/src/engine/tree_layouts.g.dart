@@ -37,6 +37,7 @@ void _firstWalk(
 
 void _positionNodes(
   _Vertex node,
+  _RadialOrder ordering,
   double radius,
   double currentRadius,
   double minAlpha,
@@ -62,7 +63,7 @@ void _positionNodes(
     s = (maxAlpha - minAlpha) / numberOfLeafs;
     alpha = minAlpha;
   }
-  final successors = node.children;
+  final successors = ordering.successors(node, initialize: true);
   for (final child in successors) {
     double numberOfChildLeafs = child.wedge;
     final step = numberOfLeafs == 0
@@ -70,6 +71,7 @@ void _positionNodes(
         : s * numberOfChildLeafs;
     _positionNodes(
       child,
+      ordering,
       radius,
       currentRadius + radius,
       alpha,
