@@ -8,31 +8,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import xml.etree.ElementTree as ET
+from java_reference import PROVIDERS, VERSION, resolve_classpath
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-VERSION = "0.12.2"
-ARTIFACTS = ["graph.json", "alg.layered", "alg.common", "alg.force", "alg.mrtree",
-             "alg.radial", "alg.rectpacking", "alg.disco", "alg.spore", "alg.vertiflex", "alg.topdownpacking"]
-PROVIDERS = {"box", "random", "fixed", "mrtree", "radial", "force", "stress",
-             "rectpacking", "disco", "sporeOverlap", "sporeCompaction", "vertiflex", "topdownpacking"}
-
-
-def pom(path):
-    project = ET.Element("project", xmlns="http://maven.apache.org/POM/4.0.0")
-    for tag, text in [("modelVersion","4.0.0"), ("groupId","local.elk"),
-                      ("artifactId","provider-layout-comparison"), ("version","1")]:
-        ET.SubElement(project, tag).text = text
-    deps = ET.SubElement(project,"dependencies")
-    for artifact in ARTIFACTS:
-        dep = ET.SubElement(deps,"dependency")
-        for tag,text in [("groupId","org.eclipse.elk"),("artifactId","org.eclipse.elk."+artifact),
-                         ("version",VERSION)]:
-            ET.SubElement(dep,tag).text = text
-    ET.ElementTree(project).write(path)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -62,11 +41,7 @@ def main():
     if not args.reference_inputs and providers != PROVIDERS:
         raise ValueError(f"Expected {sorted(PROVIDERS)}, found {sorted(providers)}")
 
-    pom(work/"pom.xml")
-    cpfile = work/"classpath.txt"
-    subprocess.run([os.environ.get("MVN","mvn"), "-B","-ntp","-q","-f",work/"pom.xml",
-                    f"-Dmdep.outputFile={cpfile}",
-                    "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath"], check=True)
+    cpfile = resolve_classpath(work)
     java_bin = Path(os.environ["JAVA_HOME"])/"bin" if "JAVA_HOME" in os.environ else Path("")
     cp = os.pathsep.join([str(work),cpfile.read_text().strip()])
     driver = (HERE / "TopdownApproximators.java" if args.typed_topdown_approximators

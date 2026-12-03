@@ -4,15 +4,14 @@ library;
 
 /// The elk README rendered to HTML (minus its top-level title).
 const elkReadmeHtml = r'''
-<p><code>elk</code> is a <strong>partial</strong> Dart port of the
-<a href="https://eclipse.dev/elk/">Eclipse Layout Kernel</a> (ELK) 0.12.2. It provides an
-elkjs-style graph model and supports compound graphs, ports, configurable
-spacing, model-order constraints, and orthogonal edge routing.</p>
-<p>Use <code>const Elk().layout(graph)</code> to select the provider with
-<code>ElkLayoutOptions(algorithm: 'radial')</code> or the JSON option <code>elk.algorithm</code>.
-Short names and full <code>org.eclipse.elk.*</code> IDs are accepted.
-The default is <code>layered</code>. The existing <code>ElkLayered</code> entry point always runs
-the layered provider.</p>
+<p><code>elk</code> provides all 14 built-in layout algorithms from the Eclipse Layout
+Kernel 0.12.2 registry as a <strong>partial Dart port</strong>. Applications run layout
+synchronously in Dart. The gallery shows each algorithm alongside its reference
+on the same graph. <a href="https://roszkowski.dev/mermaid/elk/">ELK gallery</a></p>
+<p>Use <code>const Elk().layout(graph)</code> to select an algorithm. Set
+<code>ElkLayoutOptions(algorithm: 'radial')</code> in Dart or <code>elk.algorithm</code> in graph
+JSON. Short names and full <code>org.eclipse.elk.*</code> IDs are accepted.
+The default is <code>layered</code>. The <code>ElkLayered</code> entry point always selects layered.</p>
 <table>
 <thead>
 <tr>
@@ -23,11 +22,11 @@ the layered provider.</p>
 <tbody>
 <tr>
 <td>layered</td>
-<td>Compound directed graphs, ports, labels, and orthogonal routes</td>
+<td>Compound directed graphs, ports, labels, partitions, layer assignment, crossing minimization, and orthogonal, polyline, or spline routing</td>
 </tr>
 <tr>
 <td>mrtree</td>
-<td>Flat directed graphs with binary node-to-node edges. Mr. Tree extracts a spanning tree per component, restores the other edges and packs the components. Self-loops have no routed section.</td>
+<td>Directed graphs with node or port endpoints. Mr. Tree extracts a spanning tree per component, restores the other edges and packs the components. Self-loops have no routed section.</td>
 </tr>
 <tr>
 <td>radial</td>
@@ -43,7 +42,7 @@ the layered provider.</p>
 </tr>
 <tr>
 <td>force, stress</td>
-<td>Flat graphs with binary node-to-node edges</td>
+<td>Flat graphs with binary edges between nodes or declared ports</td>
 </tr>
 <tr>
 <td>fixed</td>
@@ -67,13 +66,10 @@ the layered provider.</p>
 </tr>
 </tbody>
 </table>
-<p>Compound nodes can select a separate provider for their contents. An interior
-without an explicit provider uses layered. Edges between separate provider
-scopes must attach to the compound node or its port. The providers implement
-subsets of the upstream options. The demo gallery shows the same input in
-Dart and a reference engine. VertiFlex and Topdown Packing use the JVM
-reference because elkjs does not bundle them. Layered has broader upstream
-validation.</p>
+<p>A compound node can select a provider for its children. The default for an
+interior with no provider setting is <code>layered</code>. Each provider decides how to
+handle edges between its contents and an outside node. The JVM reference tests
+cover routed edges, edges with empty sections, and inputs that a provider rejects.</p>
 <p>For provider-specific settings, pass ELK option names in <code>rawOptions</code>,
 for example <code>ElkLayoutOptions(algorithm: 'random', rawOptions: {'randomSeed': 7})</code>.
 The JSON importer reads the same keys from <code>layoutOptions</code>.</p>
@@ -81,14 +77,17 @@ The JSON importer reads the same keys from <code>layoutOptions</code>.</p>
 0.12.2, with Dart adapters for the public graph model. Applications run the
 layout synchronously in Dart. Java, Maven and Python are development tools.
 The public JSON tests compare complete layouts with the Java release.
-The typed Dart API also exposes Mermaid-specific defaults and extensions.</p>
+The typed Dart API also exposes Mermaid-specific defaults and extensions. For
+example, it can expand a layered edge with several sources or targets into
+branches. The ELK JSON entry point follows the stock layered provider and
+rejects that input.</p>
 <h2 id="use">Use</h2>
 <pre><code class="language-dart">import 'package:elk/elk.dart';
 
 void main() {
-  final result = const ElkLayered().layout(
+  final result = const Elk().layout(
     ElkGraph(
-      layoutOptions: const ElkLayoutOptions(direction: ElkDirection.down),
+      layoutOptions: const ElkLayoutOptions(algorithm: 'radial'),
       children: [
         ElkNode(id: 'a', width: 80, height: 40),
         ElkNode(id: 'b', width: 80, height: 40),
@@ -134,7 +133,7 @@ A threshold of zero enables the pass at every graph size.</p>
 Its default is <code>OFF</code>. Enabling it includes eligible child graphs in the root
 sweep. One-sided switching counts crossings toward the fixed neighboring
 layer. Two-sided switching counts crossings toward both neighbors.</p>
-<h2 id="hierarchy-modes">Hierarchy modes</h2>
+<h2 id="layered-hierarchy-modes">Layered hierarchy modes</h2>
 <p>Set <code>hierarchyHandling</code> on root or compound <code>ElkLayoutOptions</code>. JSON accepts
 <code>org.eclipse.elk.hierarchyHandling</code>, <code>elk.hierarchyHandling</code>, and
 <code>hierarchyHandling</code>.</p>
@@ -168,7 +167,7 @@ can override their direction. A separated boundary retains cross-boundary
 edge IDs with empty sections.</p>
 <h2 id="performance">Performance</h2>
 <h3 id="dart-and-upstream-java-on-the-same-550-models">Dart and upstream Java on the same 550 models</h3>
-<p>The Dart port took <strong>912 ms</strong> of layout time for all 550 official Ptolemy
+<p>In the layered benchmark recorded in commit <code>5f47ca2</code>, Dart took <strong>912 ms</strong> of layout time for all 550 official Ptolemy
 models. Java ELK 0.12.2 took <strong>721 ms</strong> on the same Apple M5 Pro. These are
 medians for a complete pass over the corpus.</p>
 <p><img src="images/elk-benchmarks/elk-corpus.png" alt="Median milliseconds to lay out the official Ptolemy models on Apple M5 Pro. Flat models took 462 ms in Dart and 367 ms in Java. Nested models took 450 ms in Dart and 365 ms in Java." /></p>
@@ -184,7 +183,7 @@ the median of ten pass totals per backend. JSON import, file access, and
 process startup are outside the timer.</p>
 <p><a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/results/elk-corpus-m5-pro.ndjson">Corpus samples</a> · <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/bench/README.md#upstream-elk-corpus">Reproduce the corpus benchmark</a></p>
 <h3 id="mermaid-source-to-svg-on-apple-m5-pro">Mermaid source to SVG on Apple M5 Pro</h3>
-<p>With the default ELK engine, the small decision, grouped flowchart, and state
+<p>In the renderer benchmark recorded in <code>5f47ca2</code>, the small decision, grouped flowchart, and state
 diagram each rendered in about 0.1 ms. Shape and edge count matter at larger
 sizes. A 500-node tree took 10.3 ms with ELK and 3.8 ms with Dagre. The
 500-node mesh with 200 additional labelled edges took 148.6 ms and 36.1 ms.</p>
@@ -203,17 +202,20 @@ this measurement.</p>
 seven Galaxy S23 workloads with the ordering preset used in that benchmark.
 <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/performance/README.md">Migration benchmark and phone results</a></p>
 <h2 id="validation">Validation</h2>
-<p>In a source checkout, the comparison tool under <code>packages/elk/tool/validation</code> runs the same graph set through
-this package and elkjs and writes side-by-side SVG output:</p>
-<pre><code class="language-console">$ cd tool/validation
-$ npm install
-$ node run_elkjs.mjs
-$ cd ../..
-$ dart run tool/validation/compare.dart
+<p>From the repository root, run <code>dart test packages/elk</code> to check the native
+providers against saved references. To compare fresh layouts with the Java
+0.12.2 release, use the <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/provider_parity/README.md">provider comparison runner</a>.
+It compares public geometry and whether each engine accepts the input. Its
+section metadata check compares section IDs and endpoint shape references.
+Two DisCo properties expose Java debugger objects and are outside the comparison.</p>
+<p>The separate <a href="https://github.com/orestesgaolin/mermaid/blob/main/tool/experiments/elk_java_to_dart/README.md">layered tests</a>
+compare 550 official Ptolemy models with Java under model-order and
+orthogonal-routing configurations. A legacy structural comparison checks
+layer assignment, overlap, ordering and bounds against elkjs 0.9.3 and writes
+side-by-side SVGs. Run it from the <code>packages/elk</code> directory.</p>
+<pre><code class="language-sh">(cd tool/validation &amp;&amp; npm ci &amp;&amp; node run_elkjs.mjs)
+dart run tool/validation/compare.dart
 </code></pre>
-<p>The comparison checks layer assignment, node overlap, ordering, and graph
-bounds. Differences in within-layer ordering and exact coordinates are
-expected.</p>
 <p>The hierarchy tests also read retained elkjs 0.9.3 inputs and outputs from
 <code>test/fixtures/hierarchy_handling_elkjs.json</code>. After an intentional reference
 update, regenerate them from the package root with

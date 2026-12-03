@@ -1,15 +1,14 @@
 # elk
 
-`elk` is a **partial** Dart port of the
-[Eclipse Layout Kernel](https://eclipse.dev/elk/) (ELK) 0.12.2. It provides an
-elkjs-style graph model and supports compound graphs, ports, configurable
-spacing, model-order constraints, and orthogonal, polyline, and spline routes.
+`elk` provides all 14 built-in layout algorithms from the Eclipse Layout
+Kernel 0.12.2 registry as a **partial Dart port**. Applications run layout
+synchronously in Dart. The gallery shows each algorithm alongside its reference
+on the same graph. [ELK gallery](https://roszkowski.dev/mermaid/elk/)
 
-Use `const Elk().layout(graph)` to select the provider with
-`ElkLayoutOptions(algorithm: 'radial')` or the JSON option `elk.algorithm`.
-Short names and full `org.eclipse.elk.*` IDs are accepted.
-The default is `layered`. The existing `ElkLayered` entry point always runs
-the layered provider.
+Use `const Elk().layout(graph)` to select an algorithm. Set
+`ElkLayoutOptions(algorithm: 'radial')` in Dart or `elk.algorithm` in graph
+JSON. Short names and full `org.eclipse.elk.*` IDs are accepted.
+The default is `layered`. The `ElkLayered` entry point always selects layered.
 
 | Provider | Inputs and behavior |
 | --- | --- |
@@ -25,13 +24,10 @@ the layered provider.
 | disco | Repositions connected components of a positioned graph |
 | sporeOverlap, sporeCompaction | Removes overlaps or reduces gaps between positioned nodes |
 
-Compound nodes can select a separate provider for their contents. An interior
-without an explicit provider uses layered. Edges between separate provider
-scopes must attach to the compound node or its port. The demo gallery shows the same input in
-Dart and a reference engine. VertiFlex and Topdown Packing use the JVM
-reference because elkjs does not bundle them. The layered corpus covers 550 official models. The
-[provider comparison](../../tool/experiments/elk_java_to_dart/provider_parity/README.md)
-checks native layouts against the Java provider and option registry.
+A compound node can select a provider for its children. The default for an
+interior with no provider setting is `layered`. Each provider decides how to
+handle edges between its contents and an outside node. The JVM reference tests
+cover routed edges, edges with empty sections, and inputs that a provider rejects.
 
 For provider-specific settings, pass ELK option names in `rawOptions`,
 for example `ElkLayoutOptions(algorithm: 'random', rawOptions: {'randomSeed': 7})`.
@@ -52,9 +48,9 @@ rejects that input.
 import 'package:elk/elk.dart';
 
 void main() {
-  final result = const ElkLayered().layout(
+  final result = const Elk().layout(
     ElkGraph(
-      layoutOptions: const ElkLayoutOptions(direction: ElkDirection.down),
+      layoutOptions: const ElkLayoutOptions(algorithm: 'radial'),
       children: [
         ElkNode(id: 'a', width: 80, height: 40),
         ElkNode(id: 'b', width: 80, height: 40),
@@ -110,7 +106,7 @@ Its default is `OFF`. Enabling it includes eligible child graphs in the root
 sweep. One-sided switching counts crossings toward the fixed neighboring
 layer. Two-sided switching counts crossings toward both neighbors.
 
-## Hierarchy modes
+## Layered hierarchy modes
 
 Set `hierarchyHandling` on root or compound `ElkLayoutOptions`. JSON accepts
 `org.eclipse.elk.hierarchyHandling`, `elk.hierarchyHandling`, and
@@ -133,7 +129,7 @@ edge IDs with empty sections.
 
 ### Dart and upstream Java on the same 550 models
 
-The Dart port took **912 ms** of layout time for all 550 official Ptolemy
+In the layered benchmark recorded in commit `5f47ca2`, Dart took **912 ms** of layout time for all 550 official Ptolemy
 models. Java ELK 0.12.2 took **721 ms** on the same Apple M5 Pro. These are
 medians for a complete pass over the corpus.
 
@@ -154,7 +150,7 @@ process startup are outside the timer.
 
 ### Mermaid source to SVG on Apple M5 Pro
 
-With the default ELK engine, the small decision, grouped flowchart, and state
+In the renderer benchmark recorded in `5f47ca2`, the small decision, grouped flowchart, and state
 diagram each rendered in about 0.1 ms. Shape and edge count matter at larger
 sizes. A 500-node tree took 10.3 ms with ELK and 3.8 ms with Dagre. The
 500-node mesh with 200 additional labelled edges took 148.6 ms and 36.1 ms.
@@ -179,20 +175,23 @@ seven Galaxy S23 workloads with the ordering preset used in that benchmark.
 
 ## Validation
 
-In a source checkout, the comparison tool under `packages/elk/tool/validation` runs the same graph set through
-this package and elkjs and writes side-by-side SVG output:
+From the repository root, run `dart test packages/elk` to check the native
+providers against saved references. To compare fresh layouts with the Java
+0.12.2 release, use the [provider comparison runner](../../tool/experiments/elk_java_to_dart/provider_parity/README.md).
+It compares public geometry and whether each engine accepts the input. Its
+section metadata check compares section IDs and endpoint shape references.
+Two DisCo properties expose Java debugger objects and are outside the comparison.
 
-```console
-$ cd tool/validation
-$ npm install
-$ node run_elkjs.mjs
-$ cd ../..
-$ dart run tool/validation/compare.dart
+The separate [layered tests](../../tool/experiments/elk_java_to_dart/README.md)
+compare 550 official Ptolemy models with Java under model-order and
+orthogonal-routing configurations. A legacy structural comparison checks
+layer assignment, overlap, ordering and bounds against elkjs 0.9.3 and writes
+side-by-side SVGs. Run it from the `packages/elk` directory.
+
+```sh
+(cd tool/validation && npm ci && node run_elkjs.mjs)
+dart run tool/validation/compare.dart
 ```
-
-The comparison checks layer assignment, node overlap, ordering, and graph
-bounds. Differences in within-layer ordering and exact coordinates are
-expected.
 
 The hierarchy tests also read retained elkjs 0.9.3 inputs and outputs from
 `test/fixtures/hierarchy_handling_elkjs.json`. After an intentional reference

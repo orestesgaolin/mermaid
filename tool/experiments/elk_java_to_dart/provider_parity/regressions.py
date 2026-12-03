@@ -1,16 +1,15 @@
 """Capture checked-in public geometry from a compiled Java ParityProbe."""
 
 import argparse
-import importlib.util
+import sys
 import json
 import os
 from pathlib import Path
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("registry_probe", HERE / "run.py")
-audit = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(audit)
+sys.dont_write_bytecode = True
+import run as audit
 
 
 def samples():

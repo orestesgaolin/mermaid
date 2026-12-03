@@ -1,6 +1,6 @@
 # ELK layered implementation status
 
-The package targets Mermaid’s layered layout with orthogonal routing. Test expectations for generated code come from the pinned Java ELK 0.12.2 release and its upstream assertions.
+Mermaid uses the native layered engine. Its reference is Java ELK 0.12.2. The package also provides 13 other algorithms, listed in the [package README](../../README.md).
 
 ## Pipeline
 
@@ -9,11 +9,11 @@ Implementation files are in `lib/src/layered/`.
 | Stage | Implementation | Current behavior |
 | --- | --- | --- |
 | Graph/model and builder | `lgraph.dart`, `property.dart`, `elk_layered_engine.dart` | Public JSON graph, nested scopes, direction transforms, recursive layout and extraction |
-| Cycle breaking | `cycle_stage.dart`, `generated/*cycle_breaker*.dart` | Greedy, depth-first, interactive, model-order and greedy model-order strategies; reversed-edge restoration |
-| Layering | `p2_network_simplex_layerer.dart` | Network simplex with intermediate long-edge and label nodes |
+| Cycle breaking | `cycle_stage.dart`, `generated/*cycle_breaker*.dart` | Nine strategies including node-order and strongly connected component variants, with reversed-edge restoration |
+| Layering | `p2_network_simplex_layerer.dart`, `ordered_layerers.dart`, `longest_path_layerer.dart`, `width_layerers.dart` | Network simplex, model order, longest path, width-based and interactive layer assignment |
 | Crossing minimization | `p3_layer_sweep_crossing_minimizer.dart` | Layer sweeps, seeded Java-compatible random generator, model order, explicit port ordering |
-| Node placement | `p4_bk_node_placer.dart` | Generated Brandes–Köpf, network simplex, linear segments and simple placers |
-| Routing | `p5_orthogonal_routing.dart` | Orthogonal routing with route restoration and intermediate processors |
+| Node placement | `p4_bk_node_placer.dart` | Brandes–Köpf, network simplex, linear segments, simple and interactive placers |
+| Routing | `p5_orthogonal_routing.dart`, `p5_polyline_routing.dart`, `p5_spline_routing.dart` | Orthogonal, polyline, and spline routes including self-loops |
 | Orchestration | `elk_layered_engine.dart` | All stages execute end-to-end for flat and nested graphs |
 
 ## Feature contracts and regression evidence
@@ -34,19 +34,17 @@ Paths below are relative to `packages/elk/` unless they name a phase file above.
 | Cycle strategy | JSON and Dart select the cycle breaker; interactive ordering uses supplied node centers in the selected direction | `test/cycle_breaking_strategies_test.dart`, `test/cycle_breaking_processors_test.dart`, #64 |
 | Model order | Input order can constrain crossing minimization | `test/elk_spacing_modelorder_test.dart` |
 
-Explicit port coordinates in positioned output refer to the port rectangle's
-top-left. Edge endpoints use the outward face of the port rectangle; this is
-different from the node-border coordinate for a nonzero-size port. Edges
-inside a compound connect to its boundary ports at their inward face; edges
-outside the compound use their outward face. Head/tail labels on deep edges refer to the original
-source/target, not the enclosing compound.
+Port coordinates locate the rectangle’s top-left corner relative to its node.
+Declared anchors locate the connection point within that rectangle. With default
+anchors, external edges meet the outward face and edges inside a compound meet
+its inward face. Head and tail labels follow the original edge endpoints.
+[Anchor tests](../../test/port_anchor_jvm_test.dart)
 
-Multi-endpoint edges return one section per source-target branch and retain the
-original edge ID. Internal branch ports are removed from positioned output.
-All graph element IDs must be globally unique. Successor and associate lists
-are Dart API node references; they are not standard ELK JSON option names.
-Real elkjs 0.9.3 rejects non-simple multi-endpoint input, so reference
-comparisons use equivalent explicit shared-port branches.
+All graph element IDs must be globally unique. The typed Dart API can expand
+multi-endpoint edges into one section per source-target branch and retain the
+original edge ID. The layered JSON entry point rejects multi-endpoint input
+as Java ELK does. Typed successor and associate lists refer to Dart nodes.
+[Branch routing tests](../../test/issue53_hyperedge_routing_test.dart)
 
 Leaf sizes remain fixed by default. `fixedSize: false` enables content sizing
 in the Dart API. JSON `NODE_LABELS` and `PORTS` select content constraints;
@@ -59,7 +57,11 @@ several layers, which is not exposed by this API.
 
 Run `python3 tool/experiments/elk_java_to_dart/reproduce.py` from the repository root to regenerate the sources and compare the native layout with Java. The complete comparison covers 550 official models under the model-order and orthogonal-router configurations. It checks bounds, port and node rectangles, node/port/edge labels, routed sections and junctions. Separate stage comparisons use upstream inputs and assertions and compare the state of the seeded random generator where relevant.
 
-The package supports the options exposed in its Dart API. Other ELK algorithms, spline routing, and options specific to those algorithms are outside its scope. The tests in `test/elk_vs_elkjs_test.dart` also retain structural checks against earlier elkjs 0.9.3 output.
+The [provider comparison](../../../../tool/experiments/elk_java_to_dart/provider_parity/README.md)
+reads the option registry from Java and checks geometry and input acceptance.
+Checked-in JVM fixtures exercise spline routing, alternative layer assignments,
+and compound graphs with mixed providers. The tests in
+`test/elk_vs_elkjs_test.dart` retain the older elkjs 0.9.3 structural checks.
 
 Flowchart consumers intentionally apply their own edge clipping, markers,
 labels and restyling after layout; raw ELK coordinates do not replace that

@@ -2,6 +2,8 @@
 
 The public Dart backend uses generated implementations of cycle breaking, network-simplex layering, crossing minimization, node placement, and orthogonal routing. The generators also translate intermediate processors for ports, labels, long edges, and self-loops. The public importer, result conversion, and adapters use native Dart. Applications can ship this package without a Java or JavaScript runtime.
 
+The reproduction command checks provider and spline code generation, compares public layouts across all 14 providers, and runs upstream layered assertions. The registry comparison uses 24 topology seeds, 32 compaction seeds, and edge-section metadata. For focused provider runs, see the [comparison instructions](provider_parity/README.md).
+
 ## Reproduce
 
 With Python 3, Maven, JDK 17+ and Dart 3.12+ on PATH, run the following command at the repository root.
@@ -41,7 +43,12 @@ The source hashes in the generators identify the Java code each translation was 
 
 ## Cycle-breaking stage
 
-The public layered engine runs the generated first stage by default. It covers all five cycle-breaking strategies exposed by the Dart API. The phase chooses which edges to temporarily reverse before assigning layers. Java has additional strategies outside this API.
+The public layered engine supports nine cycle-breaking strategies. The Java
+phase reproduction covers greedy, depth-first, interactive, model order, and
+greedy model order. The public layout fixtures also cover breadth-first and
+depth-first node order, strongly connected component connectivity, and
+strongly connected component node type. Each strategy chooses which edges to
+reverse temporarily before assigning layers. [Model-order fixtures](../../../packages/elk/test/group_model_order_jvm_test.dart)
 
 The reproduction script compares complete observable phase output for 128 seeded inputs per strategy, including node IDs and order, edge endpoints and reversal flags, port lists and adjacency order, label placements, bend points, and the next random draw. It applies the original acyclicity assertion from `BasicCycleBreakerTest` to 160 native outputs with valid phase inputs. Skipping the stage fails the assertion.
 

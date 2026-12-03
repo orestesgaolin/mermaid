@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent / "public_layout"))
 from geometry import canonical, same
 
 sys.path.insert(0, str(HERE.parent / "provider_layout"))
-from run import pom, PROVIDERS
+from java_reference import PROVIDERS, resolve_classpath
 
 PREFIX = "org.eclipse.elk."
 IDS = sorted(PROVIDERS | {"layered"})
@@ -241,12 +241,25 @@ def mixed_provider_cases(provider):
 
     for nested in IDS if provider == "box" else ["box"]:
         for name, pair in templates.items():
-            yield f"nested-{nested}-{name}", dict(
-                id="r",
-                layoutOptions={"elk.algorithm": provider, "elk.randomSeed": "7"},
-                children=[dict(id="group", layoutOptions={"elk.algorithm": nested, "elk.randomSeed": "7"},
-                               children=[leaf("c"), leaf("d")], edges=[edge("c", "d")]), leaf("outer")],
-                edges=[edge(*pair)],
+            yield (
+                f"nested-{nested}-{name}",
+                dict(
+                    id="r",
+                    layoutOptions={"elk.algorithm": provider, "elk.randomSeed": "7"},
+                    children=[
+                        dict(
+                            id="group",
+                            layoutOptions={
+                                "elk.algorithm": nested,
+                                "elk.randomSeed": "7",
+                            },
+                            children=[leaf("c"), leaf("d")],
+                            edges=[edge("c", "d")],
+                        ),
+                        leaf("outer"),
+                    ],
+                    edges=[edge(*pair)],
+                ),
             )
 
 
@@ -377,7 +390,11 @@ def main():
         help="Compare this many seeded SPOrE and DisCo graph variants for each registered layout option.",
     )
     parser.add_argument("--classpath-file", type=Path)
-    parser.add_argument("--section-metadata", action="store_true", help="Compare section identifiers and endpoint shape references.")
+    parser.add_argument(
+        "--section-metadata",
+        action="store_true",
+        help="Compare section identifiers and endpoint shape references.",
+    )
     parser.add_argument(
         "--topology-seeds",
         type=int,
@@ -393,21 +410,7 @@ def main():
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    cpfile = args.classpath_file
-    if not cpfile:
-        cpfile = out / "classpath.txt"
-        pom(out / "pom.xml")
-        subprocess.run(
-            [
-                os.environ.get("MVN", "mvn"),
-                "-q",
-                "-f",
-                out / "pom.xml",
-                f"-Dmdep.outputFile={cpfile}",
-                "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath",
-            ],
-            check=True,
-        )
+    cpfile = args.classpath_file or resolve_classpath(out)
     cp = os.pathsep.join([str(out), cpfile.read_text().strip()])
     java = (
         Path(os.environ["JAVA_HOME"]) / "bin" if "JAVA_HOME" in os.environ else Path("")
@@ -428,6 +431,11 @@ def main():
         "comparison.ParityProbe",
     ]
     registry = json.loads(subprocess.check_output([*cmd, "--inventory"]))
+    expected = {PREFIX + name for name in IDS}
+    if set(registry) != expected:
+        raise ValueError(
+            f"Unexpected provider registry: {sorted(set(registry) ^ expected)}"
+        )
     (out / "inventory.json").write_text(json.dumps(registry, indent=2) + "\n")
     binary = out / "dart-probe"
     subprocess.run(
@@ -441,15 +449,23 @@ def main():
         ],
         check=True,
     )
-    jvm, dart = Worker(cmd, 8), Worker([binary, *(["--section-metadata"] if args.section_metadata else [])], 8)
+    jvm, dart = (
+        Worker(cmd, 8),
+        Worker([binary, *(["--section-metadata"] if args.section_metadata else [])], 8),
+    )
 
-    def evaluate(g):
+    def reference(g):
         r = jvm.query(g)
         return (
             r
             if "error" in r or "probeError" in r
-            else canonical(r, computed_options=True, section_metadata=args.section_metadata)
-        ), dart.query(g)
+            else canonical(
+                r, computed_options=True, section_metadata=args.section_metadata
+            )
+        )
+
+    def evaluate(g):
+        return reference(g), dart.query(g)
 
     rows = []
 
@@ -466,7 +482,7 @@ def main():
             for decorated in [False, True]:
                 g = graph(provider, decorated)
                 ref, actual = evaluate(g)
-                bases[decorated] = ref
+                bases[decorated, False] = ref
                 status = classify(ref, actual)
                 record(
                     provider,
@@ -510,8 +526,12 @@ def main():
                     )
                     for value in values:
                         g = graph(provider, decorated)
-                        if provider == "disco" and target == "EDGES":
+                        with_edge = provider == "disco" and target == "EDGES"
+                        if with_edge:
                             g["edges"] = [dict(id="ab", sources=["a"], targets=["b"])]
+                        baseline_key = (decorated, with_edge)
+                        if baseline_key not in bases:
+                            bases[baseline_key] = reference(g)
                         element = targets(g, key)[target]
                         if not element:
                             record(provider, key, target, value, "unexercised")
@@ -523,7 +543,7 @@ def main():
                         else:
                             element.setdefault("layoutOptions", {})[full] = value
                         ref, actual = evaluate(g)
-                        status = classify(ref, actual, bases[decorated])
+                        status = classify(ref, actual, bases[baseline_key])
                         record(
                             provider,
                             key,
@@ -535,7 +555,7 @@ def main():
                             or status in ("dart-rejected", "probe-error")
                             else None,
                         )
-            print(provider, len(rows), flush=True)
+            print(f"{provider} complete ({len(rows)} total cases)", flush=True)
     finally:
         jvm.close()
         dart.close()
@@ -554,7 +574,7 @@ def main():
         }
         for r in rows
     ):
-        raise SystemExit(1)
+        raise SystemExit(f"Provider comparison failed. Inputs and outputs are in {out / 'differences.jsonl'}")
 
 
 if __name__ == "__main__":
