@@ -1,5 +1,12 @@
 ## Unreleased
 
+- The `mermaid` command line tool uses each diagram type's mermaid.js 12
+  default theme and look when `--theme` is not given, as the library does.
+  Before, it always used the `default` theme. `--theme` also accepts
+  `redux-color`.
+
+## Unreleased
+
 - **Breaking:** `flowchart.defaultRenderer` no longer selects the layout
   engine. mermaid 12 ignores it (mermaid-js/mermaid#8211); use `layout: elk`
   or `layout: dagre`. The `flowchart-elk` keyword still selects ELK.
