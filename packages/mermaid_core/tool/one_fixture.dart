@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
 
 void main(List<String> args) {
   final src = File(args[0]).readAsStringSync();

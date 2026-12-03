@@ -1,13 +1,13 @@
-/// Geometry helpers shared by the record-style diagram layouts (class, state,
-/// ER, requirement, C4).
+/// Geometry helpers shared by the diagram layouts (flowchart, class, state,
+/// ER, requirement, C4 and others).
 ///
 /// These layouts all place rectangular nodes, route edges between them and
 /// label the routes, so they need the same handful of primitives: clip a
 /// segment to a node border, smooth a dagre polyline, find the middle of a
 /// route. Each used to carry a private copy; they live here instead.
 ///
-/// Flowchart keeps its own copies on purpose — its versions are tuned to the
-/// flowchart renderer and are covered by separate parity tests.
+/// Flowchart still keeps its own rect intersection (`_intersectRect`), which
+/// guards against zero-size rectangles, and its own label midpoint.
 library;
 
 import 'dart:math' as math;
@@ -63,8 +63,21 @@ List<PathCommand> curveBasis(List<Point> pts) {
   }
   final n = pts.length;
   cmds.add(basisSegment(pts[n - 2], pts[n - 1], pts[n - 1]));
+  // d3-shape repeats the final point twice when closing an open basis line.
+  // With all three control points equal the resulting cubic degenerates to the
+  // chord (both handles land on the endpoint), so emit that segment directly.
   cmds.add(LineTo(pts[n - 1]));
   return cmds;
+}
+
+/// A straight polyline through [pts]: a move to the first point and a line
+/// to each following point. Empty input gives an empty path.
+List<PathCommand> polylinePath(List<Point> pts) {
+  if (pts.isEmpty) return const [];
+  return [
+    MoveTo(pts.first),
+    for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
+  ];
 }
 
 /// The point halfway along [points] by arc length (not by index).

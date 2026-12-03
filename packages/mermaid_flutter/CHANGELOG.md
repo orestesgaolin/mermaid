@@ -11,6 +11,34 @@
   mermaid.js 11 output.
 - Bundle the Recursive font (SIL Open Font License 1.1) that the
   `redux-color` theme uses, and paint drop shadows.
+- The fullscreen popup of `MermaidView` uses the view's `appearance` and
+  `layout`. Before, it always used `MermaidAppearance.standard` and
+  `MermaidLayout.standard`.
+- **Breaking:** rename `MermaidViewController.focusNode` to `centerOnNode`,
+  `MermaidViewController.fitAll` to `fit` and `MermaidView.padding` to
+  `fitPadding`.
+- `package:mermaid_flutter/mermaid_flutter.dart` exports the `mermaid_core`
+  types that the widget and PNG API takes: `MermaidTheme`,
+  `MermaidAppearance`, `MermaidLayout`, `RenderScene`,
+  `MermaidParseException`, `FlowNodePaintOverride` and
+  `FlowLinkPaintOverride`. An import of `mermaid_core` is necessary only for
+  other core API, for example `Color`.
+- **Breaking:** follow the `mermaid_core` renames of the render scene types:
+  `Fill` → `SceneFill`, `Stroke` → `SceneStroke`, `TextAlignH` →
+  `SceneTextAlign` and `TextStyleSpec` → `SceneTextStyle`.
+  `textStyleFromSpec` and `FlutterTextMeasurer.measure` take a
+  `core.SceneTextStyle`.
+- **Breaking:** `fontWeightFromCss`, `kMermaidTextHeightFactor`, `dashPath`
+  and `parseCssFontFamily` are no longer exported. They were internal
+  helpers of the text measurer and the scene painter.
+- Add the typedefs `MermaidErrorWidgetBuilder`, `MermaidNodeTapCallback` and
+  `MermaidEdgeTapCallback`. `MermaidDiagram` and `MermaidView` use them for
+  `errorBuilder`, `onNodeTap` and `onEdgeTap`; the function types do not
+  change.
+- `MermaidDiagram` paints the scene background once, with `ScenePainter`.
+  Before, a second box painted it again, so a translucent theme background
+  showed darker than its alpha. Opaque and transparent backgrounds do not
+  change.
 
 ## 0.6.0
 

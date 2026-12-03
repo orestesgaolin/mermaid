@@ -97,7 +97,7 @@ RenderScene layoutClassDiagram(
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
-  ElkLineHops lineHops = ElkLineHops.arc,
+  LineHops lineHops = LineHops.arc,
 }) {
   return _ClassLayout(
     diagram,
@@ -152,7 +152,7 @@ class _BoxLine {
   });
 
   final String text;
-  final TextStyleSpec style;
+  final SceneTextStyle style;
   final Size size;
 
   /// Offset from box top to the line's top.
@@ -180,7 +180,7 @@ class _ClassLayout {
   }) : baseStyle = theme.look == MermaidLook.neo
            // mermaid.js 12 renders HTML labels at the theme font size.
            ? themeTextStyle(theme)
-           : TextStyleSpec(
+           : SceneTextStyle(
                fontFamily: theme.fontFamily,
                fontSize: _classFontSize,
              );
@@ -189,7 +189,7 @@ class _ClassLayout {
   final TextMeasurer measurer;
   final MermaidTheme theme;
   final ClassConfig config;
-  final TextStyleSpec baseStyle;
+  final SceneTextStyle baseStyle;
 
   /// `elk` lays the diagram out with ELK (mermaid.js 12 `layout: elk`):
   /// orthogonal routes, ports spread along the box sides. Any other value
@@ -198,7 +198,7 @@ class _ClassLayout {
   final elk.ElkLayoutOptions? elkOptions;
   final bool straightenElkEdges;
   final bool orientFeedbackEdges;
-  final ElkLineHops lineHops;
+  final LineHops lineHops;
 
   bool get _useElk => engine == 'elk';
 
@@ -383,10 +383,10 @@ class _ClassLayout {
           children: [
             SceneShape(
               geometry: RectGeometry(rect),
-              fill: Fill(theme.clusterBkg),
+              fill: SceneFill(theme.clusterBkg),
               // mermaid.js 12: `[data-look="neo"].cluster rect` takes the
               // node border colour and the drop shadow.
-              stroke: Stroke(
+              stroke: SceneStroke(
                 color: _neo ? theme.nodeBorder : theme.clusterBorder,
               ),
               shadow: neoNodeShadow(theme),
@@ -501,19 +501,19 @@ class _ClassLayout {
         );
       }
       final path = PathGeometry(
-        elkResult != null ? _linearPath(points) : curveBasis(points),
+        elkResult != null ? polylinePath(points) : curveBasis(points),
       );
       children.add(
         SceneShape(
           geometry: path,
           stroke: _neo
               // mermaid.js 12 `neo` edges: 2 px, dashes become 2 on / 2 off.
-              ? Stroke(
+              ? SceneStroke(
                   color: theme.lineColor,
                   width: theme.strokeWidth,
                   dash: r.dotted ? const [2, 2] : null,
                 )
-              : Stroke(
+              : SceneStroke(
                   color: theme.lineColor,
                   width: 1.5,
                   dash: r.dotted ? const [3, 3] : null,
@@ -556,7 +556,7 @@ class _ClassLayout {
                   geometry: RectGeometry(
                     Rect.fromCenter(c, labelSize.width, labelSize.height),
                   ),
-                  fill: Fill(theme.mainBkg),
+                  fill: SceneFill(theme.mainBkg),
                 )
               else
                 SceneShape(
@@ -574,7 +574,7 @@ class _ClassLayout {
                   // `.classLabel` box. Opaque (the theme colour carries its
                   // own alpha) so the relation line does not show through
                   // the label.
-                  fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
+                  fill: SceneFill(theme.edgeLabelBackground.withOpacity(1)),
                 ),
               ...labels.paint(
                 r.label!,
@@ -652,8 +652,8 @@ class _ClassLayout {
         }
         edgeNodes.add(
           SceneShape(
-            geometry: PathGeometry(_linearPath(line)),
-            stroke: Stroke(
+            geometry: PathGeometry(polylinePath(line)),
+            stroke: SceneStroke(
               color: theme.lineColor,
               width: _neo ? theme.strokeWidth : 1,
               dash: const [2, 2],
@@ -670,8 +670,8 @@ class _ClassLayout {
             SceneShape(
               geometry: RectGeometry(rect),
               // Upstream classDb sets `fill: noteBkgColor; stroke: noteBorderColor`.
-              fill: Fill(theme.noteBkgColor),
-              stroke: Stroke(
+              fill: SceneFill(theme.noteBkgColor),
+              stroke: SceneStroke(
                 color: theme.noteBorderColor,
                 width: _neo ? theme.strokeWidth : 1,
               ),
@@ -684,7 +684,7 @@ class _ClassLayout {
               // Upstream `.noteLabel .nodeLabel { color: noteTextColor }`.
               color: theme.noteTextColor,
               maxWidth: _noteMaxWidth,
-              align: _neo ? TextAlignH.left : TextAlignH.center,
+              align: _neo ? SceneTextAlign.left : SceneTextAlign.center,
             ),
           ],
         ),
@@ -946,7 +946,7 @@ class _ClassLayout {
     // line above its origin.
     final halfLine = measurer.measure('X', baseStyle).height / 2;
 
-    Size measure(String text, TextStyleSpec style, {LabelText? label}) =>
+    Size measure(String text, SceneTextStyle style, {LabelText? label}) =>
         label != null
         ? labels.measure(label, style, maxWidth: 300)
         : measurer.measure(text, style, maxWidth: 300);
@@ -958,7 +958,7 @@ class _ClassLayout {
         ? Size.zero
         : measure(annotation, baseStyle);
     final titleSize = measure(node.label.text, titleStyle, label: node.label);
-    TextStyleSpec memberStyle(ClassMember m) =>
+    SceneTextStyle memberStyle(ClassMember m) =>
         m.isAbstract ? baseStyle.copyWith(italic: true) : baseStyle;
     final memberSizes = [
       for (final m in node.attributes) measure(m.text, memberStyle(m)),
@@ -1105,7 +1105,7 @@ class _ClassLayout {
 
     void add(
       String text,
-      TextStyleSpec style, {
+      SceneTextStyle style, {
       bool centered = false,
       bool separator = false,
       bool underline = false,
@@ -1213,8 +1213,8 @@ class _ClassLayout {
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(fill),
-        stroke: Stroke(color: stroke),
+        fill: SceneFill(fill),
+        stroke: SceneStroke(color: stroke),
       ),
     ];
     for (final line in b.lines) {
@@ -1226,7 +1226,7 @@ class _ClassLayout {
               MoveTo(Point(rect.left, sepY)),
               LineTo(Point(rect.right, sepY)),
             ]),
-            stroke: Stroke(color: stroke),
+            stroke: SceneStroke(color: stroke),
           ),
         );
       }
@@ -1266,7 +1266,7 @@ class _ClassLayout {
                 ),
           style: line.style,
           color: theme.textColor,
-          align: line.centered ? TextAlignH.center : TextAlignH.left,
+          align: line.centered ? SceneTextAlign.center : SceneTextAlign.left,
           underline: line.underline,
         ),
       );
@@ -1303,8 +1303,8 @@ class _ClassLayout {
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(fill),
-        stroke: Stroke(color: stroke, width: strokeWidth),
+        fill: SceneFill(fill),
+        stroke: SceneStroke(color: stroke, width: strokeWidth),
         shadow: neoNodeShadow(theme),
       ),
       for (final dy in b.dividers)
@@ -1313,7 +1313,7 @@ class _ClassLayout {
             MoveTo(Point(rect.left, rect.top + dy)),
             LineTo(Point(rect.right, rect.top + dy)),
           ]),
-          stroke: Stroke(color: stroke, width: strokeWidth),
+          stroke: SceneStroke(color: stroke, width: strokeWidth),
         ),
     ];
     for (final line in b.lines) {
@@ -1343,7 +1343,7 @@ class _ClassLayout {
           bounds: bounds,
           style: line.style,
           color: theme.textColor,
-          align: line.centered ? TextAlignH.center : TextAlignH.left,
+          align: line.centered ? SceneTextAlign.center : SceneTextAlign.left,
           underline: line.underline,
         ),
       );
@@ -1385,8 +1385,11 @@ class _ClassLayout {
   }) {
     final perp = Point(-dir.y, dir.x);
     Point at(double out, double across) => tip - dir * out + perp * across;
-    final hollow = Stroke(color: theme.lineColor, width: theme.strokeWidth);
-    final solid = Fill(theme.lineColor);
+    final hollow = SceneStroke(
+      color: theme.lineColor,
+      width: theme.strokeWidth,
+    );
+    final solid = SceneFill(theme.lineColor);
     switch (end) {
       case RelationEnd.none:
         return const [];
@@ -1465,8 +1468,8 @@ class _ClassLayout {
               base + perp * (_markerSize / 2),
               base - perp * (_markerSize / 2),
             ]),
-            fill: Fill(theme.background),
-            stroke: Stroke(color: theme.lineColor, width: 1.5),
+            fill: SceneFill(theme.background),
+            stroke: SceneStroke(color: theme.lineColor, width: 1.5),
           ),
         ];
       case RelationEnd.composition || RelationEnd.aggregation:
@@ -1480,12 +1483,12 @@ class _ClassLayout {
               back,
               mid - perp * (_markerSize / 2.8),
             ]),
-            fill: Fill(
+            fill: SceneFill(
               end == RelationEnd.composition
                   ? theme.lineColor
                   : theme.background,
             ),
-            stroke: Stroke(color: theme.lineColor, width: 1.5),
+            stroke: SceneStroke(color: theme.lineColor, width: 1.5),
           ),
         ];
       case RelationEnd.arrow:
@@ -1497,15 +1500,15 @@ class _ClassLayout {
               LineTo(tip),
               LineTo(base - perp * 5),
             ]),
-            stroke: Stroke(color: theme.lineColor, width: 1.5),
+            stroke: SceneStroke(color: theme.lineColor, width: 1.5),
           ),
         ];
       case RelationEnd.lollipop:
         return [
           SceneShape(
             geometry: CircleGeometry(tip - dir * 6, 6),
-            fill: Fill(theme.background),
-            stroke: Stroke(color: theme.lineColor, width: 1.5),
+            fill: SceneFill(theme.background),
+            stroke: SceneStroke(color: theme.lineColor, width: 1.5),
           ),
         ];
     }
@@ -1601,7 +1604,3 @@ class _ClassLayout {
 }
 
 /// Straight runs through [pts]: ELK routes are already axis-aligned.
-List<PathCommand> _linearPath(List<Point> pts) => [
-  MoveTo(pts.first),
-  for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-];

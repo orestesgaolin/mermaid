@@ -1,6 +1,6 @@
 /// Layout configuration, mirroring the option set the Eclipse Layout Kernel
 /// (and elkjs) expose for the `layered` algorithm. Names map onto the elkjs
-/// option keys (e.g. [direction] → `elk.direction`, [fixedAlignment] →
+/// option keys (e.g. `direction` → `elk.direction`, `fixedAlignment` →
 /// `elk.layered.nodePlacement.bk.fixedAlignment`).
 library;
 
@@ -15,9 +15,10 @@ enum ElkDirection {
   bool get isVertical => this == ElkDirection.down || this == ElkDirection.up;
 }
 
-/// Strategy used to assign in-layer coordinates. ELK's default is
-/// Brandes–Köpf; the others are accepted for API parity but currently fall
-/// back to Brandes–Köpf placement.
+/// How much the network-simplex node placer may change a node
+/// (`elk.layered.nodePlacement.networkSimplex.nodeFlexibility.default`):
+/// keep it fixed, move its ports, or resize it (where space permits or
+/// always). ELK's default is `none`.
 enum ElkNodeFlexibility {
   none,
   portPosition,
@@ -34,6 +35,8 @@ enum ElkNodeFlexibility {
       };
 }
 
+/// Strategy that assigns in-layer coordinates
+/// (`elk.layered.nodePlacement.strategy`). ELK's default is Brandes–Köpf.
 enum ElkNodePlacement {
   brandesKoepf,
   networkSimplex,
@@ -106,8 +109,9 @@ class ElkPadding {
         r'(top|left|bottom|right)\s*=\s*([+-]?[0-9]+(?:\.[0-9]+)?)',
       ).allMatches(value)) {
         final number = double.tryParse(match[2]!);
-        if (number != null && number.isFinite && number >= 0)
+        if (number != null && number.isFinite && number >= 0) {
           fields[match[1]!] = number;
+        }
       }
     }
     return ElkPadding(
@@ -119,22 +123,32 @@ class ElkPadding {
   }
 }
 
-/// Immutable layout options. Defaults match ELK/elkjs for the `layered`
-/// algorithm as configured by mermaid (`spacing.baseValue` 40, Brandes–Köpf
-/// placement, `fixedAlignment` NONE).
+/// Immutable layout options.
+///
+/// Two default profiles exist:
+///
+/// * The constructor uses this package's defaults: [spacingBaseValue] 40,
+///   no root padding, direction DOWN, `includeChildren` hierarchy handling,
+///   Brandes–Köpf placement with `fixedAlignment` NONE.
+/// * [ElkLayoutOptions.fromElkJson] uses ELK's defaults for every key that
+///   the map does not set: [spacingBaseValue] 20, root padding 12, direction
+///   from the aspect ratio, `separateChildren` hierarchy handling.
+///
+/// In both profiles a spacing field that is null takes ELK's default for it,
+/// scaled by `spacingBaseValue / 20` (ELK's `LayeredSpacings`). The
+/// `resolved*` getters return the value that the layout uses. The same
+/// pattern applies to [padding], [direction] and [hierarchyHandling].
 class ElkLayoutOptions {
   const ElkLayoutOptions({
-    this.algorithm = 'layered',
-    ElkPadding? padding,
-    ElkDirection? direction,
+    this.padding,
+    this.direction,
     this.spacingBaseValue = 40,
     this.aspectRatio = 1.6,
     this.separateConnectedComponents = false,
-    this.spacingComponentComponent = 20,
+    this.spacingComponentComponent,
     this.spacingEdgeNodeBetweenLayers,
     this.spacingEdgeEdgeBetweenLayers,
-    bool greedySwitchEnabled = true,
-    ElkGreedySwitch greedySwitchType = ElkGreedySwitch.twoSided,
+    this.greedySwitchType = ElkGreedySwitch.twoSided,
     this.hierarchicalGreedySwitchType = ElkGreedySwitch.off,
     this.greedySwitchThreshold = 40,
     this.recomputeNodePlacement,
@@ -142,57 +156,66 @@ class ElkLayoutOptions {
     this.deflectionDampening = 0.3,
     this.nodePlacement = ElkNodePlacement.brandesKoepf,
     this.fixedAlignment = ElkFixedAlignment.none,
-    ElkHierarchyHandling? hierarchyHandling,
+    this.hierarchyHandling,
     this.mergeEdges = false,
     this.considerModelOrder = ElkConsiderModelOrder.none,
     this.forceNodeModelOrder = false,
     this.cycleBreaking = ElkCycleBreaking.greedy,
     this.spacingLabelLabel = 0,
-    this.spacingEdgeLabel = 2,
-    this.spacingNodeLabel = 5,
+    this.spacingEdgeLabel,
+    this.spacingNodeLabel,
     this.nodeLabelPadding,
-    this.spacingPortLabel = 1,
+    this.spacingPortLabel,
     this.spacingPortsSurroundingTop = 0,
     this.spacingPortsSurroundingBottom = 0,
     this.spacingNodeSelfLoop,
     this.spacingNodeNode,
     this.spacingEdgeNode,
     this.spacingNodeNodeBetweenLayers,
-    this.spacingEdgeEdge = 10,
+    this.spacingEdgeEdge,
     this.improveStraightness = false,
-    this.centerLabelPlacement = CenterEdgeLabelPlacementStrategy.medianLayer,
-    this.edgeLabelSideSelection = EdgeLabelSideSelection.smartDown,
-  }) : greedySwitchType = greedySwitchEnabled ? greedySwitchType : ElkGreedySwitch.off,
-       paddingOverride = padding,
-       directionOverride = direction,
-       hierarchyHandlingOverride = hierarchyHandling;
+    this.centerEdgeLabelPlacement = ElkCenterEdgeLabelPlacement.medianLayer,
+    this.edgeLabelSideSelection = ElkEdgeLabelSideSelection.smartDown,
+  });
 
-  final String algorithm;
+  /// Explicit padding of this graph or compound node, or null.
+  ///
+  /// At the root, null keeps tight output bounds ([resolvedPadding] is zero).
+  /// On a compound node, null uses ELK's default inset of 12 on each side.
+  final ElkPadding? padding;
 
-  /// Explicit root padding. Unspecified padding preserves tight output bounds.
-  ElkPadding get padding => paddingOverride ?? const ElkPadding();
-
-  /// An omitted compound inset uses ELK’s default of 12 on each side.
-  final ElkPadding? paddingOverride;
+  /// The root padding the layout uses: [padding], or zero when it is null.
+  ElkPadding get resolvedPadding => padding ?? const ElkPadding();
 
   /// Explicit direction supplied for this graph or compound node.
   ///
   /// A null value lets a nested graph inherit its enclosing direction. At the
-  /// root, absence resolves to [ElkDirection.down] to preserve the package
-  /// default.
-  final ElkDirection? directionOverride;
+  /// root, null resolves to [ElkDirection.down] (see [resolvedDirection]).
+  final ElkDirection? direction;
 
-  ElkDirection get direction => directionOverride ?? ElkDirection.down;
+  /// The direction the layout uses at the root: [direction], or
+  /// [ElkDirection.down] when it is null.
+  ElkDirection get resolvedDirection => direction ?? ElkDirection.down;
 
-  /// Base spacing unit; ELK derives the concrete node/edge/layer spacings from
-  /// it when those are not set explicitly. See [resolvedNodeNode] etc.
+  /// Base spacing unit. ELK derives every spacing that is not set explicitly
+  /// from it: the ELK default of that spacing times `spacingBaseValue / 20`.
   final double spacingBaseValue;
   final double aspectRatio;
   final bool separateConnectedComponents;
-  final double spacingComponentComponent;
+
+  /// Spacing between packed connected components (ELK default 20).
+  final double? spacingComponentComponent;
+
+  /// Spacing between an edge and a node across a layer gap (ELK default 10).
   final double? spacingEdgeNodeBetweenLayers;
+
+  /// Spacing between two edges in a routing channel between layers (ELK
+  /// default 10).
   final double? spacingEdgeEdgeBetweenLayers;
 
+  /// Whether the one- or two-sided greedy switch runs after crossing
+  /// minimization. Set [greedySwitchType] to [ElkGreedySwitch.off] to disable
+  /// it.
   bool get greedySwitchEnabled => greedySwitchType != ElkGreedySwitch.off;
   final ElkGreedySwitch greedySwitchType, hierarchicalGreedySwitchType;
   final int greedySwitchThreshold;
@@ -205,62 +228,114 @@ class ElkLayoutOptions {
   /// Explicit hierarchy mode supplied for this graph or compound node.
   ///
   /// A null value lets a nested graph inherit its enclosing mode. At the root,
-  /// absence resolves to [ElkHierarchyHandling.includeChildren] to preserve the
-  /// package default.
-  final ElkHierarchyHandling? hierarchyHandlingOverride;
+  /// null resolves to [ElkHierarchyHandling.includeChildren] (see
+  /// [resolvedHierarchyHandling]).
+  final ElkHierarchyHandling? hierarchyHandling;
 
-  ElkHierarchyHandling get hierarchyHandling =>
-      hierarchyHandlingOverride ?? ElkHierarchyHandling.includeChildren;
+  /// The hierarchy mode the layout uses at the root: [hierarchyHandling], or
+  /// [ElkHierarchyHandling.includeChildren] when it is null.
+  ElkHierarchyHandling get resolvedHierarchyHandling =>
+      hierarchyHandling ?? ElkHierarchyHandling.includeChildren;
   final bool mergeEdges;
   final ElkConsiderModelOrder considerModelOrder;
   final bool forceNodeModelOrder;
   final ElkCycleBreaking cycleBreaking;
 
-  /// Explicit spacing overrides; when null, derived from [spacingBaseValue].
+  /// Spacing between stacked labels. ELK's default is 0, so it does not
+  /// scale with [spacingBaseValue].
   final double spacingLabelLabel;
-  final double spacingEdgeLabel;
-  final double spacingNodeLabel;
+
+  /// Spacing between an edge and its labels (ELK default 2).
+  final double? spacingEdgeLabel;
+
+  /// Spacing between a node and its labels (ELK default 5).
+  final double? spacingNodeLabel;
 
   /// Inside label insets. Typed graphs may use their existing label spacing.
   final ElkPadding? nodeLabelPadding;
 
-  final double spacingPortLabel;
+  /// Spacing between a port and its labels (ELK default 1).
+  final double? spacingPortLabel;
   final double spacingPortsSurroundingTop;
   final double spacingPortsSurroundingBottom;
   final double? spacingNodeSelfLoop;
+
+  /// Spacing between adjacent nodes in the same layer (ELK default 20).
   final double? spacingNodeNode;
+
+  /// Spacing between a node and an edge routed past it (ELK default 10).
   final double? spacingEdgeNode;
+
+  /// Spacing between adjacent layers (ELK default 20).
   final double? spacingNodeNodeBetweenLayers;
-  final double spacingEdgeEdge;
+
+  /// Spacing between two edges in the same layer (ELK default 10).
+  final double? spacingEdgeEdge;
 
   /// Enables ELK's BK threshold strategy, which trades compactness for more
   /// straight edge segments.
   final bool improveStraightness;
-  final CenterEdgeLabelPlacementStrategy centerLabelPlacement;
-  final EdgeLabelSideSelection edgeLabelSideSelection;
+
+  /// Layer that a center edge label of a long edge goes to
+  /// (`elk.layered.edgeLabels.centerLabelPlacementStrategy`).
+  final ElkCenterEdgeLabelPlacement centerEdgeLabelPlacement;
+
+  /// Side of the edge that edge labels go to
+  /// (`elk.layered.edgeLabels.sideSelection`).
+  final ElkEdgeLabelSideSelection edgeLabelSideSelection;
+
+  /// ELK 0.12.2 `LayeredSpacings`: a dependent default is the ELK default
+  /// times `spacingBaseValue / 20`.
+  double _scaled(double elkDefault) => elkDefault * spacingBaseValue / 20;
 
   /// Spacing between adjacent nodes in the same layer.
-  double get resolvedNodeNode => spacingNodeNode ?? spacingBaseValue;
+  double get resolvedNodeNode => spacingNodeNode ?? _scaled(20);
 
   /// Spacing between a node and an edge routed past it.
-  double get resolvedEdgeNode => spacingEdgeNode ?? spacingBaseValue * 0.5;
+  double get resolvedEdgeNode => spacingEdgeNode ?? _scaled(10);
 
-  /// Spacing between a node and its self loops. ELK defaults this to 10 even
-  /// when general edge-to-node spacing is derived from a larger base value.
+  /// Spacing between a node and its self loops. Unlike ELK 0.12.2, which
+  /// scales this default with [spacingBaseValue], this port uses
+  /// [spacingEdgeNode] or 10.
   double get resolvedNodeSelfLoop =>
       spacingNodeSelfLoop ?? spacingEdgeNode ?? 10;
 
-  /// Spacing between adjacent layers (ELK scales the base value up between
-  /// layers to leave room for orthogonal edge channels).
+  /// Spacing between adjacent layers.
   double get resolvedNodeNodeBetweenLayers =>
-      spacingNodeNodeBetweenLayers ?? spacingBaseValue;
+      spacingNodeNodeBetweenLayers ?? _scaled(20);
+
+  /// Spacing between two edges in the same layer.
+  double get resolvedEdgeEdge => spacingEdgeEdge ?? _scaled(10);
+
+  /// Spacing between two edges in a routing channel between layers.
+  double get resolvedEdgeEdgeBetweenLayers =>
+      spacingEdgeEdgeBetweenLayers ?? _scaled(10);
+
+  /// Spacing between an edge and a node across a layer gap.
+  double get resolvedEdgeNodeBetweenLayers =>
+      spacingEdgeNodeBetweenLayers ?? _scaled(10);
+
+  /// Spacing between packed connected components.
+  double get resolvedComponentComponent =>
+      spacingComponentComponent ?? _scaled(20);
+
+  /// Spacing between an edge and its labels.
+  double get resolvedEdgeLabel => spacingEdgeLabel ?? _scaled(2);
+
+  /// Spacing between a node and its labels.
+  double get resolvedNodeLabel => spacingNodeLabel ?? _scaled(5);
+
+  /// Spacing between a port and its labels.
+  double get resolvedPortLabel => spacingPortLabel ?? _scaled(1);
 
   /// Parses an elkjs-style `layoutOptions` map (keys like `elk.direction`,
   /// `spacing.baseValue`, `elk.layered.nodePlacement.bk.fixedAlignment`).
   /// Supported keys accept full `org.eclipse.elk.`, `elk.`, and short aliases,
   /// in that precedence order. Layered spacing uses `layered.spacing.*`; the
   /// legacy `spacing.nodeNodeBetweenLayers` key is also accepted.
-  /// Unknown keys are ignored; absent ones keep their defaults.
+  /// Unknown keys are ignored. Absent keys take ELK's defaults; spacing
+  /// fields stay null so that the `resolved*` getters derive them from
+  /// [spacingBaseValue].
   factory ElkLayoutOptions.fromElkJson(
     Map<String, dynamic> m, {
     bool root = true,
@@ -300,16 +375,8 @@ class ElkLayoutOptions {
       return null;
     }
 
-    // ELK scales dependent spacing defaults only when the base option is set.
-    final base =
-        asNum(
-          layeredOption('spacing.baseValue') ?? option('spacing.baseValue'),
-        ) ??
-        20;
-    final scale = base / 20;
     final ratio = asNum(option('aspectRatio')) ?? 1.6;
     return ElkLayoutOptions(
-      algorithm: (option('algorithm') ?? 'layered').toString(),
       padding: option('padding') == null
           ? const ElkPadding(left: 12, top: 12, right: 12, bottom: 12)
           : ElkPadding._fromJson(option('padding')),
@@ -318,17 +385,22 @@ class ElkLayoutOptions {
                 ? (ratio >= 1 ? ElkDirection.right : ElkDirection.down)
                 : null)
           : dir(directionValue),
-      spacingBaseValue: base,
+      spacingBaseValue:
+          asNum(
+            layeredOption('spacing.baseValue') ?? option('spacing.baseValue'),
+          ) ??
+          20,
       aspectRatio: ratio,
       separateConnectedComponents:
           option('separateConnectedComponents') == null ||
           asBool(option('separateConnectedComponents')),
-      spacingComponentComponent:
-          asNum(option('spacing.componentComponent')) ?? base,
-      spacingEdgeNodeBetweenLayers:
-          asNum(layeredOption('spacing.edgeNodeBetweenLayers')) ?? 10 * scale,
-      spacingEdgeEdgeBetweenLayers:
-          asNum(layeredOption('spacing.edgeEdgeBetweenLayers')) ?? 10 * scale,
+      spacingComponentComponent: asNum(option('spacing.componentComponent')),
+      spacingEdgeNodeBetweenLayers: asNum(
+        layeredOption('spacing.edgeNodeBetweenLayers'),
+      ),
+      spacingEdgeEdgeBetweenLayers: asNum(
+        layeredOption('spacing.edgeEdgeBetweenLayers'),
+      ),
       defaultNodeFlexibility:
           ElkNodeFlexibility.parse(
             layeredOption(
@@ -401,17 +473,15 @@ class ElkLayoutOptions {
           ? const ElkPadding(top: 5, bottom: 5, left: 5, right: 5)
           : ElkPadding._fromJson(option('nodeLabels.padding')),
       spacingLabelLabel: asNum(option('spacing.labelLabel')) ?? 0,
-      spacingEdgeLabel: asNum(option('spacing.edgeLabel')) ?? 2 * scale,
-      spacingNodeLabel:
-          asNum(option('spacing.labelNode') ?? option('spacing.nodeLabel')) ??
-          5 * scale,
-      spacingPortLabel:
-          asNum(
-            option('spacing.labelPortHorizontal') ??
-                option('spacing.labelPortVertical') ??
-                option('spacing.portLabel'),
-          ) ??
-          scale,
+      spacingEdgeLabel: asNum(option('spacing.edgeLabel')),
+      spacingNodeLabel: asNum(
+        option('spacing.labelNode') ?? option('spacing.nodeLabel'),
+      ),
+      spacingPortLabel: asNum(
+        option('spacing.labelPortHorizontal') ??
+            option('spacing.labelPortVertical') ??
+            option('spacing.portLabel'),
+      ),
       spacingPortsSurroundingTop:
           surroundingSide('top') ??
           asNum(option('spacing.portsSurrounding.top')) ??
@@ -427,17 +497,17 @@ class ElkLayoutOptions {
         layeredOption('spacing.nodeNodeBetweenLayers') ??
             option('spacing.nodeNodeBetweenLayers'),
       ),
-      spacingEdgeEdge: asNum(option('spacing.edgeEdge')) ?? 10 * scale,
-      centerLabelPlacement:
-          CenterEdgeLabelPlacementStrategy.parse(
-            layeredOption("edgeLabels.centerLabelPlacementStrategy"),
+      spacingEdgeEdge: asNum(option('spacing.edgeEdge')),
+      centerEdgeLabelPlacement:
+          ElkCenterEdgeLabelPlacement.parse(
+            layeredOption('edgeLabels.centerLabelPlacementStrategy'),
           ) ??
-          CenterEdgeLabelPlacementStrategy.medianLayer,
+          ElkCenterEdgeLabelPlacement.medianLayer,
       edgeLabelSideSelection:
-          EdgeLabelSideSelection.parse(
-            layeredOption("edgeLabels.sideSelection"),
+          ElkEdgeLabelSideSelection.parse(
+            layeredOption('edgeLabels.sideSelection'),
           ) ??
-          EdgeLabelSideSelection.smartDown,
+          ElkEdgeLabelSideSelection.smartDown,
       improveStraightness:
           '${layeredOption('nodePlacement.bk.edgeStraightening')}'
               .toUpperCase() !=
@@ -445,8 +515,9 @@ class ElkLayoutOptions {
     );
   }
 
+  /// A copy with the given fields replaced. A null argument keeps the
+  /// current value, so `copyWith` cannot clear a nullable field.
   ElkLayoutOptions copyWith({
-    String? algorithm,
     ElkPadding? padding,
     ElkDirection? direction,
     double? spacingBaseValue,
@@ -455,7 +526,6 @@ class ElkLayoutOptions {
     double? spacingComponentComponent,
     double? spacingEdgeNodeBetweenLayers,
     double? spacingEdgeEdgeBetweenLayers,
-    bool? greedySwitchEnabled,
     ElkGreedySwitch? greedySwitchType,
     ElkGreedySwitch? hierarchicalGreedySwitchType,
     int? greedySwitchThreshold,
@@ -482,13 +552,12 @@ class ElkLayoutOptions {
     double? spacingNodeNodeBetweenLayers,
     double? spacingEdgeEdge,
     bool? improveStraightness,
-    CenterEdgeLabelPlacementStrategy? centerLabelPlacement,
-    EdgeLabelSideSelection? edgeLabelSideSelection,
+    ElkCenterEdgeLabelPlacement? centerEdgeLabelPlacement,
+    ElkEdgeLabelSideSelection? edgeLabelSideSelection,
   }) {
     return ElkLayoutOptions(
-      algorithm: algorithm ?? this.algorithm,
-      padding: padding ?? paddingOverride,
-      direction: direction ?? directionOverride,
+      padding: padding ?? this.padding,
+      direction: direction ?? this.direction,
       spacingBaseValue: spacingBaseValue ?? this.spacingBaseValue,
       aspectRatio: aspectRatio ?? this.aspectRatio,
       separateConnectedComponents:
@@ -499,9 +568,7 @@ class ElkLayoutOptions {
           spacingEdgeNodeBetweenLayers ?? this.spacingEdgeNodeBetweenLayers,
       spacingEdgeEdgeBetweenLayers:
           spacingEdgeEdgeBetweenLayers ?? this.spacingEdgeEdgeBetweenLayers,
-      greedySwitchEnabled: greedySwitchEnabled ?? true,
-      greedySwitchType: greedySwitchType ?? (greedySwitchEnabled == true && !this.greedySwitchEnabled
-          ? ElkGreedySwitch.twoSided : this.greedySwitchType),
+      greedySwitchType: greedySwitchType ?? this.greedySwitchType,
       hierarchicalGreedySwitchType:
           hierarchicalGreedySwitchType ?? this.hierarchicalGreedySwitchType,
       greedySwitchThreshold:
@@ -513,7 +580,7 @@ class ElkLayoutOptions {
       deflectionDampening: deflectionDampening ?? this.deflectionDampening,
       nodePlacement: nodePlacement ?? this.nodePlacement,
       fixedAlignment: fixedAlignment ?? this.fixedAlignment,
-      hierarchyHandling: hierarchyHandling ?? hierarchyHandlingOverride,
+      hierarchyHandling: hierarchyHandling ?? this.hierarchyHandling,
       mergeEdges: mergeEdges ?? this.mergeEdges,
       considerModelOrder: considerModelOrder ?? this.considerModelOrder,
       forceNodeModelOrder: forceNodeModelOrder ?? this.forceNodeModelOrder,
@@ -534,14 +601,17 @@ class ElkLayoutOptions {
           spacingNodeNodeBetweenLayers ?? this.spacingNodeNodeBetweenLayers,
       spacingEdgeEdge: spacingEdgeEdge ?? this.spacingEdgeEdge,
       improveStraightness: improveStraightness ?? this.improveStraightness,
-      centerLabelPlacement: centerLabelPlacement ?? this.centerLabelPlacement,
+      centerEdgeLabelPlacement:
+          centerEdgeLabelPlacement ?? this.centerEdgeLabelPlacement,
       edgeLabelSideSelection:
           edgeLabelSideSelection ?? this.edgeLabelSideSelection,
     );
   }
 }
 
-enum CenterEdgeLabelPlacementStrategy {
+/// Layer that the center label of a long edge goes to
+/// (`elk.layered.edgeLabels.centerLabelPlacementStrategy`).
+enum ElkCenterEdgeLabelPlacement {
   medianLayer,
   tailLayer,
   headLayer,
@@ -549,9 +619,7 @@ enum CenterEdgeLabelPlacementStrategy {
   widestLayer,
   centerLayer;
 
-  bool usesLabelSizeInformation() =>
-      this == widestLayer || this == centerLayer || this == spaceEfficientLayer;
-  static CenterEdgeLabelPlacementStrategy? parse(Object? value) =>
+  static ElkCenterEdgeLabelPlacement? parse(Object? value) =>
       switch (value?.toString().toUpperCase()) {
         'MEDIAN_LAYER' => medianLayer,
         'TAIL_LAYER' => tailLayer,
@@ -563,7 +631,9 @@ enum CenterEdgeLabelPlacementStrategy {
       };
 }
 
-enum EdgeLabelSideSelection {
+/// Side of the edge that edge labels go to
+/// (`elk.layered.edgeLabels.sideSelection`).
+enum ElkEdgeLabelSideSelection {
   alwaysUp,
   alwaysDown,
   directionUp,
@@ -571,8 +641,7 @@ enum EdgeLabelSideSelection {
   smartUp,
   smartDown;
 
-  EdgeLabelSideSelection get transposed => values[index ^ 1];
-  static EdgeLabelSideSelection? parse(Object? value) =>
+  static ElkEdgeLabelSideSelection? parse(Object? value) =>
       switch (value?.toString().toUpperCase()) {
         'ALWAYS_UP' => alwaysUp,
         'ALWAYS_DOWN' => alwaysDown,

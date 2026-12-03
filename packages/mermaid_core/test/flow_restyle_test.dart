@@ -121,7 +121,7 @@ flowchart LR
                 MoveTo(Point(0, 0)),
                 LineTo(Point(10, 10)),
               ]),
-              stroke: Stroke(color: Color.black),
+              stroke: SceneStroke(color: Color.black),
               paintRole: ScenePaintRole.nodeLabel,
             ),
           ],
@@ -154,7 +154,7 @@ flowchart LR
                 MoveTo(Point(0, 10)),
                 LineTo(Point(20, 10)),
               ]),
-              stroke: Stroke(
+              stroke: SceneStroke(
                 color: Color(0x80ff0000),
                 width: 4,
                 gradient: gradient,

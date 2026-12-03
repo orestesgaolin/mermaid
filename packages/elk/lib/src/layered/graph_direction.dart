@@ -71,7 +71,7 @@ class GraphDirection {
           node.size.x,
           node.size.y,
         );
-        final (rx, ry, _, __) = rect(0, 0, node.size.x, node.size.y);
+        final (rx, ry, _, _) = rect(0, 0, node.size.x, node.size.y);
         void label(LLabel l, double originX, double originY) {
           final r = rect(l.position.x, l.position.y, l.size.x, l.size.y);
           l.position

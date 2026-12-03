@@ -8,7 +8,7 @@ import 'geometry.dart';
 import 'ir/scene.dart';
 
 /// How an ELK edge is drawn where it crosses another (`elk.lineHops`).
-enum ElkLineHops {
+enum LineHops {
   /// A half-circle hop (`true` or `"arc"`, the default).
   arc,
 
@@ -43,10 +43,10 @@ class LineJumpEdge {
 /// The rounded path, with hops, for each of [edges].
 List<List<PathCommand>> roundedEdgePathsWithJumps(
   List<LineJumpEdge> edges, {
-  ElkLineHops hops = ElkLineHops.arc,
+  LineHops hops = LineHops.arc,
 }) {
   final jumpsByEdge = List.generate(edges.length, (_) => <_Crossing>[]);
-  if (hops != ElkLineHops.none) {
+  if (hops != LineHops.none) {
     for (final c in _findCrossings(edges)) {
       jumpsByEdge[c.edge].add(c);
     }
@@ -80,9 +80,6 @@ class _Corner {
   final Point end;
   final double cutLen;
 }
-
-double _len(Point a, Point b) =>
-    math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
 
 (Point, double, double)? _segmentIntersection(
   Point a1,
@@ -135,7 +132,7 @@ _Corner? _roundedCorner(Point prev, Point curr, Point next) {
 
 bool _sitsInRoundedCorner(List<Point> pts, int seg, double t) {
   final a = pts[seg], b = pts[seg + 1];
-  final segLen = _len(a, b);
+  final segLen = a.distanceTo(b);
   final d = t * segLen;
   final entering = seg > 0 ? _roundedCorner(pts[seg - 1], a, b) : null;
   if (entering != null && d < entering.cutLen) return true;
@@ -176,7 +173,7 @@ List<_Crossing> _findCrossings(List<LineJumpEdge> edges) {
 List<PathCommand> _rewritePath(
   List<Point> points,
   List<_Crossing> crossings,
-  ElkLineHops hops,
+  LineHops hops,
 ) {
   if (points.length < 2) {
     return [if (points.isNotEmpty) MoveTo(points.first)];
@@ -185,7 +182,7 @@ List<PathCommand> _rewritePath(
   final bySeg = <int, List<_Jump>>{};
   for (final c in crossings) {
     if (c.segIndex >= segCount) continue;
-    final segLen = _len(points[c.segIndex], points[c.segIndex + 1]);
+    final segLen = points[c.segIndex].distanceTo(points[c.segIndex + 1]);
     (bySeg[c.segIndex] ??= []).add(_Jump(c.t, c.point, c.t * segLen));
   }
 
@@ -193,7 +190,7 @@ List<PathCommand> _rewritePath(
   const minUseful = _jumpRadius * _minUsefulRadiusRatio;
   for (var i = 0; i < segCount; i++) {
     final a = points[i], b = points[i + 1];
-    final segLen = _len(a, b);
+    final segLen = a.distanceTo(b);
     final ux = segLen == 0 ? 0.0 : (b.x - a.x) / segLen;
     final uy = segLen == 0 ? 0.0 : (b.y - a.y) / segLen;
     final consumed = i > 0
@@ -227,7 +224,7 @@ List<PathCommand> _rewritePath(
       final pre = j.point - u * j.r;
       final post = j.point + u * j.r;
       out.add(LineTo(pre));
-      if (hops == ElkLineHops.gap) {
+      if (hops == LineHops.gap) {
         out.add(MoveTo(post));
       } else {
         out.addAll(_halfCircle(pre, j.point, post, u, bulge, j.r));

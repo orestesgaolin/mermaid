@@ -74,7 +74,7 @@ SceneNode _roughenNode(SceneNode node, int seed) {
 // ---------------------------------------------------------------------------
 
 class _Opts {
-  _Opts(int seed) : randomizer = _Random(seed), _seed = seed;
+  _Opts(int seed) : randomizer = _Random(seed);
 
   final double maxRandomnessOffset = 2;
   final double roughness = 0.7; // mermaid override (rough default 1)
@@ -87,11 +87,7 @@ class _Opts {
   final double hachureGap = 5.2; // mermaid override
   final bool disableMultiStroke = false;
 
-  final int _seed;
   _Random randomizer;
-
-  /// rough's `cloneOptionsAlterSeed`: a fresh randomizer seeded seed+1.
-  _Opts alterSeed() => _Opts(_seed == 0 ? 0 : _seed + 1);
 }
 
 double _random(_Opts o) => o.randomizer.next();
@@ -454,7 +450,7 @@ List<SceneNode> _roughenShape(SceneShape shape, int seed) {
         // (the old value) left wide gaps so the page showed through as stripes
         // — illegible over a dark background. Full weight makes the dense lines
         // read as a solid fill, as upstream does.
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: shape.fill!.color,
           width: o.fillWeight,
           // A gradient fill must stay a gradient once it becomes hachure
@@ -483,7 +479,7 @@ List<SceneNode> _roughenShape(SceneShape shape, int seed) {
     }
     out.add(SceneShape(
       geometry: PathGeometry(_toCommands(ops)),
-      stroke: Stroke(
+      stroke: SceneStroke(
         color: strokeColor,
         width: width,
         dash: shape.stroke?.dash,

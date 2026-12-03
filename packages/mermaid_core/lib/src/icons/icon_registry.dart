@@ -220,24 +220,26 @@ ShapeGeometry? _geometryFor(
 
 /// Resolves the (fill, stroke) for an element. `none` disables a channel; an
 /// element with no explicit paint falls back to a solid [fallback] fill.
-(Fill?, Stroke?) _paintFor(_IconElement el, Color fallback, double scale) {
+(SceneFill?, SceneStroke?) _paintFor(
+    _IconElement el, Color fallback, double scale) {
   final fillStr = el.fill;
   final strokeStr = el.stroke;
   final hasAny = fillStr != null || strokeStr != null;
 
-  Fill? fill;
+  SceneFill? fill;
   if (fillStr != null && fillStr != 'none') {
-    fill = Fill(_parseColor(fillStr) ?? fallback);
+    fill = SceneFill(_parseColor(fillStr) ?? fallback);
   } else if (!hasAny) {
-    fill = Fill(fallback);
+    fill = SceneFill(fallback);
   }
 
-  Stroke? stroke;
+  SceneStroke? stroke;
   if (strokeStr != null && strokeStr != 'none') {
     final w = double.tryParse(
             (el.strokeWidth ?? '1').replaceAll('px', '')) ??
         1;
-    stroke = Stroke(color: _parseColor(strokeStr) ?? fallback, width: w * scale);
+    stroke = SceneStroke(
+        color: _parseColor(strokeStr) ?? fallback, width: w * scale);
   }
   return (fill, stroke);
 }

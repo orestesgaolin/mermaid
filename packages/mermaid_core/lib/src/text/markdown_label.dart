@@ -33,19 +33,19 @@ class MarkdownLabelLayout {
   /// Scene text nodes for the label block centered on [center]. Each line
   /// is centered horizontally, as mermaid.js centers HTML labels, or starts
   /// at the block's left edge or ends at its right edge for [align]
-  /// [TextAlignH.left] or [TextAlignH.right].
+  /// [SceneTextAlign.left] or [SceneTextAlign.right].
   List<SceneNode> render(
     Point center,
     Color color, {
-    TextAlignH align = TextAlignH.center,
+    SceneTextAlign align = SceneTextAlign.center,
   }) {
     final nodes = <SceneNode>[];
     var y = center.y - size.height / 2;
     for (final line in lines) {
       final lineLeft = switch (align) {
-        TextAlignH.left => center.x - size.width / 2,
-        TextAlignH.center => center.x - line.size.width / 2,
-        TextAlignH.right => center.x + size.width / 2 - line.size.width,
+        SceneTextAlign.left => center.x - size.width / 2,
+        SceneTextAlign.center => center.x - line.size.width / 2,
+        SceneTextAlign.right => center.x + size.width / 2 - line.size.width,
       };
       // Painted runs with their start and their text including spaces. A
       // run of only spaces is not painted; its text joins the run before it
@@ -116,7 +116,7 @@ class MarkdownLabelRun {
 
   /// The run text, including spaces at its ends; [size] measures all of it.
   final String text;
-  final TextStyleSpec style;
+  final SceneTextStyle style;
   final Size size;
 
   /// [text] without spaces at its ends. SVG `<text>` drops those spaces, so
@@ -129,7 +129,7 @@ class MarkdownLabelRun {
 
 MarkdownLabelRun _measureRun(
   String text,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
 ) {
   final size = measurer.measure(text, style);
@@ -156,7 +156,7 @@ MarkdownLabelRun _measureRun(
 /// has the meaning of `TextMeasurer.measure`'s `maxWidth`.
 MarkdownLabelLayout? layoutHtmlLabel(
   LabelText label,
-  TextStyleSpec baseStyle,
+  SceneTextStyle baseStyle,
   TextMeasurer measurer, {
   double? wrappingWidth,
 }) => label.isStyled
@@ -176,7 +176,7 @@ MarkdownLabelLayout? layoutHtmlLabel(
 /// word wider than the limit stays on its own line.
 MarkdownLabelLayout layoutStyledLabel(
   LabelText label,
-  TextStyleSpec baseStyle,
+  SceneTextStyle baseStyle,
   TextMeasurer measurer, {
   double? wrappingWidth,
 }) {
@@ -184,7 +184,7 @@ MarkdownLabelLayout layoutStyledLabel(
   final bold = baseStyle.copyWith(fontWeight: 700);
   final italic = baseStyle.copyWith(italic: true);
   final boldItalic = bold.copyWith(italic: true);
-  TextStyleSpec styleOf(LabelSpan span) => span.bold
+  SceneTextStyle styleOf(LabelSpan span) => span.bold
       ? (span.italic ? boldItalic : bold)
       : (span.italic ? italic : baseStyle);
 
@@ -246,7 +246,7 @@ final _whitespaceOrWord = RegExp(r'\s+|\S+');
 /// Greedy whitespace wrap of one hard line of spans.
 List<List<LabelSpan>> _wrapSpans(
   List<LabelSpan> line,
-  TextStyleSpec Function(LabelSpan) styleOf,
+  SceneTextStyle Function(LabelSpan) styleOf,
   TextMeasurer measurer,
   double? wrappingWidth,
 ) {
@@ -320,12 +320,12 @@ class RichLabels {
   RichLabels(this.measurer);
 
   final TextMeasurer measurer;
-  final _cache = <(LabelText, TextStyleSpec, double?), MarkdownLabelLayout>{};
+  final _cache = <(LabelText, SceneTextStyle, double?), MarkdownLabelLayout>{};
 
   /// The styled-run layout of [label], or null when it has no styles.
   MarkdownLabelLayout? layout(
     LabelText label,
-    TextStyleSpec style, {
+    SceneTextStyle style, {
     double? maxWidth,
   }) => label.isStyled
       ? _cache.putIfAbsent(
@@ -340,7 +340,7 @@ class RichLabels {
       : null;
 
   /// The size [paint] fills for [label].
-  Size measure(LabelText label, TextStyleSpec style, {double? maxWidth}) =>
+  Size measure(LabelText label, SceneTextStyle style, {double? maxWidth}) =>
       layout(label, style, maxWidth: maxWidth)?.size ??
       measurer.measure(label.text, style, maxWidth: maxWidth);
 
@@ -350,10 +350,10 @@ class RichLabels {
   List<SceneNode> paint(
     LabelText label, {
     required Rect bounds,
-    required TextStyleSpec style,
+    required SceneTextStyle style,
     required Color color,
     double? maxWidth,
-    TextAlignH align = TextAlignH.center,
+    SceneTextAlign align = SceneTextAlign.center,
   }) {
     final rich = layout(label, style, maxWidth: maxWidth);
     if (rich == null) {
@@ -369,9 +369,9 @@ class RichLabels {
     }
     final half = rich.size.width / 2;
     final x = switch (align) {
-      TextAlignH.left => bounds.left + half,
-      TextAlignH.center => bounds.center.x,
-      TextAlignH.right => bounds.right - half,
+      SceneTextAlign.left => bounds.left + half,
+      SceneTextAlign.center => bounds.center.x,
+      SceneTextAlign.right => bounds.right - half,
     };
     return rich.render(Point(x, bounds.center.y), color, align: align);
   }

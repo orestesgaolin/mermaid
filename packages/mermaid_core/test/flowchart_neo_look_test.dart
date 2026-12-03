@@ -104,7 +104,7 @@ void main() {
         );
         final line = _measurer.measure(
           'Hi',
-          const TextStyleSpec(
+          const SceneTextStyle(
             fontFamily: '"Recursive Variable", arial, sans-serif',
             fontSize: 14,
             lineHeight: 1.5,
@@ -127,7 +127,7 @@ void main() {
         // circle.ts neo: no minimum width; the label diagonal plus 16.
         final round = _measurer.measure(
           'Round',
-          const TextStyleSpec(
+          const SceneTextStyle(
             fontFamily: '"Recursive Variable", arial, sans-serif',
             fontSize: 14,
             lineHeight: 1.5,
@@ -318,7 +318,7 @@ void main() {
     final text = _walk(
       _group(scene, 'A').children,
     ).whereType<SceneText>().single;
-    final style = const TextStyleSpec(
+    final style = const SceneTextStyle(
       fontFamily: '"Recursive Variable", arial, sans-serif',
       fontSize: 14,
       lineHeight: 1.5,

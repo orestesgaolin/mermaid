@@ -4,6 +4,8 @@
 library;
 
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/state/state_layout.dart';
+import 'package:mermaid_core/src/diagrams/state/state_parser.dart';
 import 'package:test/test.dart';
 
 import 'support/scene.dart';

@@ -1,7 +1,7 @@
 import 'package:mermaid_core/mermaid_core.dart';
 import 'package:test/test.dart';
 
-const _style = TextStyleSpec(fontFamily: 'sans-serif', fontSize: 12);
+const _style = SceneTextStyle(fontFamily: 'sans-serif', fontSize: 12);
 
 void main() {
   group('RenderScene node bounds', () {

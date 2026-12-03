@@ -69,7 +69,7 @@ class MathLayout {
 /// Returns a layout for [label] if it contains any `$$…$$` math, else null.
 /// Handles both a whole-math label and text with inline math spans.
 MathLayout? layoutLabel(
-    String label, TextStyleSpec style, TextMeasurer measurer, Color color) {
+    String label, SceneTextStyle style, TextMeasurer measurer, Color color) {
   if (!hasMath(label)) return null;
   final whole = wholeMath(label);
   final ml = whole != null
@@ -91,7 +91,7 @@ MathLayout? layoutLabel(
 
 /// Lays out a single line of mixed text and `$$…$$` math, sharing a baseline.
 MathLayout _layoutInline(
-    String label, TextStyleSpec style, TextMeasurer measurer, Color color) {
+    String label, SceneTextStyle style, TextMeasurer measurer, Color color) {
   final parts = <({double w, double asc, double desc, void Function(Point, List<SceneNode>) paint})>[];
   var last = 0;
   void addText(String s) {
@@ -106,7 +106,7 @@ MathLayout _layoutInline(
             bounds: Rect.fromLTWH(o.x, o.y, size.width, size.height),
             style: style,
             color: color,
-            align: TextAlignH.left,
+            align: SceneTextAlign.left,
           )),
     ));
   }
@@ -138,7 +138,7 @@ MathLayout _layoutInline(
 
 /// Lays out [tex] at [style]'s size. Coordinates are relative to (0,0).
 MathLayout layoutMath(
-    String tex, TextStyleSpec style, TextMeasurer measurer, Color color) {
+    String tex, SceneTextStyle style, TextMeasurer measurer, Color color) {
   // Prefer the faithful KaTeX port (exact metrics, full coverage); fall back
   // to the built-in subset engine if it can't handle the input.
   final kx = buildKatexMath(tex, style.fontSize, color);
@@ -174,7 +174,7 @@ class _Box {
   final void Function(double x, double baseline, List<SceneNode> out) paint;
 }
 
-_Box _glyph(String text, TextStyleSpec style, TextMeasurer m, Color color,
+_Box _glyph(String text, SceneTextStyle style, TextMeasurer m, Color color,
     {bool roman = true}) {
   // Math sets in KaTeX fonts: roman (numbers/operators/text/functions) in
   // KaTeX_Main, variables in the inherently-italic KaTeX_Math.
@@ -189,7 +189,7 @@ _Box _glyph(String text, TextStyleSpec style, TextMeasurer m, Color color,
       bounds: Rect.fromLTWH(x, baseline - ascent, size.width, size.height),
       style: kstyle,
       color: color,
-      align: TextAlignH.left,
+      align: SceneTextAlign.left,
     ));
   });
 }
@@ -281,7 +281,7 @@ const _spaces = <String, double>{
 
 /// Builds a horizontal row from the lexer until end (or a closing brace when
 /// [stopOnBrace] is set — used by group parsing).
-_Box _row(_Lexer lx, TextStyleSpec style, TextMeasurer m, Color color,
+_Box _row(_Lexer lx, SceneTextStyle style, TextMeasurer m, Color color,
     {required bool stopOnBrace}) {
   final atoms = <_Box>[];
   while (!lx.atEnd) {
@@ -310,7 +310,7 @@ _Box _row(_Lexer lx, TextStyleSpec style, TextMeasurer m, Color color,
 
 /// Reads a single atom: a `{group}`, `\frac{}{}`, `\sqrt{}`, a symbol macro,
 /// or one character.
-_Box _atom(_Lexer lx, TextStyleSpec style, TextMeasurer m, Color color) {
+_Box _atom(_Lexer lx, SceneTextStyle style, TextMeasurer m, Color color) {
   while (lx.peek() == ' ') {
     lx.next();
   }
@@ -388,7 +388,7 @@ String _delimChar(String tok) => switch (tok) {
 /// `\left<d> ... \right<d>`: content flanked by delimiters auto-sized to its
 /// height (drawn as paths via [_drawDelim]).
 _Box _leftRight(
-    _Lexer lx, TextStyleSpec style, TextMeasurer m, Color color) {
+    _Lexer lx, SceneTextStyle style, TextMeasurer m, Color color) {
   final left = _delimChar(lx.next());
   final atoms = <_Box>[];
   var right = '';
@@ -453,7 +453,7 @@ String _readRawBrace(_Lexer lx) {
   return sb.toString();
 }
 
-TextStyleSpec _scriptStyle(TextStyleSpec s) =>
+SceneTextStyle _scriptStyle(SceneTextStyle s) =>
     s.copyWith(fontSize: s.fontSize * 0.72);
 
 _Box _superscript(_Box base, _Box script) {
@@ -476,7 +476,7 @@ _Box _subscript(_Box base, _Box script) {
   });
 }
 
-_Box _frac(_Box num, _Box den, TextStyleSpec style, Color color) {
+_Box _frac(_Box num, _Box den, SceneTextStyle style, Color color) {
   final width = math.max(num.width, den.width) + 6;
   const gap = 3.0;
   final ruleY = 0.0; // relative to baseline (rule sits on baseline)
@@ -492,7 +492,8 @@ _Box _frac(_Box num, _Box den, TextStyleSpec style, Color color) {
         MoveTo(Point(x, baseline + ruleY)),
         LineTo(Point(x + width, baseline + ruleY)),
       ]),
-      stroke: Stroke(color: color, width: math.max(1, style.fontSize * 0.06)),
+      stroke: SceneStroke(
+          color: color, width: math.max(1, style.fontSize * 0.06)),
     ));
     // Denominator centered below.
     den.paint(x + (width - den.width) / 2,
@@ -500,7 +501,7 @@ _Box _frac(_Box num, _Box den, TextStyleSpec style, Color color) {
   });
 }
 
-_Box _sqrt(_Box inner, TextStyleSpec style, TextMeasurer m, Color color) {
+_Box _sqrt(_Box inner, SceneTextStyle style, TextMeasurer m, Color color) {
   // The radical is drawn as one connected path (checkmark up into the
   // overline), sized to the radicand — like KaTeX/flutter_math, not a glyph.
   final radW = style.fontSize * 0.55;
@@ -520,7 +521,7 @@ _Box _sqrt(_Box inner, TextStyleSpec style, TextMeasurer m, Color color) {
         LineTo(Point(x + radW * 0.7, top)),
         LineTo(Point(x + w, top)),
       ]),
-      stroke: Stroke(color: color, width: sw),
+      stroke: SceneStroke(color: color, width: sw),
     ));
     inner.paint(x + radW + padL, baseline, out);
   });
@@ -533,7 +534,7 @@ _Box _sqrt(_Box inner, TextStyleSpec style, TextMeasurer m, Color color) {
 
 /// A row within an environment, stopping (without consuming) at `&`, `\\` or
 /// `\end`.
-_Box _cellRow(_Lexer lx, TextStyleSpec style, TextMeasurer m, Color color) {
+_Box _cellRow(_Lexer lx, SceneTextStyle style, TextMeasurer m, Color color) {
   final atoms = <_Box>[];
   while (!lx.atEnd) {
     while (lx.peek() == ' ') {
@@ -563,7 +564,7 @@ _Box _cellRow(_Lexer lx, TextStyleSpec style, TextMeasurer m, Color color) {
   return _hbox(atoms);
 }
 
-_Box _parseEnv(_Lexer lx, String env, String colSpec, TextStyleSpec style,
+_Box _parseEnv(_Lexer lx, String env, String colSpec, SceneTextStyle style,
     TextMeasurer m, Color color) {
   final rows = <List<_Box>>[<_Box>[]];
   while (!lx.atEnd) {
@@ -602,7 +603,7 @@ const _delims = <String, (String, String)>{
 };
 
 _Box _matrix(List<List<_Box>> rows, String env, String colSpec,
-    TextStyleSpec style, Color color) {
+    SceneTextStyle style, Color color) {
   final (left, right) = _delims[env] ?? ('', '');
   // cases is left-aligned; array follows its spec (left if it asks for `l`).
   final spec = colSpec.replaceAll(RegExp(r'[^lcr]'), '');
@@ -675,7 +676,8 @@ void _drawDelim(String kind, double x, double top, double w, double h,
   final sw = 1.3;
   final b = top + h;
   void path(List<PathCommand> cmds) => out.add(SceneShape(
-      geometry: PathGeometry(cmds), stroke: Stroke(color: color, width: sw)));
+      geometry: PathGeometry(cmds),
+      stroke: SceneStroke(color: color, width: sw)));
   switch (kind) {
     case '[':
       path([
@@ -739,7 +741,7 @@ void _drawDelim(String kind, double x, double top, double w, double h,
 
 /// A horizontal brace over/under [inner], with the body kept on the baseline.
 /// `^{label}` / `_{label}` then compose above/below via the row parser.
-_Box _brace(_Box inner, TextStyleSpec style, TextMeasurer m, Color color,
+_Box _brace(_Box inner, SceneTextStyle style, TextMeasurer m, Color color,
     {required bool over}) {
   final braceH = style.fontSize * 0.28;
   const gap = 2.0;
@@ -760,13 +762,14 @@ _Box _brace(_Box inner, TextStyleSpec style, TextMeasurer m, Color color,
         CubicTo(Point(mid + w * 0.1, tip), Point(x + w * 0.8, y),
             Point(x + w, y)),
       ]),
-      stroke: Stroke(color: color, width: math.max(1, style.fontSize * 0.05)),
+      stroke: SceneStroke(
+          color: color, width: math.max(1, style.fontSize * 0.05)),
     ));
   });
 }
 
 /// An accent (`\vec`, `\hat`, `\bar`, `\overline`) drawn above [inner].
-_Box _accent(_Box inner, String kind, TextStyleSpec style, Color color) {
+_Box _accent(_Box inner, String kind, SceneTextStyle style, Color color) {
   const gap = 1.5;
   final h = style.fontSize * 0.18;
   return _Box(inner.width, inner.ascent + gap + h, inner.descent,
@@ -785,7 +788,7 @@ _Box _accent(_Box inner, String kind, TextStyleSpec style, Color color) {
             MoveTo(Point(x + w, y)),
             LineTo(Point(x + w - 3, y + 2)),
           ]),
-          stroke: Stroke(color: color, width: sw),
+          stroke: SceneStroke(color: color, width: sw),
         ));
       case r'\hat':
         out.add(SceneShape(
@@ -794,12 +797,12 @@ _Box _accent(_Box inner, String kind, TextStyleSpec style, Color color) {
             LineTo(Point(x + w / 2, y - 2)),
             LineTo(Point(x + w / 2 + 3, y + 2)),
           ]),
-          stroke: Stroke(color: color, width: sw),
+          stroke: SceneStroke(color: color, width: sw),
         ));
       default: // \bar, \overline
         out.add(SceneShape(
           geometry: PathGeometry([MoveTo(Point(x, y)), LineTo(Point(x + w, y))]),
-          stroke: Stroke(color: color, width: sw),
+          stroke: SceneStroke(color: color, width: sw),
         ));
     }
   });

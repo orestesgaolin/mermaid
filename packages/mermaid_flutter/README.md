@@ -58,6 +58,20 @@ graph TD
 }
 ```
 
+`package:mermaid_flutter/mermaid_flutter.dart` also exports the
+`mermaid_core` types that the widgets take: `MermaidTheme`,
+`MermaidAppearance`, `MermaidLayout`, `RenderScene`, `MermaidParseException`,
+`FlowNodePaintOverride` and `FlowLinkPaintOverride`. For other `mermaid_core`
+API, such as the `Color` of a paint override, render scene nodes or icon
+packs, add `mermaid_core` as a direct dependency and import it with a prefix.
+Its `Color`, `Point`, `Size` and `Rect` have the same names as Flutter types:
+
+```dart
+import 'package:mermaid_core/mermaid_core.dart' as core;
+```
+
+The examples below use the `core.` prefix for this other API.
+
 `MermaidDiagram` sizes itself to the rendered diagram. `MermaidView` adds a
 fitted interactive view with pan, zoom, reset, lock, directional controls, and
 a fullscreen dialog:
@@ -79,8 +93,8 @@ final controller = MermaidViewController();
 
 MermaidView(source: source, controller: controller);
 
-await controller.focusNode('current_step', zoom: 1.5);
-await controller.fitAll(animate: false);
+await controller.centerOnNode('current_step', zoom: 1.5);
+await controller.fit(animate: false);
 controller.addListener(() {
   final matrix = controller.transformation; // A read-only snapshot.
 });
@@ -99,27 +113,28 @@ MermaidView(
   source: structuralSource,
   controller: controller,
   nodePaintOverrides: {
-    currentNodeId: const core.FlowNodePaintOverride(
+    currentNodeId: const FlowNodePaintOverride(
       fill: core.Color(0xffffcc00),
       stroke: core.Color(0xffcc3300),
       textColor: core.Color(0xff112233),
     ),
   },
   linkPaintOverrides: {
-    activeLinkIndex: const core.FlowLinkPaintOverride(
+    activeLinkIndex: const FlowLinkPaintOverride(
       stroke: core.Color(0xff0066ff),
       strokeWidth: 4,
     ),
   },
-  onNodeTap: (id, _) => controller.focusNode(id),
+  onNodeTap: (id, _) => controller.centerOnNode(id),
   onEdgeTap: (from, to, linkIndex) {
     // Show transition metadata and update linkPaintOverrides.
   },
 )
 ```
 
-Changing `source` or `theme` still performs a complete render. The demo app
-combines these overrides with node focus, edge metadata, and fit controls.
+Changing `source`, `theme`, `appearance` or `layout` still performs a
+complete render. The demo app combines these overrides with node centering,
+edge metadata, and fit controls.
 
 Desktop and web applications can expose node hover state without adding a
 widget per node. Hover uses the same scene bounds and paint-order precedence as
@@ -169,7 +184,7 @@ Export source or a previously rendered scene without mounting a widget tree:
 final png = await renderToPng(
   source,
   pixelRatio: 2,
-  theme: core.MermaidTheme.darkTheme,
+  theme: MermaidTheme.darkTheme,
   nodePaintOverrides: highlightedNodes,
   linkPaintOverrides: highlightedLinks,
 );

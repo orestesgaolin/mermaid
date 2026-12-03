@@ -304,7 +304,7 @@ RenderScene layoutSankey(
   // d3-sankey: nodePadding(nodePadding + (showValues ? 15 : 0)).
   var py = nodePadding + (showValues ? 15.0 : 0.0);
   const labelFontSize = 14.0;
-  final labelTextStyle = TextStyleSpec(
+  final labelTextStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: labelFontSize,
   );
@@ -535,7 +535,7 @@ RenderScene layoutSankey(
           MoveTo(Point(x0, sy)),
           CubicTo(Point(cx, sy), Point(cx, ty), Point(x1, ty)),
         ]),
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: _linkColor(solidColor),
           width: w,
           gradient: gradient,
@@ -555,7 +555,7 @@ RenderScene layoutSankey(
         geometry: RectGeometry(
           Rect.fromLTWH(n.x0, n.y0, n.x1 - n.x0, math.max(0, n.y1 - n.y0)),
         ),
-        fill: Fill(n.color),
+        fill: SceneFill(n.color),
       ),
     );
   }

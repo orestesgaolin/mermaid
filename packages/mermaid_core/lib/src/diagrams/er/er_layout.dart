@@ -103,7 +103,7 @@ RenderScene layoutErDiagram(
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
-  ElkLineHops lineHops = ElkLineHops.arc,
+  LineHops lineHops = LineHops.arc,
 }) {
   return _ErLayout(
     diagram,
@@ -166,20 +166,20 @@ class _ErLayout {
     required this.lineHops,
   }) : baseStyle = theme.look == MermaidLook.neo
            ? themeTextStyle(theme)
-           : TextStyleSpec(
+           : SceneTextStyle(
                fontFamily: theme.fontFamily,
                fontSize: theme.fontSize,
              ),
        headerStyle = theme.look == MermaidLook.neo
            ? themeTextStyle(theme)
-           : TextStyleSpec(
+           : SceneTextStyle(
                fontFamily: theme.fontFamily,
                fontSize: theme.fontSize,
              ),
        // mermaid.js 12 relationship labels use the theme font.
        labelStyle = theme.look == MermaidLook.neo
            ? themeTextStyle(theme)
-           : const TextStyleSpec(
+           : const SceneTextStyle(
                fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
                fontSize: 14,
              );
@@ -196,17 +196,17 @@ class _ErLayout {
   final elk.ElkLayoutOptions? elkOptions;
   final bool straightenElkEdges;
   final bool orientFeedbackEdges;
-  final ElkLineHops lineHops;
+  final LineHops lineHops;
 
   /// Attribute-cell text style (full `fontSize`, normal weight — matches
   /// unified `erBox`, which draws all cells at `config.fontSize`).
-  final TextStyleSpec baseStyle;
+  final SceneTextStyle baseStyle;
 
   /// Entity-name header style (full `fontSize`, normal weight).
-  final TextStyleSpec headerStyle;
+  final SceneTextStyle headerStyle;
 
   /// Relationship-edge label style (`styles.ts` `.edgeLabel .label` = 14px).
-  final TextStyleSpec labelStyle;
+  final SceneTextStyle labelStyle;
 
   final boxes = <String, _EntityBox>{};
 
@@ -376,12 +376,12 @@ class _ErLayout {
               ),
               stroke: _neo
                   // The inline neo dash (2 on, 2 off) beats `8,8`.
-                  ? Stroke(
+                  ? SceneStroke(
                       color: theme.lineColor,
                       width: theme.strokeWidth,
                       dash: r.identifying ? null : const [2, 2],
                     )
-                  : Stroke(
+                  : SceneStroke(
                       color: theme.lineColor,
                       width: 1,
                       // Upstream non-identifying lines use stroke-dasharray 8,8.
@@ -416,7 +416,7 @@ class _ErLayout {
                   geometry: RectGeometry(
                     Rect.fromCenter(c, labelSize.width, labelSize.height),
                   ),
-                  fill: Fill(theme.erEdgeLabelBackground ?? theme.mainBkg),
+                  fill: SceneFill(theme.erEdgeLabelBackground ?? theme.mainBkg),
                 )
               else
                 SceneShape(
@@ -428,7 +428,7 @@ class _ErLayout {
                     ),
                   ),
                   // `.relationshipLabelBox` = tertiaryColor @ opacity 0.7.
-                  fill: Fill(_tertiaryColor.withOpacity(0.7)),
+                  fill: SceneFill(_tertiaryColor.withOpacity(0.7)),
                 ),
               ...labels.paint(
                 r.label,
@@ -676,7 +676,7 @@ class _ErLayout {
     final palette = theme.hasItemPalette;
     final fill =
         style.fill ?? paletteBackground(theme, b.colorIndex) ?? theme.mainBkg;
-    final stroke = Stroke(
+    final stroke = SceneStroke(
       color:
           style.stroke ??
           paletteBorder(theme, b.colorIndex) ??
@@ -689,7 +689,7 @@ class _ErLayout {
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(fill),
+        fill: SceneFill(fill),
         stroke: stroke,
         shadow: shadow,
       ),
@@ -717,7 +717,7 @@ class _ErLayout {
       children.add(
         SceneShape(
           geometry: RectGeometry(Rect.fromLTWH(rect.left, y, rect.width, rowH)),
-          fill: Fill(rowFill),
+          fill: SceneFill(rowFill),
           stroke: stroke,
         ),
       );
@@ -742,7 +742,7 @@ class _ErLayout {
                 bounds: bounds,
                 style: baseStyle,
                 color: textColor,
-                align: TextAlignH.left,
+                align: SceneTextAlign.left,
               ),
             );
           } else {
@@ -752,7 +752,7 @@ class _ErLayout {
                 bounds: bounds,
                 style: baseStyle,
                 color: textColor,
-                align: TextAlignH.left,
+                align: SceneTextAlign.left,
               ),
             );
           }
@@ -804,8 +804,8 @@ class _ErLayout {
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(style.fill ?? theme.mainBkg),
-        stroke: Stroke(color: style.stroke ?? theme.nodeBorder, width: 1),
+        fill: SceneFill(style.fill ?? theme.mainBkg),
+        stroke: SceneStroke(color: style.stroke ?? theme.nodeBorder, width: 1),
       ),
       ...labels.paint(
         b.entity.label,
@@ -823,7 +823,7 @@ class _ErLayout {
       children.add(
         SceneShape(
           geometry: RectGeometry(Rect.fromLTWH(rect.left, y, rect.width, rowH)),
-          fill: Fill(isEven ? theme.rowEven : theme.rowOdd),
+          fill: SceneFill(isEven ? theme.rowEven : theme.rowOdd),
         ),
       );
       children.add(
@@ -832,7 +832,7 @@ class _ErLayout {
             MoveTo(Point(rect.left, y)),
             LineTo(Point(rect.right, y)),
           ]),
-          stroke: Stroke(color: theme.nodeBorder, width: 0.7),
+          stroke: SceneStroke(color: theme.nodeBorder, width: 0.7),
         ),
       );
       var x = rect.left;
@@ -852,7 +852,7 @@ class _ErLayout {
               ),
               style: baseStyle,
               color: style.color ?? theme.textColor,
-              align: TextAlignH.left,
+              align: SceneTextAlign.left,
             ),
           );
         } else if (text.isNotEmpty) {
@@ -869,7 +869,7 @@ class _ErLayout {
               ),
               style: baseStyle,
               color: style.color ?? theme.textColor,
-              align: TextAlignH.left,
+              align: SceneTextAlign.left,
             ),
           );
         }
@@ -887,7 +887,7 @@ class _ErLayout {
             MoveTo(Point(x, rect.top + b.headerHeight)),
             LineTo(Point(x, rect.bottom)),
           ]),
-          stroke: Stroke(color: theme.nodeBorder, width: 0.7),
+          stroke: SceneStroke(color: theme.nodeBorder, width: 0.7),
         ),
       );
     }
@@ -919,7 +919,7 @@ class _ErLayout {
     required bool start,
   }) {
     final perp = Point(-dir.y, dir.x);
-    final stroke = Stroke(
+    final stroke = SceneStroke(
       color: theme.lineColor,
       width: _neo ? theme.strokeWidth : 1,
     );
@@ -939,7 +939,7 @@ class _ErLayout {
     SceneNode circle(double refX, double refY, double cx, double cy) =>
         SceneShape(
           geometry: CircleGeometry(p(refX, refY, cx, cy), 6),
-          fill: Fill(_neo ? theme.mainBkg : const Color(0xffffffff)),
+          fill: SceneFill(_neo ? theme.mainBkg : const Color(0xffffffff)),
           stroke: stroke,
         );
     // Crow's foot: a leaf-shaped pair of quadratic arcs.

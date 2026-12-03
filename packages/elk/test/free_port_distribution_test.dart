@@ -76,8 +76,10 @@ void main() {
     List<double> offsets(double top, double bottom) => _sourceOffsets(
       const ElkLayered().layout(
         ElkGraph(
+          // ELK's default base value, as in the elkjs run.
           layoutOptions: ElkLayoutOptions(
             direction: ElkDirection.down,
+            spacingBaseValue: 20,
             spacingPortsSurroundingTop: top,
             spacingPortsSurroundingBottom: bottom,
           ),

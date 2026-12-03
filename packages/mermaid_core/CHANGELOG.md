@@ -30,7 +30,7 @@
   look and `Mermaid(layout: MermaidLayout.dagre)` the mermaid.js 11 layouts.
   A `theme`, `look` or `layout` in the diagram source still wins.
 - `theme: redux-color` and `look: neo` can be selected in a diagram source.
-- `SceneShape.shadow` paints drop shadows; `TextStyleSpec.lineHeight` sets
+- `SceneShape.shadow` paints drop shadows; `SceneTextStyle.lineHeight` sets
   the line height of label text.
 - **Breaking:** state concurrency regions (`--`) are separate dashed
   boxes with their own start states, as in mermaid.js 11 and 12.
@@ -57,6 +57,47 @@
 - **Breaking:** mindmap `::icon(fa fa-book)` now looks up `fa:book`, as
   flowchart `fa:fa-book` does (was `fa:fa-book`). `fas`, `far`, `fab` and
   `fa-solid`-style prefixes use the `fa` pack.
+- Requirement diagrams follow `direction TB|BT|LR|RL` (ELK and dagre), as
+  in mermaid.js; before, the line was ignored and the layout was always top
+  to bottom. `RequirementDiagram.direction` holds the parsed value.
+- Pie legends print values like mermaid.js (JS `String(number)`), so
+  `100000000000000000000` no longer shows as `9223372036854775807`.
+  Treemap values with the default `,` format follow d3-format: 12
+  significant digits (`0.1 + 0.2` shows `0.3`) and exponent form for large
+  values (`1e+20`).
+- **Breaking:** `MermaidParseException` no longer has the `column` and
+  `source` parameters and fields. No parser set them; `line` stays.
+- **Breaking:** `package:mermaid_core/mermaid_core.dart` exports only the
+  public API: `Mermaid`, the render scene types, `RenderSceneBounds`,
+  `sceneBounds`, `geometryBounds`, `distanceToPath`, `renderSceneToSvg`,
+  `TextMeasurer`, `ApproximateTextMeasurer`, `SceneTextStyle`,
+  `MermaidTheme`, `MermaidLook`, `MermaidAppearance`, `MermaidLayout`, the
+  flowchart paint overrides (`FlowNodePaintOverride`,
+  `FlowLinkPaintOverride`, `applyFlowchartPaintOverrides`), `IconPack`,
+  `IconDef`, `registerIconPack`, `MermaidParseException`, `Color`, `Point`,
+  `Size` and `Rect`. These are no longer exported:
+  - the per-diagram parsers, layouts, models and `*Config` classes of the
+    16 diagram types that exported them (C4, class, ER, flowchart, gantt,
+    journey, mindmap, packet, pie, quadrant, requirement, sankey, sequence,
+    state, timeline, XY chart), for example `parseFlowchart`,
+    `layoutFlowchart`, `FlowGraph` and `FlowchartConfig`. The other 12
+    types never exported them. Render with `Mermaid.render`;
+  - `DiagramType`, `detectDiagramType`, `stripMetadata` and
+    `frontmatterTitle`;
+  - the directive helpers `resolveTheme`, `canvasBackground`, `LookConfig`,
+    `resolveLook`, `resolveDiagramConfig`, `resolveLayout`,
+    `resolveElkConfig`, `resolveElkOrientFeedbackEdges`,
+    `resolveElkStraightenEdges` and `resolveElkLineHops`;
+  - the defaults helpers `reduxColorDiagramTypes`, `elkDiagramTypes`,
+    `baseThemeFor`, `defaultLookFor` and `defaultLayoutFor`;
+  - the theme helpers `neoNodeShadow`, `neoSmallShadow`, `paletteBorder`,
+    `paletteBackground` and `themeTextStyle`;
+  - `mathSceneGroupId`, `LabelText`, `LabelSpan` and `ElkLineHops` (now
+    the internal `LineHops`).
+- **Breaking:** render scene types use the `Scene` prefix: `Fill` →
+  `SceneFill`, `Stroke` → `SceneStroke`, `TextAlignH` → `SceneTextAlign`
+  and `TextStyleSpec` → `SceneTextStyle`. `TextMeasurer.measure` takes a
+  `SceneTextStyle`.
 
 ## 0.6.0
 

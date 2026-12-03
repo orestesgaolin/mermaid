@@ -205,7 +205,7 @@ RenderScene layoutTimeline(
   // Upstream node text uses the diagram fontSize (default 16px) directly, not
   // a scaled-down variant; section/task labels are bold via `.section-<i>`.
   final fontSize = theme.fontSize;
-  final labelStyle = TextStyleSpec(
+  final labelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: fontSize,
   );
@@ -273,8 +273,8 @@ RenderScene layoutTimeline(
             rx: _nodeRadius,
             ry: _nodeRadius,
           ),
-          fill: Fill(fill),
-          stroke: Stroke(color: theme.nodeBorder, width: 0.7),
+          fill: SceneFill(fill),
+          stroke: SceneStroke(color: theme.nodeBorder, width: 0.7),
         ),
         // Per-node bottom underline (`defaultBkg` <line>, cScaleInv, width 3).
         SceneShape(
@@ -282,7 +282,7 @@ RenderScene layoutTimeline(
             MoveTo(Point(x, y + height)),
             LineTo(Point(x + width, y + height)),
           ]),
-          stroke: Stroke(color: theme.cScaleInv[ci], width: 3),
+          stroke: SceneStroke(color: theme.cScaleInv[ci], width: 3),
         ),
         SceneText(
           text: text,
@@ -335,7 +335,7 @@ RenderScene layoutTimeline(
             MoveTo(Point(lineX, taskY + maxTaskHeight)),
             LineTo(Point(lineX, lineEnd)),
           ]),
-          stroke: Stroke(color: Color.black, width: 2, dash: const [5, 5]),
+          stroke: SceneStroke(color: Color.black, width: 2, dash: const [5, 5]),
         ),
       );
 
@@ -410,7 +410,7 @@ RenderScene layoutTimeline(
         LineTo(Point(axisX2 + 2, depthY)),
         LineTo(Point(axisX2 - 6, depthY + 3)),
       ]),
-      stroke: Stroke(color: Color.black, width: 4),
+      stroke: SceneStroke(color: Color.black, width: 4),
     ),
   );
   bounds = sceneBounds(nodes) ?? bounds;
@@ -418,7 +418,7 @@ RenderScene layoutTimeline(
   // Title: large bold, near the top-left (`font-size:4ex`, y=20).
   final title = diagram.title;
   if (title != null && title.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: fontSize * 2,
       fontWeight: 700,
@@ -434,7 +434,7 @@ RenderScene layoutTimeline(
       ),
       style: style,
       color: theme.titleColor,
-      align: TextAlignH.left,
+      align: SceneTextAlign.left,
     );
     nodes.add(node);
     bounds = bounds.union(node.bounds);

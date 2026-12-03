@@ -52,7 +52,7 @@
 ## Implementation log
 All fixes applied in `packet.dart:layoutPacket` (+ `Packet` gained a `showBits` flag, default true; added `import '../../color.dart'`).
 
-1. (high) Title position — Done. Title now drawn in a reserved band BELOW the grid (`y = bounds.bottom`, band height = `rowHeight + paddingY`), centered horizontally over `bounds.width` (default `TextAlignH.center`), black 14px.
+1. (high) Title position — Done. Title now drawn in a reserved band BELOW the grid (`y = bounds.bottom`, band height = `rowHeight + paddingY`), centered horizontally over `bounds.width` (default `SceneTextAlign.center`), black 14px.
 2. (medium) Block fill/stroke palette — Done. Replaced theme colors with hardcoded upstream constants: fill `Color(0xffefefef)`, stroke/label/byte text `Color(0xff000000)`. Theme-independent like upstream styles.ts.
 3. (medium) Horizontal gap (paddingX) — Done. `x = colStart*bitWidth + 1`; `w = bits*bitWidth - paddingX` with `paddingX = 5`.
 4. (medium) Bit/row geometry constants — Done. `bitWidth = 32`, `rowHeight = 32`; vertical model switched to upstream `rowTop(row) = row*(rowHeight+paddingY) + paddingY` with `paddingY = 15` when showBits (5 base + 10), `5` otherwise.

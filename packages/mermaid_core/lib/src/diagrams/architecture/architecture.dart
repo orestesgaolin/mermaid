@@ -318,7 +318,7 @@ RenderScene layoutArchitecture(
 }) {
   ensureBuiltinIconPacks();
   // Architecture uses its own fontSize (config default 16), not the global one.
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: config.fontSize,
   );
@@ -518,7 +518,7 @@ RenderScene layoutArchitecture(
     nodes.add(
       SceneShape(
         geometry: RectGeometry(rect, rx: 10, ry: 10),
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: theme.primaryBorderColor,
           width: 2,
           dash: const [8, 8],
@@ -555,7 +555,7 @@ RenderScene layoutArchitecture(
         ),
         style: baseStyle.copyWith(fontWeight: 700),
         color: theme.textColor,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
       ),
     );
     nodes.addAll(children);
@@ -623,7 +623,7 @@ RenderScene layoutArchitecture(
     nodes.add(
       SceneShape(
         geometry: PathGeometry(cmds),
-        stroke: Stroke(color: theme.lineColor, width: 3),
+        stroke: SceneStroke(color: theme.lineColor, width: 3),
       ),
     );
     if (e.arrowTo) {
@@ -658,7 +658,7 @@ RenderScene layoutArchitecture(
           bounds: Rect.fromCenter(mid, ts.width, ts.height),
           style: baseStyle,
           color: theme.textColor,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
           rotation: rotation,
         ),
       );
@@ -679,7 +679,7 @@ RenderScene layoutArchitecture(
       nodes.add(
         SceneShape(
           geometry: PathGeometry(_topRoundedRect(iconRect, 5)),
-          stroke: Stroke(color: theme.primaryBorderColor),
+          stroke: SceneStroke(color: theme.primaryBorderColor),
         ),
       );
     }
@@ -702,7 +702,7 @@ RenderScene layoutArchitecture(
           bounds: Rect.fromCenter(iconRect.center, its.width, its.height),
           style: baseStyle,
           color: Color.white,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -720,7 +720,7 @@ RenderScene layoutArchitecture(
         ),
         style: baseStyle,
         color: theme.textColor,
-        align: TextAlignH.center,
+        align: SceneTextAlign.center,
       ),
     );
   }
@@ -776,7 +776,7 @@ List<SceneNode> _archIcon(String name, Rect box, Color color) {
         square.width,
         square.height,
       ),
-      style: TextStyleSpec(fontFamily: 'Arial', fontSize: 67.75 * scale),
+      style: SceneTextStyle(fontFamily: 'Arial', fontSize: 67.75 * scale),
       color: const Color(0xffffffff),
     ),
   ];
@@ -849,7 +849,7 @@ List<SceneNode> _arrow(Point tip, String side, Color color, double size) {
         tip - dir * size + perp * (size / 2),
         tip - dir * size - perp * (size / 2),
       ]),
-      fill: Fill(color),
+      fill: SceneFill(color),
     ),
   ];
 }

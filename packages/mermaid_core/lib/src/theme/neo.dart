@@ -42,10 +42,8 @@ Color? paletteBackground(MermaidTheme theme, int index) =>
     : theme.bkgColorArray[index % theme.bkgColorArray.length];
 
 /// The label text style of [theme]: its font, size and line height.
-TextStyleSpec themeTextStyle(MermaidTheme theme, {int fontWeight = 400}) =>
-    TextStyleSpec(
-      fontFamily: theme.fontFamily,
-      fontSize: theme.fontSize,
-      fontWeight: fontWeight,
-      lineHeight: theme.textLineHeight,
-    );
+SceneTextStyle themeTextStyle(MermaidTheme theme) => SceneTextStyle(
+  fontFamily: theme.fontFamily,
+  fontSize: theme.fontSize,
+  lineHeight: theme.textLineHeight,
+);

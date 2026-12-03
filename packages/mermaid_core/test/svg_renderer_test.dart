@@ -12,23 +12,23 @@ import 'package:test/test.dart';
 
 void main() {
   test('serializes all geometry kinds with paint attributes', () {
-    const style = TextStyleSpec(fontFamily: 'arial', fontSize: 14);
+    const style = SceneTextStyle(fontFamily: 'arial', fontSize: 14);
     final scene = RenderScene(
       size: const Size(200, 100),
       background: const Color(0xffffffff),
       nodes: [
         const SceneShape(
           geometry: RectGeometry(Rect.fromLTWH(0, 0, 10, 10), rx: 3, ry: 3),
-          fill: Fill(Color(0xffececff)),
-          stroke: Stroke(color: Color(0xff9370db)),
+          fill: SceneFill(Color(0xffececff)),
+          stroke: SceneStroke(color: Color(0xff9370db)),
         ),
         const SceneShape(
           geometry: CircleGeometry(Point(50, 50), 8),
-          fill: Fill(Color(0xff333333)),
+          fill: SceneFill(Color(0xff333333)),
         ),
         const SceneShape(
           geometry: PolygonGeometry([Point(0, 0), Point(10, 0), Point(5, 8)]),
-          stroke: Stroke(color: Color(0xff333333), dash: [3, 3]),
+          stroke: SceneStroke(color: Color(0xff333333), dash: [3, 3]),
         ),
         const SceneShape(
           geometry: PathGeometry([
@@ -36,7 +36,7 @@ void main() {
             CubicTo(Point(5, 0), Point(10, 5), Point(10, 10)),
             ClosePath(),
           ]),
-          stroke: Stroke(
+          stroke: SceneStroke(
             color: Color(0xff333333),
             width: 2,
             gradient: SceneGradient(Point(0, 0), Point(10, 10), [
@@ -78,7 +78,7 @@ void main() {
   });
 
   test('escapes XML special characters in text', () {
-    const style = TextStyleSpec(fontFamily: 'arial', fontSize: 14);
+    const style = SceneTextStyle(fontFamily: 'arial', fontSize: 14);
     final svg = renderSceneToSvg(
       RenderScene(
         size: const Size(100, 30),

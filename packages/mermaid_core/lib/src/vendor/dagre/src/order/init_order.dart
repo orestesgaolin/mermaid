@@ -17,14 +17,6 @@ List<List<String>> initOrder(Graph g) {
     return [];
   }));
 
-  // void dfs(String v) {
-  //   if (visited.containsKey(v)) return;
-  //   visited[v] = true;
-  //   Props node = g.node(v);
-  //   layers[node.getI(rankK)].add(v);
-  //   g.successors(v)?.forEach(dfs);
-  // }
-
   dfs(v) {
     var stack = [v];
     while (stack.isNotEmpty) {

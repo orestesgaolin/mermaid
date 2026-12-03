@@ -13,9 +13,8 @@
 ///   `LayerConstraintPostprocessor.java`
 ///   `InLayerConstraintProcessor.java`
 ///
-/// Omissions (all marked TODO(elk-faithful)):
-///   - Hierarchical / external-port constraint handling
-///   - UnsupportedConfigurationException propagation (replaced by assert / no-op)
+/// Difference from Java: `UnsupportedConfigurationException` is not thrown;
+/// the checks are `assert`s.
 library;
 
 import 'cycle_edge_reversal.dart';

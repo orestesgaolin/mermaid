@@ -99,7 +99,6 @@ class _FlowParser {
 
   final nodes = <String, FlowNode>{};
   final edges = <FlowEdge>[];
-  final subgraphs = <FlowSubgraph>[];
   final classDefs = <String, Map<String, String>>{};
   final _defaultLinkStyles = <String, String>{};
 

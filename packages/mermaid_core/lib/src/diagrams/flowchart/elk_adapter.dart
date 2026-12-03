@@ -14,25 +14,18 @@ import 'dart:math' as math;
 
 import 'package:elk/elk.dart' as elk;
 
+import '../../edge_geometry.dart' show rectsOverlap;
 import '../../geometry.dart';
 import '../../vendor/dagre/dart_dagre.dart' as dagre;
 import 'flow_model.dart';
 
 /// Result of an ELK layout, in flowchart coordinate space (absolute).
 class ElkLayoutResult {
-  ElkLayoutResult(
-    this._nodes,
-    this._edges,
-    this._labels,
-    this.width,
-    this.height,
-  );
+  ElkLayoutResult(this._nodes, this._edges, this._labels);
 
   final Map<String, Rect> _nodes; // node/cluster id → absolute rect
   final Map<String, List<Point>> _edges; // edge id (e$i) → orthogonal polyline
   final Map<String, Point> _labels; // edge id → ELK-placed label center
-  final double width;
-  final double height;
 
   /// Absolute center of a node or cluster, or null if it was not laid out.
   Point? center(String id) => _nodes[id]?.center;
@@ -276,13 +269,7 @@ ElkLayoutResult layoutWithElk(
   }
   _separateOppositeEdgeLabels(g.edges, labelCenters);
 
-  return ElkLayoutResult(
-    nodes,
-    edgePoints,
-    labelCenters,
-    result.width,
-    result.height,
-  );
+  return ElkLayoutResult(nodes, edgePoints, labelCenters);
 }
 
 /// Port of mermaid 12 `separateOppositeEdgeLabels` (elk/render.ts). When
@@ -428,8 +415,8 @@ void _orderFanIn(
 /// A copy of an ELK [route] whose ends lie on the borders of [from] and
 /// [to], with the first and last segments kept on their own axis, so a
 /// marker drawn along them meets the box square on. Used by the box
-/// diagrams (class, ER, requirement), whose ELK ports can sit a little off
-/// the painted border.
+/// diagrams (class, ER, requirement, state), whose ELK ports can sit a little
+/// off the painted border.
 List<Point> clipElkRouteToRects(List<Point> route, Rect from, Rect to) {
   final pts = List<Point>.of(route);
   if (pts.length < 2) return pts;
@@ -492,8 +479,7 @@ void straightenEdgeTerminals(
   }
 
   bool overlaps(Rect? a, Rect? b) =>
-      a != null && b != null && a.left < b.right && b.left < a.right &&
-      a.top < b.bottom && b.top < a.bottom;
+      a != null && b != null && rectsOverlap(a, b);
 
   for (final id in ids) {
     final original = edgePoints[id]!;

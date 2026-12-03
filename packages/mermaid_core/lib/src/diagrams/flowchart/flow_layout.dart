@@ -16,6 +16,8 @@ import 'dart:math' as math;
 import '../../color.dart';
 import '../../config_values.dart';
 import '../../directives.dart';
+import '../../edge_geometry.dart'
+    show curveBasis, direction, polylinePath, rectsOverlap;
 import '../../geometry.dart';
 import '../../icons/icon_registry.dart';
 import '../../ir/scene.dart';
@@ -163,7 +165,7 @@ class _WrappedLabel {
 
 _WrappedLabel _wrapLabel(
   String text,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
@@ -182,7 +184,7 @@ _WrappedLabel _wrapLabel(
 
 List<String> _wrapLabelLine(
   String line,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
@@ -268,7 +270,7 @@ List<String> _wrapLabelLine(
 /// every line then fills up to that width.
 _WrappedLabel _wrapLabelAtSpaces(
   String text,
-  TextStyleSpec style,
+  SceneTextStyle style,
   TextMeasurer measurer,
   double wrappingWidth,
 ) {
@@ -359,14 +361,14 @@ class _IconLabel {
   final List<List<_LabelRun>> lines;
   final double lineHeight;
   final Size size;
-  final TextStyleSpec style;
+  final SceneTextStyle style;
 
   /// Lays out [source] (a label with its icon tokens kept) with lines
   /// filled up to [wrappingWidth], or to its widest word when that is wider,
   /// like the HTML label of mermaid.js. Null when no icon resolves.
   static _IconLabel? layout(
     String source,
-    TextStyleSpec style,
+    SceneTextStyle style,
     TextMeasurer measurer,
     double wrappingWidth,
   ) {
@@ -594,7 +596,7 @@ RenderScene layoutFlowchart(
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
-  ElkLineHops lineHops = ElkLineHops.arc,
+  LineHops lineHops = LineHops.arc,
   FlowchartConfig config = const FlowchartConfig(),
 }) {
   ensureBuiltinIconPacks();
@@ -709,13 +711,13 @@ _Fragment _layoutGraph(
   FlowGraph graph,
   TextMeasurer measurer,
   MermaidTheme theme,
-  TextStyleSpec baseStyle,
+  SceneTextStyle baseStyle,
   String engine, {
   required FlowchartConfig config,
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
   required bool orientFeedbackEdges,
-  required ElkLineHops lineHops,
+  required LineHops lineHops,
   required List<int> originalLinkIndices,
   required Map<String, int> clusterSlots,
 }) {
@@ -1368,7 +1370,7 @@ _Fragment _layoutGraph(
         children: [
           SceneShape(
             geometry: RectGeometry(rect),
-            fill: Fill(clusterStyle.fill),
+            fill: SceneFill(clusterStyle.fill),
             stroke: clusterStyle.sceneStroke,
             shadow: clusterStyle.shadow,
           ),
@@ -1409,7 +1411,7 @@ _Fragment _layoutGraph(
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(clusterStyle.fill),
+        fill: SceneFill(clusterStyle.fill),
         stroke: clusterStyle.sceneStroke,
         shadow: clusterStyle.shadow,
       ),
@@ -1485,7 +1487,8 @@ _Fragment _layoutGraph(
   // Group edges by unordered endpoint pair so straight-line engines (tidy-tree)
   // can fan out parallel/antiparallel edges instead of overlapping them into a
   // single line with arrowheads at both ends.
-  String pairKey(String a, String b) => a.compareTo(b) <= 0 ? '$a $b' : '$b $a';
+  String pairKey(String a, String b) =>
+      a.compareTo(b) <= 0 ? '$a\u0000$b' : '$b\u0000$a';
   // Only tidy-tree reads the groups.
   final pairEdges = <String, List<int>>{};
   for (var i = 0; useTidyTree && i < graph.edges.length; i++) {
@@ -1600,8 +1603,8 @@ _Fragment _layoutGraph(
           final refFrom = placed[resolveEndpoint(ref.from).$1]?.center;
           final refTo = placed[resolveEndpoint(ref.to).$1]?.center;
           final dir = (refFrom != null && refTo != null)
-              ? _direction(refFrom, refTo)
-              : _direction(source.center, target.center);
+              ? direction(refFrom, refTo)
+              : direction(source.center, target.center);
           final perp = Point(-dir.y, dir.x);
           final mid = Point(
             (source.center.x + target.center.x) / 2,
@@ -1669,7 +1672,7 @@ _Fragment _layoutGraph(
     // The `neo` look shortens the path less (upstream `markerOffsets`) and
     // instead leaves the stroke out under the marker (see [_neoMarkerGap]).
     final endTip = points.last;
-    final endDir = _direction(points[points.length - 2], endTip);
+    final endDir = direction(points[points.length - 2], endTip);
     if (e.headTo != ArrowHead.none) {
       points[points.length - 1] =
           endTip -
@@ -1677,7 +1680,7 @@ _Fragment _layoutGraph(
               (neo ? _neoMarkerOffset(e.headTo) : _markerShorten(e.headTo));
     }
     final startTip = points.first;
-    final startDir = _direction(points[1], startTip);
+    final startDir = direction(points[1], startTip);
     if (e.headFrom != ArrowHead.none) {
       points[0] =
           startTip -
@@ -1727,7 +1730,7 @@ _Fragment _layoutGraph(
     children.add(
       SceneShape(
         geometry: strokeGeometry,
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: style.color,
           width: style.width,
           dash: style.dash,
@@ -1955,7 +1958,7 @@ SceneGroup _edgeLabelGroup(
   int linkIndex,
   Point labelCenter,
   Size labelSize,
-  TextStyleSpec baseStyle,
+  SceneTextStyle baseStyle,
   MermaidTheme theme, {
   MathLayout? math,
   MarkdownLabelLayout? rich,
@@ -1984,7 +1987,7 @@ SceneGroup _edgeLabelGroup(
         // the line bleed through and the text becomes unreadable. Force the
         // label background fully opaque so it always reads cleanly.
         geometry: RectGeometry(bg, rx: radius, ry: radius),
-        fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
+        fill: SceneFill(theme.edgeLabelBackground.withOpacity(1)),
       ),
       if (math != null)
         ...math.render(
@@ -2210,14 +2213,14 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
 
   final children = <SceneNode>[];
   var pathEnd = end;
-  final endDir = _direction(c2, end);
+  final endDir = direction(c2, end);
   if (e.headTo != ArrowHead.none) {
     pathEnd =
         end -
         endDir * (neo ? _neoMarkerOffset(e.headTo) : _markerShorten(e.headTo));
   }
   var pathStart = start;
-  final startDir = _direction(c1, start);
+  final startDir = direction(c1, start);
   if (e.headFrom != ArrowHead.none) {
     pathStart =
         start -
@@ -2232,7 +2235,11 @@ bool _isPast(Point p, Point line, FlowDirection direction) =>
   children.add(
     SceneShape(
       geometry: PathGeometry([MoveTo(strokeStart), CubicTo(c1, c2, strokeEnd)]),
-      stroke: Stroke(color: style.color, width: style.width, dash: style.dash),
+      stroke: SceneStroke(
+        color: style.color,
+        width: style.width,
+        dash: style.dash,
+      ),
       paintRole: ScenePaintRole.edgeStroke,
     ),
   );
@@ -2304,8 +2311,8 @@ class _NodeStyle {
   /// or `style` restyle the node.
   SceneShadow? shadow;
 
-  Stroke get sceneStroke =>
-      Stroke(color: stroke, width: strokeWidth, dash: dash);
+  SceneStroke get sceneStroke =>
+      SceneStroke(color: stroke, width: strokeWidth, dash: dash);
 
   /// Applies CSS-like `classDef`/`style` properties over the current values.
   void apply(Map<String, String>? props) {
@@ -2906,7 +2913,7 @@ class _RectShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: RectGeometry(Rect.fromCenter(c, width, height), rx: rx, ry: rx),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -2936,7 +2943,7 @@ class _SubroutineShape implements _Shape {
     return [
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3024,7 +3031,7 @@ class _CylinderShape implements _Shape {
     return [
       SceneShape(
         geometry: PathGeometry(cmds),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3068,7 +3075,7 @@ class _CircleShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: CircleGeometry(c, radius),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3097,13 +3104,13 @@ class _DoubleCircleShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: CircleGeometry(c, outerRadius),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
     SceneShape(
       geometry: CircleGeometry(c, outerRadius - gap),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3132,7 +3139,7 @@ class _EllipseShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: EllipseGeometry(c, rx, ry),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3161,7 +3168,7 @@ class _PolygonShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: PolygonGeometry([for (final p in points) p + c]),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3192,7 +3199,7 @@ class _DecoratedRectShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: RectGeometry(Rect.fromCenter(c, width, height)),
-      fill: Fill(style.fill),
+      fill: SceneFill(style.fill),
       stroke: style.sceneStroke,
       shadow: style.shadow,
     ),
@@ -3252,7 +3259,7 @@ class _DocumentShape implements _Shape {
             for (final point in wave) LineTo(point),
             const ClosePath(),
           ]),
-          fill: Fill(style.fill),
+          fill: SceneFill(style.fill),
           stroke: style.sceneStroke,
           shadow: style.shadow,
         ),
@@ -3272,7 +3279,7 @@ class _DocumentShape implements _Shape {
           ),
           const ClosePath(),
         ]),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3305,7 +3312,7 @@ class _CrossedCircleShape implements _Shape {
     return [
       SceneShape(
         geometry: CircleGeometry(c, radius),
-        fill: Fill(style.fill),
+        fill: SceneFill(style.fill),
         stroke: style.sceneStroke,
         shadow: style.shadow,
       ),
@@ -3342,7 +3349,7 @@ class _ForkJoinShape implements _Shape {
   List<SceneNode> build(Point c, _NodeStyle style) => [
     SceneShape(
       geometry: RectGeometry(Rect.fromCenter(c, width, height)),
-      fill: Fill(style.stroke), // filled bar
+      fill: SceneFill(style.stroke), // filled bar
       stroke: style.sceneStroke,
     ),
   ];
@@ -3457,13 +3464,6 @@ Point? _intersectLine(Point p1, Point p2, Point q1, Point q2) {
 
 // --- Edge path helpers -------------------------------------------------------
 
-Point _direction(Point from, Point to) {
-  final d = to - from;
-  final len = math.sqrt(d.x * d.x + d.y * d.y);
-  if (len == 0) return const Point(0, 1);
-  return Point(d.x / len, d.y / len);
-}
-
 double _markerShorten(ArrowHead head) => switch (head) {
   // pointEnd marker: viewBox 0 0 10 10 scaled into an 8x8 box, so the
   // triangle spans 8px; pull the path back by its length.
@@ -3512,7 +3512,7 @@ List<SceneNode> _neoMarker(
             base + perp * (7 * scale),
             base - perp * (7 * scale),
           ]),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.circle:
@@ -3522,7 +3522,7 @@ List<SceneNode> _neoMarker(
       return [
         SceneShape(
           geometry: CircleGeometry(end - dir * inset, 7),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.cross:
@@ -3541,7 +3541,7 @@ List<SceneNode> _neoMarker(
             MoveTo(center - d2),
             LineTo(center + d2),
           ]),
-          stroke: Stroke(color: color, width: 2.5 * 0.8),
+          stroke: SceneStroke(color: color, width: 2.5 * 0.8),
         ),
       ];
     case ArrowHead.none:
@@ -3590,14 +3590,14 @@ List<SceneNode> _marker(ArrowHead head, Point tip, Point dir, Color color) {
       return [
         SceneShape(
           geometry: PolygonGeometry([tip, base + perp * 4, base - perp * 4]),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.circle:
       return [
         SceneShape(
           geometry: CircleGeometry(tip - dir * 5, 5),
-          fill: Fill(color),
+          fill: SceneFill(color),
         ),
       ];
     case ArrowHead.cross:
@@ -3613,7 +3613,7 @@ List<SceneNode> _marker(ArrowHead head, Point tip, Point dir, Color color) {
             MoveTo(center - d2),
             LineTo(center + d2),
           ]),
-          stroke: Stroke(color: color, width: 2),
+          stroke: SceneStroke(color: color, width: 2),
         ),
       ];
     case ArrowHead.none:
@@ -3658,10 +3658,7 @@ SceneNode _withNodePaintRole(SceneNode node, ScenePaintRole role) =>
 List<PathCommand> _edgeCurve(List<Point> pts, String? interpolate) {
   switch (interpolate) {
     case 'linear':
-      return [
-        MoveTo(pts.first),
-        for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-      ];
+      return polylinePath(pts);
     case 'step':
     case 'stepAfter':
       return _curveStep(pts, after: true);
@@ -3676,7 +3673,7 @@ List<PathCommand> _edgeCurve(List<Point> pts, String? interpolate) {
     case 'bumpY':
       return _curveCatmullRom(pts);
     default:
-      return _curveBasis(pts);
+      return curveBasis(pts);
   }
 }
 
@@ -3701,12 +3698,7 @@ List<PathCommand> _curveStep(List<Point> pts, {required bool after}) {
 
 /// Catmull-Rom spline passing through every point (tension 0).
 List<PathCommand> _curveCatmullRom(List<Point> pts) {
-  if (pts.length < 3) {
-    return [
-      MoveTo(pts.first),
-      for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-    ];
-  }
+  if (pts.length < 3) return polylinePath(pts);
   final cmds = <PathCommand>[MoveTo(pts.first)];
   for (var i = 0; i < pts.length - 1; i++) {
     final p0 = pts[i == 0 ? 0 : i - 1];
@@ -3721,27 +3713,6 @@ List<PathCommand> _curveCatmullRom(List<Point> pts) {
       ),
     );
   }
-  return cmds;
-}
-
-/// d3-shape curveBasis: cubic uniform B-spline with interpolated endpoints.
-List<PathCommand> _curveBasis(List<Point> pts) {
-  if (pts.isEmpty) return const [];
-  if (pts.length == 1) return [MoveTo(pts.first)];
-  if (pts.length == 2) return [MoveTo(pts[0]), LineTo(pts[1])];
-  final cmds = <PathCommand>[MoveTo(pts[0])];
-  cmds.add(
-    LineTo(Point((5 * pts[0].x + pts[1].x) / 6, (5 * pts[0].y + pts[1].y) / 6)),
-  );
-  for (var i = 2; i < pts.length; i++) {
-    cmds.add(_basisSegment(pts[i - 2], pts[i - 1], pts[i]));
-  }
-  final n = pts.length;
-  cmds.add(_basisSegment(pts[n - 2], pts[n - 1], pts[n - 1]));
-  // d3-shape repeats the final point twice when closing an open basis line.
-  // With all three control points equal the resulting cubic degenerates to the
-  // chord (both handles land on the endpoint), so emit that segment directly.
-  cmds.add(LineTo(pts[n - 1]));
   return cmds;
 }
 
@@ -3764,12 +3735,6 @@ List<Point> _softenBasisStart(List<Point> points) {
   softened[1] = points[1] + axis * (minimumProgress - progress);
   return softened;
 }
-
-CubicTo _basisSegment(Point p0, Point p1, Point p) => CubicTo(
-  Point((2 * p0.x + p1.x) / 3, (2 * p0.y + p1.y) / 3),
-  Point((p0.x + 2 * p1.x) / 3, (p0.y + 2 * p1.y) / 3),
-  Point((p0.x + 4 * p1.x + p.x) / 6, (p0.y + 4 * p1.y + p.y) / 6),
-);
 
 /// Returns the 50% arc-length point of the final emitted path.
 ///
@@ -3846,7 +3811,7 @@ CubicTo _basisSegment(Point p0, Point p1, Point p) => CubicTo(
   final lengths = <double>[];
   var total = 0.0;
   for (final segment in segments) {
-    final length = _distance(segment.$1, segment.$2);
+    final length = segment.$1.distanceTo(segment.$2);
     lengths.add(length);
     total += length;
   }
@@ -3866,14 +3831,14 @@ CubicTo _basisSegment(Point p0, Point p1, Point p) => CubicTo(
           segment.$1.x + (segment.$2.x - segment.$1.x) * t,
           segment.$1.y + (segment.$2.y - segment.$1.y) * t,
         ),
-        tangent: _direction(segment.$1, segment.$2),
+        tangent: direction(segment.$1, segment.$2),
       );
     }
     walked += length;
   }
   return (
     point: segments.last.$2,
-    tangent: _direction(segments.last.$1, segments.last.$2),
+    tangent: direction(segments.last.$1, segments.last.$2),
   );
 }
 
@@ -3891,7 +3856,7 @@ Point _nudgeEdgeLabel(
   );
   bool isClear(Point center) {
     final rect = labelRect(center);
-    return obstacles.every((obstacle) => !_rectsOverlap(rect, obstacle));
+    return obstacles.every((obstacle) => !rectsOverlap(rect, obstacle));
   }
 
   if (isClear(anchor)) return anchor;
@@ -3907,22 +3872,10 @@ Point _nudgeEdgeLabel(
   return anchor;
 }
 
-bool _rectsOverlap(Rect a, Rect b) =>
-    a.left < b.right &&
-    b.left < a.right &&
-    a.top < b.bottom &&
-    b.top < a.bottom;
-
 int _curveSampleCount(List<Point> controlPolygon) {
   var length = 0.0;
   for (var i = 1; i < controlPolygon.length; i++) {
-    length += _distance(controlPolygon[i - 1], controlPolygon[i]);
+    length += controlPolygon[i - 1].distanceTo(controlPolygon[i]);
   }
   return (length / 8).ceil().clamp(8, 64);
-}
-
-double _distance(Point a, Point b) {
-  final dx = b.x - a.x;
-  final dy = b.y - a.y;
-  return math.sqrt(dx * dx + dy * dy);
 }

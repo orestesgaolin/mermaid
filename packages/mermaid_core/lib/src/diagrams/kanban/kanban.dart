@@ -476,7 +476,7 @@ RenderScene layoutKanban(
   final width = config.sectionWidth;
   final padding = config.padding;
   final cardW = width - 1.5 * padding;
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: theme.fontSize,
   );
@@ -574,8 +574,8 @@ RenderScene layoutKanban(
           rx: 5,
           ry: 5,
         ),
-        fill: Fill(fill),
-        stroke: Stroke(color: fill),
+        fill: SceneFill(fill),
+        stroke: SceneStroke(color: fill),
       ),
     );
     // Section label starts at the section box top and is centered across it.
@@ -604,8 +604,8 @@ RenderScene layoutKanban(
       cardChildren.add(
         SceneShape(
           geometry: RectGeometry(cardRect, rx: 5, ry: 5),
-          fill: Fill(fillColor),
-          stroke: Stroke(
+          fill: SceneFill(fillColor),
+          stroke: SceneStroke(
             color: strokeColor,
             width: _styleWidth(card.styles['stroke-width']) ?? 1,
             dash: _styleDash(card.styles['stroke-dasharray']),
@@ -622,7 +622,7 @@ RenderScene layoutKanban(
         cardChildren.add(
           SceneShape(
             geometry: RectGeometry(Rect.fromLTWH(lineX - 2, y1, 4, y2 - y1)),
-            fill: Fill(priColor),
+            fill: SceneFill(priColor),
           ),
         );
       }
@@ -658,7 +658,7 @@ RenderScene layoutKanban(
           ),
           style: baseStyle,
           color: textColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
         ),
       );
 
@@ -675,7 +675,7 @@ RenderScene layoutKanban(
           ),
           style: baseStyle,
           color: textColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
           underline: config.ticketBaseUrl.isNotEmpty,
         );
         cardChildren.add(
@@ -708,7 +708,7 @@ RenderScene layoutKanban(
             ),
             style: baseStyle,
             color: textColor,
-            align: TextAlignH.right,
+            align: SceneTextAlign.right,
           ),
         );
       }

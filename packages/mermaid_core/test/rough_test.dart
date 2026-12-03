@@ -44,13 +44,13 @@ void main() {
       nodes: [
         const SceneShape(
           geometry: RectGeometry(Rect.fromLTWH(10, 10, 80, 40)),
-          fill: Fill(Color(0xffeeeeff)),
-          stroke: Stroke(color: Color(0xff333366)),
+          fill: SceneFill(Color(0xffeeeeff)),
+          stroke: SceneStroke(color: Color(0xff333366)),
         ),
         const SceneText(
           text: 'A',
           bounds: Rect.fromLTWH(20, 20, 20, 20),
-          style: TextStyleSpec(fontFamily: 'arial', fontSize: 12),
+          style: SceneTextStyle(fontFamily: 'arial', fontSize: 12),
           color: Color(0xff000000),
         ),
       ],
@@ -90,7 +90,7 @@ void main() {
               LineTo(Point(90, 70)),
               ClosePath(),
             ]),
-            fill: Fill(Color(0xff3366cc)),
+            fill: SceneFill(Color(0xff3366cc)),
           ),
         ],
       );
@@ -112,14 +112,14 @@ void main() {
           LineTo(const Point(10, 0)),
           const ClosePath(),
         ]),
-        fill: const Fill(Color(0xff000000)),
+        fill: const SceneFill(Color(0xff000000)),
       );
       final scene = RenderScene(
         size: const Size(40, 20),
         nodes: [
           const SceneShape(
             geometry: RectGeometry(Rect.fromLTWH(0, 0, 40, 20)),
-            fill: Fill(Color(0xffeeeeff)),
+            fill: SceneFill(Color(0xffeeeeff)),
           ),
           SceneGroup(id: mathSceneGroupId, children: [mathChild]),
         ],

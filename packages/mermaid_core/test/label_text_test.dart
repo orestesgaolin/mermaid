@@ -3,6 +3,9 @@
 library;
 
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/flowchart/flow_parser.dart';
+import 'package:mermaid_core/src/diagrams/state/state_parser.dart';
+import 'package:mermaid_core/src/text/label_text.dart';
 import 'package:test/test.dart';
 
 const _renderer = Mermaid(measurer: ApproximateTextMeasurer());

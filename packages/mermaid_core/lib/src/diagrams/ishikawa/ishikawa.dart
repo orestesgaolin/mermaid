@@ -129,12 +129,12 @@ RenderScene layoutIshikawa(
 }) {
   final root = d.root;
   final fontSize = theme.fontSize == 0 ? _fontSizeDefault : theme.fontSize;
-  final labelStyle = TextStyleSpec(
+  final labelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: fontSize,
   );
   // Head label is font-weight 600, 14px (upstream `.ishikawa-head-label`).
-  final headStyle = TextStyleSpec(
+  final headStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: 14,
     fontWeight: 600,
@@ -143,7 +143,6 @@ RenderScene layoutIshikawa(
   final ctx = _LayoutContext(
     measurer: measurer,
     theme: theme,
-    fontSize: fontSize,
     labelStyle: labelStyle,
     headStyle: headStyle,
     diagramPadding: config.diagramPadding,
@@ -175,7 +174,7 @@ RenderScene layoutIshikawa(
           MoveTo(Point(spineX, spineY)),
           LineTo(Point(spineX, spineY)),
         ]),
-        stroke: Stroke(color: theme.lineColor, width: 2),
+        stroke: SceneStroke(color: theme.lineColor, width: 2),
       ),
     );
     return ctx.finish();
@@ -237,7 +236,7 @@ RenderScene layoutIshikawa(
         MoveTo(Point(spineLeft, spineY)),
         LineTo(Point(0, spineY)),
       ]),
-      stroke: Stroke(color: theme.lineColor, width: 2),
+      stroke: SceneStroke(color: theme.lineColor, width: 2),
     ),
   );
 
@@ -346,7 +345,6 @@ class _LayoutContext {
   _LayoutContext({
     required this.measurer,
     required this.theme,
-    required this.fontSize,
     required this.labelStyle,
     required this.headStyle,
     required this.diagramPadding,
@@ -354,9 +352,8 @@ class _LayoutContext {
 
   final TextMeasurer measurer;
   final MermaidTheme theme;
-  final double fontSize;
-  final TextStyleSpec labelStyle;
-  final TextStyleSpec headStyle;
+  final SceneTextStyle labelStyle;
+  final SceneTextStyle headStyle;
   final double diagramPadding;
 
   final nodes = <SceneNode>[];
@@ -388,7 +385,7 @@ class _LayoutContext {
   /// Splits [text] into its rendered lines and measures the resulting block.
   /// The result feeds both the geometry that surrounds a label (head wedge,
   /// cause box) and [_drawMultilineText], so a label is only measured once.
-  _MeasuredText _measureMultiline(String text, TextStyleSpec style) {
+  _MeasuredText _measureMultiline(String text, SceneTextStyle style) {
     final lines = _splitLines(text);
     var w = 0.0;
     for (final line in lines) {
@@ -420,13 +417,13 @@ class _LayoutContext {
           QuadTo(Point(x + w * 2.4, y), Point(x, y - h / 2)),
           const ClosePath(),
         ]),
-        fill: Fill(theme.mainBkg),
-        stroke: Stroke(color: theme.lineColor, width: 2),
+        fill: SceneFill(theme.mainBkg),
+        stroke: SceneStroke(color: theme.lineColor, width: 2),
       ),
     );
     // Label horizontally centered within the head wedge body.
     final labelCx = x + w / 2 + 3;
-    _drawMultilineText(tb, labelCx, y, headStyle, TextAlignH.center);
+    _drawMultilineText(tb, labelCx, y, headStyle, SceneTextAlign.center);
 
     _headEnd = nodes.length;
   }
@@ -455,7 +452,7 @@ class _LayoutContext {
           MoveTo(Point(startX, startY)),
           LineTo(Point(endX, endY)),
         ]),
-        stroke: Stroke(color: theme.lineColor, width: 2),
+        stroke: SceneStroke(color: theme.lineColor, width: 2),
       ),
     );
     // Arrow points back toward the spine origin (marker-start).
@@ -513,7 +510,7 @@ class _LayoutContext {
               MoveTo(Point(bx0, y)),
               LineTo(Point(bx1, y)),
             ]),
-            stroke: Stroke(color: theme.lineColor, width: 1),
+            stroke: SceneStroke(color: theme.lineColor, width: 1),
           ),
         );
         _drawArrow(bx0, y, 1, 0, 1);
@@ -537,7 +534,7 @@ class _LayoutContext {
               MoveTo(Point(bx0, by0)),
               LineTo(Point(bx1, y)),
             ]),
-            stroke: Stroke(color: theme.lineColor, width: 1),
+            stroke: SceneStroke(color: theme.lineColor, width: 1),
           ),
         );
         _drawArrow(bx0, by0, bx0 - bx1, by0 - y, 1);
@@ -579,14 +576,14 @@ class _LayoutContext {
     nodes.add(
       SceneShape(
         geometry: RectGeometry(boxRect),
-        fill: Fill(theme.mainBkg),
-        stroke: Stroke(color: theme.lineColor, width: 2),
+        fill: SceneFill(theme.mainBkg),
+        stroke: SceneStroke(color: theme.lineColor, width: 2),
       ),
     );
     // Upstream anchors every `dominant-baseline: middle` label on its own
     // point, so the text block is centred on (x, cy) exactly like the head and
     // the `align` sub-labels.
-    _drawMultilineText(label, x, cy, labelStyle, TextAlignH.center);
+    _drawMultilineText(label, x, cy, labelStyle, SceneTextAlign.center);
     return boxRect.left;
   }
 
@@ -616,7 +613,7 @@ class _LayoutContext {
         bounds: bounds,
         style: labelStyle,
         color: theme.textColor,
-        align: TextAlignH.right,
+        align: SceneTextAlign.right,
       ),
     );
     return bounds.left;
@@ -627,8 +624,8 @@ class _LayoutContext {
     _MeasuredText label,
     double cx,
     double cy,
-    TextStyleSpec style,
-    TextAlignH align,
+    SceneTextStyle style,
+    SceneTextAlign align,
   ) {
     nodes.add(
       SceneText(
@@ -667,8 +664,8 @@ class _LayoutContext {
           Point(x - ux * s * 2 + px, y - uy * s * 2 + py),
           Point(x - ux * s * 2 - px, y - uy * s * 2 - py),
         ]),
-        fill: Fill(theme.lineColor),
-        stroke: Stroke(color: theme.lineColor, width: 1),
+        fill: SceneFill(theme.lineColor),
+        stroke: SceneStroke(color: theme.lineColor, width: 1),
       ),
     );
   }

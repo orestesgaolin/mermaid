@@ -18,7 +18,7 @@ import 'package:mermaid_core/src/theme/theme.dart';
 import 'package:test/test.dart';
 
 const measurer = ApproximateTextMeasurer();
-const style = TextStyleSpec(fontFamily: 'arial', fontSize: 16);
+const style = SceneTextStyle(fontFamily: 'arial', fontSize: 16);
 const black = Color(0xff000000);
 
 List<SceneShape> shapes(MathLayout ml) =>

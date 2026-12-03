@@ -5,6 +5,8 @@ library;
 import 'support/scene.dart';
 
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/class_diagram/class_layout.dart';
+import 'package:mermaid_core/src/diagrams/class_diagram/class_parser.dart';
 import 'package:test/test.dart';
 
 RenderScene _neo(String body) => layoutClassDiagram(

@@ -218,8 +218,9 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
       void visit(List<LNode> layer) {
         for (final node in layer) {
           final nested = data[node.nestedGraph];
-          if (nested == null || nested.bottomUp || nested.order.isEmpty)
+          if (nested == null || nested.bottomUp || nested.order.isEmpty) {
             continue;
+          }
           final start = _firstIndex(forward, nested.order.length);
           final outer = nested.order[start];
           if (outer.isNotEmpty && outer.first.type == NodeType.externalPort) {
@@ -319,7 +320,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     }
   }
 
-  /// Builds the [layer][position] working matrix from the graph's layers.
+  /// Builds the `[layer][position]` working matrix from the graph's layers.
   List<List<LNode>> _buildOrder(List<Layer> layers) {
     return [for (final layer in layers) List<LNode>.from(layer.nodes)];
   }
@@ -352,7 +353,7 @@ class LayerSweepCrossingMinimizer implements ILayoutProcessor {
     return count;
   }
 
-  /// Allocate a [BarycenterState] for every node, indexed by [layer][node].
+  /// Allocate a [BarycenterState] for every node, indexed by `[layer][node]`.
   List<List<BarycenterState>> _initBarycenterState(List<List<LNode>> order) {
     return [
       for (final layer in order)
@@ -433,7 +434,7 @@ class _BarycenterHeuristic {
   /// perturbation and first-layer randomization.
   final JavaRandom random;
 
-  /// Per-layer per-node barycenter state; indexed [layer][node.id].
+  /// Per-layer per-node barycenter state; indexed `[layer][node.id]`.
   final List<List<BarycenterState>> bary;
 
   /// Selected model-order preprocessing strategy.
@@ -517,8 +518,9 @@ class _AllCrossingsCounter {
       for (final node in initialOrder[l]) {
         for (final p in node.ports) {
           if (p.degree > 1 && p.side == PortSide.east) _hyperedges[l] = true;
-          if (p.degree > 1 && p.side == PortSide.west && l > 0)
+          if (p.degree > 1 && p.side == PortSide.west && l > 0) {
             _hyperedges[l - 1] = true;
+          }
         }
         if (node.type == NodeType.northSouthPort) {
           _hasNorthSouthPorts[l] = true;

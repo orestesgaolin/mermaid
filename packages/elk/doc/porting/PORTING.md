@@ -4,6 +4,8 @@ The package targets Mermaid’s layered layout with orthogonal routing. Test exp
 
 ## Pipeline
 
+Implementation files are in `lib/src/layered/`.
+
 | Stage | Implementation | Current behavior |
 | --- | --- | --- |
 | Graph/model and builder | `lgraph.dart`, `property.dart`, `elk_layered_engine.dart` | Public JSON graph, nested scopes, direction transforms, recursive layout and extraction |
@@ -25,7 +27,7 @@ Paths below are relative to `packages/elk/` unless they name a phase file above.
 | Nested directions | Each child graph can override its parent's direction; descendant geometry, ports, labels, junctions and cross-boundary segments are converted bottom-up into the parent frame | `test/nested_direction_test.dart`, #62 |
 | Output bounds | Root and compound extents come from the final ELK graph size and offset | `test/bounds_geometry_test.dart`, #68 |
 | Ports | Four explicit sides, spaced N/S anchors, fixed-side preservation, fixed cross-boundary ports; configurable surrounding top/bottom spacing | `test/elk_ports_test.dart`, #51 |
-| Labels | Edge center/head/tail roles, explicit sides and thickness clearance; node labels, outside port labels, direction-aware coordinates | [Label contract](../../../LABELS.md), `test/elk_labels_test.dart`, #52 |
+| Labels | Edge center/head/tail roles, graph-level side selection and thickness clearance; node labels, outside port labels, direction-aware coordinates | [Label contract](../../LABELS.md), `test/elk_labels_test.dart`, #52 |
 | Self-loops and sizing | Explicit side pairs, per-side loop spacing, content sizing constraints and BK edge straightening | `test/issue54_selfloop_routing_test.dart`, #54 |
 | BK fixed alignment | Dart and ELK JSON options select single-pass or balanced BK compaction; NONE remains the default | `test/fixed_alignment_test.dart`, #66 |
 | Advanced constraints and hyperedges | Weighted successor blocks and barycenter associates; shared-port branch expansion, critical segment splitting and junction output | `test/issue53_hyperedge_routing_test.dart`, #53 |

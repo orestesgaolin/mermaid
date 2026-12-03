@@ -587,7 +587,7 @@ class C4Config {
     );
   }
 
-  TextStyleSpec font(String prefix, {required double defaultSize}) {
+  SceneTextStyle font(String prefix, {required double defaultSize}) {
     final rawSize = values['${prefix}FontSize'];
     final parsedSize = switch (rawSize) {
       num value when value.isFinite => value.toDouble(),
@@ -602,7 +602,7 @@ class C4Config {
       String value => int.tryParse(value),
       _ => null,
     };
-    return TextStyleSpec(
+    return SceneTextStyle(
       fontFamily: stringValue(
         values,
         '${prefix}FontFamily',
@@ -646,12 +646,12 @@ RenderScene layoutC4Diagram(
   const pad = 12.0;
   // Stereotype line: fontSize-2, italic. Label: bold, fontSize+2. Techn line:
   // italic fontSize. Descr (personFont): normal fontSize.
-  TextStyleSpec derived(
-    TextStyleSpec base, {
+  SceneTextStyle derived(
+    SceneTextStyle base, {
     double sizeDelta = 0,
     int? weight,
     bool italic = false,
-  }) => TextStyleSpec(
+  }) => SceneTextStyle(
     fontFamily: base.fontFamily,
     fontSize: math.max(0, base.fontSize + sizeDelta),
     fontWeight: weight ?? base.fontWeight,
@@ -660,7 +660,7 @@ RenderScene layoutC4Diagram(
   final relStyle = config.font('message', defaultSize: 12);
   final technStyle = derived(relStyle, italic: true);
   final boundaryBase = config.font('boundary', defaultSize: 14);
-  final boundaryLabelStyle = TextStyleSpec(
+  final boundaryLabelStyle = SceneTextStyle(
     fontFamily: boundaryBase.fontFamily,
     fontSize: boundaryBase.fontSize + 2,
     fontWeight: 700,
@@ -916,8 +916,8 @@ RenderScene layoutC4Diagram(
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect, rx: 2.5, ry: 2.5),
-        fill: b.bgColor != null ? Fill(b.bgColor!) : null,
-        stroke: Stroke(
+        fill: b.bgColor != null ? SceneFill(b.bgColor!) : null,
+        stroke: SceneStroke(
           color: borderColor,
           dash: b.isNode ? null : const [7, 7],
         ),
@@ -1066,7 +1066,7 @@ RenderScene layoutC4Diagram(
     final children = <SceneNode>[
       SceneShape(
         geometry: PathGeometry([MoveTo(start), LineTo(end)]),
-        stroke: Stroke(color: lineCol, width: 1),
+        stroke: SceneStroke(color: lineCol, width: 1),
       ),
     ];
     // End arrowhead unless Rel_Back.
@@ -1078,7 +1078,7 @@ RenderScene layoutC4Diagram(
             tip - dir * 10 + perp * 4.5,
             tip - dir * 10 - perp * 4.5,
           ]),
-          fill: Fill(lineCol),
+          fill: SceneFill(lineCol),
         ),
       );
     }
@@ -1093,7 +1093,7 @@ RenderScene layoutC4Diagram(
             start - sdir * 10 + sperp * 4.5,
             start - sdir * 10 - sperp * 4.5,
           ]),
-          fill: Fill(lineCol),
+          fill: SceneFill(lineCol),
         ),
       );
     }
@@ -1307,30 +1307,30 @@ RenderScene layoutC4Diagram(
         children.add(
           SceneShape(
             geometry: _cylinderBodyPath(rect),
-            fill: Fill(fill),
-            stroke: Stroke(color: border, width: 0.5),
+            fill: SceneFill(fill),
+            stroke: SceneStroke(color: border, width: 0.5),
           ),
         );
         children.add(
           SceneShape(
             geometry: _cylinderTopSeamPath(rect),
-            stroke: Stroke(color: border, width: 0.5),
+            stroke: SceneStroke(color: border, width: 0.5),
           ),
         );
       case C4Kind.queue:
         children.add(
           SceneShape(
             geometry: _queuePath(rect),
-            fill: Fill(fill),
-            stroke: Stroke(color: border, width: 0.5),
+            fill: SceneFill(fill),
+            stroke: SceneStroke(color: border, width: 0.5),
           ),
         );
       default:
         children.add(
           SceneShape(
             geometry: RectGeometry(rect, rx: 2.5, ry: 2.5),
-            fill: Fill(fill),
-            stroke: Stroke(color: border, width: 0.5),
+            fill: SceneFill(fill),
+            stroke: SceneStroke(color: border, width: 0.5),
           ),
         );
     }
@@ -1360,13 +1360,13 @@ RenderScene layoutC4Diagram(
       children.add(
         SceneShape(
           geometry: CircleGeometry(Point(cx, headCy), headR),
-          fill: Fill(labelColor),
+          fill: SceneFill(labelColor),
         ),
       );
       children.add(
         SceneShape(
           geometry: _shouldersPath(cx, headCy + headR + 2, 22, 16),
-          fill: Fill(labelColor),
+          fill: SceneFill(labelColor),
         ),
       );
       y += 48;
@@ -1433,7 +1433,7 @@ RenderScene layoutC4Diagram(
   var bounds = sceneBounds(nodes) ?? const Rect.fromLTWH(0, 0, 100, 60);
   final title = diagram.title;
   if (title != null && title.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: theme.fontSize * 1.15,
       fontWeight: 700,

@@ -64,7 +64,7 @@
 6. Parse `showLegend` (default true) in `parseRadar`; gate the legend block in `layoutRadar`.
 7. In `layoutRadar` curve loop, `continue` when `cu.values.length != n` instead of padding.
 8. In `layoutRadar`, clamp each value to `[chart.min, chart.max]` before computing frac (match `relativeRadius`).
-9. In `layoutRadar` axis-label block, compute cos/sin and set `TextAlignH` (start/end/middle) and vertical baseline by sign; use factor 1.05 + 4px outward pad.
+9. In `layoutRadar` axis-label block, compute cos/sin and set `SceneTextAlign` (start/end/middle) and vertical baseline by sign; use factor 1.05 + 4px outward pad.
 10. In `layoutRadar`, set graticule stroke/fill to `#DEDEDE` (fill-opacity 0.3, width 1) and axis spokes to `theme.lineColor` width 2.
 11. Change `_closedCurve` tension constant from `1/6` to `0.17` (or a configurable `curveTension`).
 12. Change curve fill opacity from `0.4` to `0.5` in `layoutRadar`.

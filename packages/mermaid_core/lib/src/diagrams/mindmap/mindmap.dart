@@ -489,7 +489,7 @@ RenderScene layoutMindmap(
       : config.layoutAlgorithm;
   final treeLayout = algorithm == 'elk' || algorithm == 'tidy-tree';
   const siblingGap = 14.0;
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: theme.fontSize,
   );
@@ -690,7 +690,7 @@ RenderScene layoutMindmap(
               MoveTo(route.first),
               for (final pt in route.skip(1)) LineTo(pt),
             ]),
-            stroke: Stroke(color: cp.color, width: width),
+            stroke: SceneStroke(color: cp.color, width: width),
           ),
         );
       } else {
@@ -700,7 +700,7 @@ RenderScene layoutMindmap(
         nodes.add(
           SceneShape(
             geometry: PathGeometry([MoveTo(p.center), LineTo(cp.center)]),
-            stroke: Stroke(color: cp.color, width: width),
+            stroke: SceneStroke(color: cp.color, width: width),
           ),
         );
       }
@@ -746,13 +746,15 @@ RenderScene layoutMindmap(
                   ? theme.gitBranchLabel0
                   : _sectionTextColor(theme, p.section)));
     final children = <SceneNode>[];
-    final nodeStroke = stroke != null ? Stroke(color: stroke, width: 2) : null;
+    final nodeStroke = stroke != null
+        ? SceneStroke(color: stroke, width: 2)
+        : null;
     switch (n.shape) {
       case MindmapShape.circle:
         children.add(
           SceneShape(
             geometry: CircleGeometry(p.center, p.size.width / 2),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -760,7 +762,7 @@ RenderScene layoutMindmap(
         children.add(
           SceneShape(
             geometry: RectGeometry(rect),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -777,7 +779,7 @@ RenderScene layoutMindmap(
               pt(m, h),
               pt(0, h / 2),
             ]),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -785,7 +787,7 @@ RenderScene layoutMindmap(
         children.add(
           SceneShape(
             geometry: PathGeometry(_cloudPath(pt, w, h)),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -793,7 +795,7 @@ RenderScene layoutMindmap(
         children.add(
           SceneShape(
             geometry: PathGeometry(_bangPath(pt, w, h)),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -802,7 +804,7 @@ RenderScene layoutMindmap(
         children.add(
           SceneShape(
             geometry: RectGeometry(rect, rx: 20, ry: 20),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -823,7 +825,7 @@ RenderScene layoutMindmap(
               LineTo(pt(0, h)),
               const ClosePath(),
             ]),
-            fill: Fill(fill),
+            fill: SceneFill(fill),
             stroke: nodeStroke,
           ),
         );
@@ -833,7 +835,7 @@ RenderScene layoutMindmap(
         children.add(
           SceneShape(
             geometry: PathGeometry([MoveTo(pt(0, h)), LineTo(pt(w, h))]),
-            stroke: Stroke(color: lineColor, width: 3),
+            stroke: SceneStroke(color: lineColor, width: 3),
           ),
         );
     }

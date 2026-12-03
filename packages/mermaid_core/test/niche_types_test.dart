@@ -24,7 +24,7 @@ class _TallLineMeasurer implements TextMeasurer {
   const _TallLineMeasurer();
 
   @override
-  Size measure(String text, TextStyleSpec style, {double? maxWidth}) {
+  Size measure(String text, SceneTextStyle style, {double? maxWidth}) {
     final s = const ApproximateTextMeasurer().measure(
       text,
       style,
