@@ -228,7 +228,7 @@ class _ResolvedText {
 
 class _SequenceLayout {
   _SequenceLayout(this.diagram, this.measurer, this.theme, this.config)
-    : baseStyle = TextStyleSpec(
+    : baseStyle = SceneTextStyle(
         fontFamily: theme.fontFamily,
         // mermaid.js 12 sets every sequence text to 16px inline, whatever the
         // root font size of the `redux-color` theme (14px) is.
@@ -239,19 +239,19 @@ class _SequenceLayout {
   final TextMeasurer measurer;
   final MermaidTheme theme;
   final SequenceConfig config;
-  final TextStyleSpec baseStyle;
+  final SceneTextStyle baseStyle;
 
-  TextStyleSpec get actorStyle => baseStyle.copyWith(
+  SceneTextStyle get actorStyle => baseStyle.copyWith(
     fontFamily: config.actorFontFamily,
     fontSize: config.actorFontSize,
     fontWeight: config.actorFontWeight,
   );
-  TextStyleSpec get noteStyle => baseStyle.copyWith(
+  SceneTextStyle get noteStyle => baseStyle.copyWith(
     fontFamily: config.noteFontFamily,
     fontSize: config.noteFontSize,
     fontWeight: config.noteFontWeight,
   );
-  TextStyleSpec get messageStyle => baseStyle.copyWith(
+  SceneTextStyle get messageStyle => baseStyle.copyWith(
     fontFamily: config.messageFontFamily,
     fontSize: config.messageFontSize,
     fontWeight: config.messageFontWeight,
@@ -408,11 +408,11 @@ class _SequenceLayout {
           geometry: RectGeometry(
             Rect.fromLTWH(left, startY, _activationWidth, endY - startY),
           ),
-          fill: Fill(
+          fill: SceneFill(
             paletteBackground(theme, columns[id]!.slot) ??
                 theme.activationBkgColor,
           ),
-          stroke: Stroke(
+          stroke: SceneStroke(
             color:
                 paletteBorder(theme, columns[id]!.slot) ??
                 theme.activationBorderColor,
@@ -446,7 +446,7 @@ class _SequenceLayout {
               bottomBoxTop - top + _boxMargin,
             ),
           ),
-          fill: Fill(
+          fill: SceneFill(
             (box.color != null ? Color.tryParse(box.color!) : null) ??
                 const Color(0x00000000),
           ),
@@ -481,7 +481,10 @@ class _SequenceLayout {
             LineTo(Point(col.x, bottom)),
           ]),
           // Under `neo` the unscoped CSS `line{stroke-width:2px}` wins.
-          stroke: Stroke(color: theme.actorLineColor, width: _neo ? 2 : 0.5),
+          stroke: SceneStroke(
+            color: theme.actorLineColor,
+            width: _neo ? 2 : 0.5,
+          ),
         ),
       );
       // Top box: at the create point for created participants, else the top.
@@ -502,7 +505,7 @@ class _SequenceLayout {
               MoveTo(Point(col.x + d, yy - d)),
               LineTo(Point(col.x - d, yy + d)),
             ]),
-            stroke: Stroke(color: theme.actorLineColor, width: 2),
+            stroke: SceneStroke(color: theme.actorLineColor, width: 2),
           ),
         );
       }
@@ -733,12 +736,12 @@ class _SequenceLayout {
             MoveTo(Point(cx, top + 45)),
             LineTo(Point(cx + halfArm - 2, top + 60)),
           ]),
-          stroke: Stroke(color: theme.actorBorder, width: 2),
+          stroke: SceneStroke(color: theme.actorBorder, width: 2),
         ),
         SceneShape(
           geometry: CircleGeometry(Point(cx, top + 10), 15),
-          stroke: Stroke(color: theme.actorBorder, width: 2),
-          fill: Fill(theme.actorBkg),
+          stroke: SceneStroke(color: theme.actorBorder, width: 2),
+          fill: SceneFill(theme.actorBkg),
         ),
         SceneText(
           text: p.label,
@@ -757,8 +760,11 @@ class _SequenceLayout {
       children.addAll([
         SceneShape(
           geometry: RectGeometry(rect, rx: radius, ry: radius),
-          fill: Fill(paletteBackground(theme, col.slot) ?? theme.actorBkg),
-          stroke: Stroke(color: border, width: _neo ? theme.strokeWidth : 1),
+          fill: SceneFill(paletteBackground(theme, col.slot) ?? theme.actorBkg),
+          stroke: SceneStroke(
+            color: border,
+            width: _neo ? theme.strokeWidth : 1,
+          ),
           shadow: neoNodeShadow(theme),
         ),
         SceneText(
@@ -850,11 +856,11 @@ class _SequenceLayout {
         (_neo ? paletteBackground(theme, col.slot) : null) ?? theme.actorBkg;
     // `.actor` shapes take the theme stroke width (1 classic, 2 neo); the
     // `.actor-man` glyphs and every `line` take 2px.
-    final actorStroke = Stroke(
+    final actorStroke = SceneStroke(
       color: border,
       width: _neo ? theme.strokeWidth : 1,
     );
-    final manStroke = Stroke(color: border, width: 2);
+    final manStroke = SceneStroke(color: border, width: 2);
     final shadow = neoNodeShadow(theme);
     final bands = _neo ? _neoBands(col, top, isBottom: isBottom) : null;
     SceneText label(double centerX, double centerY) => SceneText(
@@ -885,7 +891,7 @@ class _SequenceLayout {
           ),
           SceneShape(
             geometry: CircleGeometry(Point(cx, cy), r),
-            fill: Fill(background),
+            fill: SceneFill(background),
             stroke: manStroke,
             shadow: shadow,
           ),
@@ -912,7 +918,7 @@ class _SequenceLayout {
         return [
           SceneShape(
             geometry: CircleGeometry(Point(cx, cy), r),
-            fill: Fill(background),
+            fill: SceneFill(background),
             stroke: manStroke,
             shadow: shadow,
           ),
@@ -923,8 +929,8 @@ class _SequenceLayout {
               marker(8.8, 5.6),
               marker(7.2, 0.8),
             ]),
-            fill: Fill(background),
-            stroke: Stroke(color: border, width: 2.4),
+            fill: SceneFill(background),
+            stroke: SceneStroke(color: border, width: 2.4),
           ),
           label(cx, bands?.labelCenter ?? top + (isBottom ? 69 : 66.5)),
         ];
@@ -936,7 +942,7 @@ class _SequenceLayout {
         return [
           SceneShape(
             geometry: CircleGeometry(Point(cx, cy), r),
-            fill: Fill(background),
+            fill: SceneFill(background),
             stroke: actorStroke,
             shadow: shadow,
           ),
@@ -945,7 +951,7 @@ class _SequenceLayout {
               MoveTo(Point(cx - r, cy + r)),
               LineTo(Point(cx + r, cy + r)),
             ]),
-            stroke: Stroke(color: border, width: 2),
+            stroke: SceneStroke(color: border, width: 2),
             shadow: shadow,
           ),
           label(cx, bands?.labelCenter ?? top + (isBottom ? 69 : 68.5)),
@@ -969,13 +975,13 @@ class _SequenceLayout {
               ..._ellipseArc(topCenter, rx, ry, 0, -math.pi),
               const ClosePath(),
             ]),
-            fill: Fill(background),
+            fill: SceneFill(background),
             stroke: actorStroke,
             shadow: shadow,
           ),
           SceneShape(
             geometry: EllipseGeometry(topCenter, rx, ry),
-            fill: Fill(background),
+            fill: SceneFill(background),
             stroke: actorStroke,
           ),
           label(cx, bands?.labelCenter ?? top + (isBottom ? 70 : 67.5)),
@@ -991,7 +997,7 @@ class _SequenceLayout {
               geometry: RectGeometry(
                 Rect.fromLTWH(left + dx, top - dx, col.boxWidth, h),
               ),
-              fill: Fill(background),
+              fill: SceneFill(background),
               stroke: actorStroke,
               shadow: shadow,
             ),
@@ -1027,7 +1033,7 @@ class _SequenceLayout {
               ),
               const ClosePath(),
             ]),
-            fill: Fill(background),
+            fill: SceneFill(background),
             stroke: actorStroke,
             shadow: shadow,
           ),
@@ -1100,7 +1106,7 @@ class _SequenceLayout {
     final cx = col.x;
     double at(double classicY) => top + (classicY + 5) * scale;
     const halfArm = 18 * scale;
-    final stroke = Stroke(color: border, width: theme.strokeWidth);
+    final stroke = SceneStroke(color: border, width: theme.strokeWidth);
     final label = measurer.measure(
       col.participant.label,
       actorStyle.copyWith(lineHeight: _neoBandLineHeight),
@@ -1125,7 +1131,7 @@ class _SequenceLayout {
       SceneShape(
         geometry: CircleGeometry(Point(cx, at(10)), 15 * scale),
         stroke: stroke,
-        fill: Fill(theme.actorBkg),
+        fill: SceneFill(theme.actorBkg),
       ),
       SceneText(
         text: col.participant.label,
@@ -1214,7 +1220,7 @@ class _SequenceLayout {
           MoveTo(Point(lineStart, y)),
           LineTo(Point(x2, y)),
         ]),
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: theme.signalColor,
           width: 1.5,
           dash: msg.arrow.dotted ? _messageDash : null,
@@ -1311,7 +1317,7 @@ class _SequenceLayout {
                   ),
                 ],
         ),
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: theme.signalColor,
           width: 1.5,
           dash: msg.arrow.dotted ? _messageDash : null,
@@ -1357,7 +1363,7 @@ class _SequenceLayout {
         return [
           SceneShape(
             geometry: PolygonGeometry([tip, base + perp * 5, base - perp * 5]),
-            fill: Fill(_headColor),
+            fill: SceneFill(_headColor),
           ),
         ];
       case SeqArrow.solidPoint || SeqArrow.dottedPoint:
@@ -1369,7 +1375,7 @@ class _SequenceLayout {
               LineTo(tip),
               LineTo(base - perp * 5),
             ]),
-            stroke: Stroke(color: _headColor, width: 1.5),
+            stroke: SceneStroke(color: _headColor, width: 1.5),
           ),
         ];
       case SeqArrow.solidCross || SeqArrow.dottedCross:
@@ -1385,7 +1391,7 @@ class _SequenceLayout {
               MoveTo(c - d2),
               LineTo(c + d2),
             ]),
-            stroke: Stroke(color: _headColor, width: 1.8),
+            stroke: SceneStroke(color: _headColor, width: 1.8),
           ),
         ];
       case SeqArrow.solidOpen || SeqArrow.dottedOpen:
@@ -1407,7 +1413,7 @@ class _SequenceLayout {
       return [
         SceneShape(
           geometry: CircleGeometry(center, 12),
-          fill: Fill(theme.signalColor),
+          fill: SceneFill(theme.signalColor),
         ),
         SceneText(
           text: text,
@@ -1425,7 +1431,7 @@ class _SequenceLayout {
     return [
       SceneShape(
         geometry: CircleGeometry(center, math.max(8, size.width / 2 + 3)),
-        fill: Fill(theme.lineColor),
+        fill: SceneFill(theme.lineColor),
       ),
       SceneText(
         text: text,
@@ -1508,8 +1514,8 @@ class _SequenceLayout {
         children: [
           SceneShape(
             geometry: RectGeometry(Rect.fromLTWH(left, y, width, h)),
-            fill: Fill(theme.noteBkgColor),
-            stroke: Stroke(color: theme.noteBorderColor),
+            fill: SceneFill(theme.noteBkgColor),
+            stroke: SceneStroke(color: theme.noteBorderColor),
           ),
           SceneText(
             text: text.text,
@@ -1528,9 +1534,9 @@ class _SequenceLayout {
             style: noteStyle,
             color: theme.noteTextColor,
             align: switch (config.noteAlign) {
-              'left' => TextAlignH.left,
-              'right' => TextAlignH.right,
-              _ => TextAlignH.center,
+              'left' => SceneTextAlign.left,
+              'right' => SceneTextAlign.right,
+              _ => SceneTextAlign.center,
             },
           ),
         ],
@@ -1561,7 +1567,7 @@ class _SequenceLayout {
           Color.tryParse(frame.start.color ?? '') ?? const Color(0x11888888);
       rectBackgrounds.add((
         sourceOrder: frame.sourceOrder,
-        node: SceneShape(geometry: RectGeometry(rect), fill: Fill(fill)),
+        node: SceneShape(geometry: RectGeometry(rect), fill: SceneFill(fill)),
       ));
       return;
     }
@@ -1594,7 +1600,7 @@ class _SequenceLayout {
           SceneShape(
             geometry: RectGeometry(rect),
             // Upstream .loopLine: stroke-width 2, dash 2,2, labelBoxBorderColor.
-            stroke: Stroke(
+            stroke: SceneStroke(
               color: theme.labelBoxBorderColor,
               width: 2,
               dash: const [2, 2],
@@ -1606,7 +1612,7 @@ class _SequenceLayout {
                 MoveTo(Point(rect.left, dy)),
                 LineTo(Point(rect.right, dy)),
               ]),
-              stroke: Stroke(
+              stroke: SceneStroke(
                 color: theme.labelBoxBorderColor,
                 width: 2,
                 dash: const [2, 2],
@@ -1629,8 +1635,8 @@ class _SequenceLayout {
           Point(rect.left + tabW - 8.4, rect.top + tabH),
           Point(rect.left, rect.top + tabH),
         ]),
-        fill: Fill(theme.labelBoxBkgColor),
-        stroke: Stroke(color: theme.labelBoxBorderColor),
+        fill: SceneFill(theme.labelBoxBkgColor),
+        stroke: SceneStroke(color: theme.labelBoxBorderColor),
       ),
       SceneText(
         text: keyword,
@@ -1649,7 +1655,7 @@ class _SequenceLayout {
               ),
         style: keywordStyle,
         color: theme.labelTextColor,
-        align: _neo ? TextAlignH.center : TextAlignH.left,
+        align: _neo ? SceneTextAlign.center : SceneTextAlign.left,
       ),
     ];
     // Block title (loopText): centered in the frame, shifted right by half the
@@ -1674,7 +1680,7 @@ class _SequenceLayout {
           ),
           style: baseStyle,
           color: theme.loopTextColor,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -1695,7 +1701,7 @@ class _SequenceLayout {
               rx: 2,
               ry: 2,
             ),
-            fill: Fill(theme.edgeLabelBackground),
+            fill: SceneFill(theme.edgeLabelBackground),
           ),
         );
       }
@@ -1710,7 +1716,7 @@ class _SequenceLayout {
           ),
           style: baseStyle,
           color: theme.loopTextColor,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -1731,7 +1737,7 @@ class _SequenceLayout {
   _ResolvedText _resolveWrappedText(
     String text,
     double maxWidth, [
-    TextStyleSpec? textStyle,
+    SceneTextStyle? textStyle,
   ]) {
     final style = textStyle ?? baseStyle;
     final lines = <String>[];

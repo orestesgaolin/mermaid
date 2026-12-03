@@ -15,8 +15,8 @@ import 'mermaid_diagram.dart';
 ///
 /// A controller can be attached to one view at a time. Commands return `false`
 /// when the controller is detached, disposed, the view has no usable layout,
-/// or [focusNode] cannot resolve the requested node. Each command waits until
-/// updated diagram layout has been reported, so a focus requested with a
+/// or [centerOnNode] cannot resolve the requested node. Each command waits
+/// until updated diagram layout has been reported, so a node centered with a
 /// source update uses the new scene rather than stale node bounds.
 ///
 /// The controller is a [ChangeNotifier]. [transformation] returns a cloned
@@ -40,17 +40,17 @@ class MermaidViewController extends ChangeNotifier {
   bool get isAttached => !_disposed && _binding != null;
 
   /// Fits the complete diagram inside the viewport.
-  Future<bool> fitAll({bool animate = true}) {
+  Future<bool> fit({bool animate = true}) {
     final binding = _binding;
     if (_disposed || binding == null) return Future.value(false);
-    return binding.fitAll(animate);
+    return binding.fit(animate);
   }
 
   /// Centres node [id], optionally changing to [zoom].
-  Future<bool> focusNode(String id, {double? zoom, bool animate = true}) {
+  Future<bool> centerOnNode(String id, {double? zoom, bool animate = true}) {
     final binding = _binding;
     if (_disposed || binding == null) return Future.value(false);
-    return binding.focusNode(id, zoom, animate);
+    return binding.centerOnNode(id, zoom, animate);
   }
 
   /// Releases listeners and prevents further attachment or commands.
@@ -93,13 +93,14 @@ class MermaidViewController extends ChangeNotifier {
 
 class _MermaidViewControllerBinding {
   _MermaidViewControllerBinding({
-    required this.fitAll,
-    required this.focusNode,
+    required this.fit,
+    required this.centerOnNode,
     required this.cancelPending,
   });
 
-  final Future<bool> Function(bool animate) fitAll;
-  final Future<bool> Function(String id, double? zoom, bool animate) focusNode;
+  final Future<bool> Function(bool animate) fit;
+  final Future<bool> Function(String id, double? zoom, bool animate)
+  centerOnNode;
   final VoidCallback cancelPending;
 }
 
@@ -111,6 +112,7 @@ class _MermaidViewControllerBinding {
 /// discrete pan, zoom, reset and a fullscreen popup. Wrap it in a bounded box
 /// (it fills its parent).
 class MermaidView extends StatefulWidget {
+  /// Creates an interactive viewer for [source].
   const MermaidView({
     super.key,
     required this.source,
@@ -133,7 +135,7 @@ class MermaidView extends StatefulWidget {
     this.maxScale = 8.0,
     this.zoomStep = 1.25,
     this.panStep = 64.0,
-    this.padding = 20.0,
+    this.fitPadding = 20.0,
     this.showControls = true,
     this.allowFullscreen = true,
     this.onRequestFullscreen,
@@ -143,7 +145,8 @@ class MermaidView extends StatefulWidget {
   /// Mermaid diagram source text.
   final String source;
 
-  /// Optional controller for fit, focus, and transformation observation.
+  /// Optional controller to fit the diagram, center a node, and observe the
+  /// transformation.
   ///
   /// Omitting it preserves the built-in pan, zoom, fit, and fullscreen
   /// behavior. One controller can be attached to only one view at a time.
@@ -163,13 +166,13 @@ class MermaidView extends StatefulWidget {
   final core.MermaidLayout layout;
 
   /// See [MermaidDiagram.errorBuilder].
-  final Widget Function(BuildContext context, Object error)? errorBuilder;
+  final MermaidErrorWidgetBuilder? errorBuilder;
 
   /// See [MermaidDiagram.keepLastGoodSceneOnError].
   final bool keepLastGoodSceneOnError;
 
   /// See [MermaidDiagram.onNodeTap].
-  final void Function(String id, String? link)? onNodeTap;
+  final MermaidNodeTapCallback? onNodeTap;
 
   /// See [MermaidDiagram.onNodeHover].
   final ValueChanged<String?>? onNodeHover;
@@ -184,7 +187,7 @@ class MermaidView extends StatefulWidget {
   final bool semanticNodes;
 
   /// See [MermaidDiagram.onEdgeTap].
-  final void Function(String fromId, String toId, int linkIndex)? onEdgeTap;
+  final MermaidEdgeTapCallback? onEdgeTap;
 
   /// See [MermaidDiagram.onSceneChanged].
   final ValueChanged<core.RenderScene>? onSceneChanged;
@@ -195,16 +198,20 @@ class MermaidView extends StatefulWidget {
   /// See [MermaidDiagram.linkPaintOverrides].
   final Map<int, core.FlowLinkPaintOverride> linkPaintOverrides;
 
-  /// Zoom bounds and the factor applied per zoom-button press.
+  /// Smallest scale the user can zoom out to.
   final double minScale;
+
+  /// Largest scale the user can zoom in to.
   final double maxScale;
+
+  /// Factor applied to the scale per zoom-button press.
   final double zoomStep;
 
   /// Pixels panned per arrow-button press (in viewport space).
   final double panStep;
 
-  /// Padding (px) left around the diagram when fitting it to the viewport.
-  final double padding;
+  /// Space (px) left around the diagram when fitting it to the viewport.
+  final double fitPadding;
 
   /// Whether to show the on-canvas control cluster.
   final bool showControls;
@@ -231,6 +238,8 @@ class MermaidView extends StatefulWidget {
   MermaidView _fullscreenCopy() => MermaidView(
     source: source,
     theme: theme,
+    appearance: appearance,
+    layout: layout,
     errorBuilder: errorBuilder,
     keepLastGoodSceneOnError: keepLastGoodSceneOnError,
     onNodeTap: onNodeTap,
@@ -246,7 +255,7 @@ class MermaidView extends StatefulWidget {
     maxScale: maxScale,
     zoomStep: zoomStep,
     panStep: panStep,
-    padding: padding,
+    fitPadding: fitPadding,
     showControls: showControls,
     allowFullscreen: false,
     backgroundColor: backgroundColor ?? Colors.white,
@@ -278,8 +287,8 @@ class _MermaidViewState extends State<MermaidView>
       duration: const Duration(milliseconds: 250),
     );
     _controllerBinding = _MermaidViewControllerBinding(
-      fitAll: _fitFromController,
-      focusNode: _focusNodeFromController,
+      fit: _fitFromController,
+      centerOnNode: _centerOnNodeFromController,
       cancelPending: _cancelExternalCommand,
     );
     _tc.addListener(_publishTransformation);
@@ -347,7 +356,7 @@ class _MermaidViewState extends State<MermaidView>
   Matrix4? _fitMatrix() {
     final cs = _childSize;
     if (cs == null || _viewport == Size.zero) return null;
-    final pad = widget.padding;
+    final pad = widget.fitPadding;
     final s = math
         .min(
           (_viewport.width - 2 * pad) / cs.width,
@@ -408,7 +417,11 @@ class _MermaidViewState extends State<MermaidView>
     });
   }
 
-  Future<bool> _focusNodeFromController(String id, double? zoom, bool animate) {
+  Future<bool> _centerOnNodeFromController(
+    String id,
+    double? zoom,
+    bool animate,
+  ) {
     if (zoom != null && (!zoom.isFinite || zoom <= 0)) {
       return Future.value(false);
     }
@@ -416,7 +429,7 @@ class _MermaidViewState extends State<MermaidView>
     return _afterLayout(() async {
       final bounds = _nodeBounds?[id];
       if (bounds == null || _viewport == Size.zero) return false;
-      // An explicit focus requested with a source update takes precedence over
+      // An explicit centering requested with a source update takes precedence over
       // the automatic fit scheduled for that same layout frame.
       _didFit = true;
       _fittedMatrix = null;
@@ -500,7 +513,7 @@ class _MermaidViewState extends State<MermaidView>
             Positioned(
               top: 8,
               right: 8,
-              child: _CtlButton(
+              child: _ControlButton(
                 icon: Icons.close,
                 tooltip: 'Close',
                 onTap: () => Navigator.of(ctx).pop(),
@@ -586,7 +599,7 @@ class _MermaidViewState extends State<MermaidView>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _CtlButton(
+            _ControlButton(
               icon: _interactive ? Icons.open_with : Icons.lock_outline,
               tooltip: _interactive ? 'Lock pan & zoom' : 'Enable pan & zoom',
               active: _interactive,
@@ -594,7 +607,7 @@ class _MermaidViewState extends State<MermaidView>
             ),
             if (widget.allowFullscreen) ...[
               const SizedBox(width: 6),
-              _CtlButton(
+              _ControlButton(
                 icon: Icons.open_in_full,
                 tooltip: 'Open in popup',
                 onTap: widget.onRequestFullscreen ?? _openFullscreen,
@@ -613,13 +626,13 @@ class _MermaidViewState extends State<MermaidView>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_up,
                   tooltip: 'Move view up',
                   onTap: () => _pan(0, widget.panStep),
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.add,
                   tooltip: 'Zoom in',
                   onTap: () => _zoom(widget.zoomStep),
@@ -630,19 +643,19 @@ class _MermaidViewState extends State<MermaidView>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_left,
                   tooltip: 'Move view left',
                   onTap: () => _pan(widget.panStep, 0),
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.center_focus_strong,
                   tooltip: 'Reset / centre',
                   onTap: _fit,
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_right,
                   tooltip: 'Move view right',
                   onTap: () => _pan(-widget.panStep, 0),
@@ -653,13 +666,13 @@ class _MermaidViewState extends State<MermaidView>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.keyboard_arrow_down,
                   tooltip: 'Move view down',
                   onTap: () => _pan(0, -widget.panStep),
                 ),
                 const SizedBox(width: 6),
-                _CtlButton(
+                _ControlButton(
                   icon: Icons.remove,
                   tooltip: 'Zoom out',
                   onTap: () => _zoom(1 / widget.zoomStep),
@@ -674,8 +687,8 @@ class _MermaidViewState extends State<MermaidView>
 }
 
 /// A small rounded control button used by [MermaidView].
-class _CtlButton extends StatelessWidget {
-  const _CtlButton({
+class _ControlButton extends StatelessWidget {
+  const _ControlButton({
     required this.icon,
     required this.onTap,
     this.tooltip,

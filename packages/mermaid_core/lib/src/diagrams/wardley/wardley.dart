@@ -560,16 +560,16 @@ RenderScene layoutWardley(
   final chartWidth = width - padding * 2;
   final chartHeight = height - padding * 2;
 
-  final axisStyle = TextStyleSpec(
+  final axisStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: axisFontSize,
     fontWeight: 700,
   );
-  final stageStyle = TextStyleSpec(
+  final stageStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: axisFontSize - 2,
   );
-  final labelStyle = TextStyleSpec(
+  final labelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: labelFontSize,
   );
@@ -627,7 +627,7 @@ RenderScene layoutWardley(
         MoveTo(Point(padding, height - padding)),
         LineTo(Point(width - padding, height - padding)),
       ]),
-      stroke: const Stroke(color: _axisColor, width: 1),
+      stroke: const SceneStroke(color: _axisColor, width: 1),
     ),
   );
 
@@ -640,7 +640,7 @@ RenderScene layoutWardley(
             MoveTo(Point(padding, y)),
             LineTo(Point(width - padding, y)),
           ]),
-          stroke: Stroke(
+          stroke: SceneStroke(
             color: _axisColor.withOpacity(0.2),
             width: 1,
             dash: const [3, 3],
@@ -655,7 +655,7 @@ RenderScene layoutWardley(
         MoveTo(Point(padding, padding)),
         LineTo(Point(padding, height - padding)),
       ]),
-      stroke: const Stroke(color: _axisColor, width: 1),
+      stroke: const SceneStroke(color: _axisColor, width: 1),
     ),
   );
 
@@ -723,7 +723,7 @@ RenderScene layoutWardley(
             LineTo(Point(startX, height - padding)),
           ]),
           // Upstream draws dividers at opacity 0.8 (wardleyRenderer.ts).
-          stroke: Stroke(
+          stroke: SceneStroke(
             color: _axisColor.withOpacity(0.8),
             width: 1,
             dash: const [5, 5],
@@ -766,7 +766,7 @@ RenderScene layoutWardley(
       nodes.add(
         SceneShape(
           geometry: PathGeometry([MoveTo(sorted[i]), LineTo(sorted[i + 1])]),
-          stroke: const Stroke(color: _linkStroke, width: 1, dash: [4, 4]),
+          stroke: const SceneStroke(color: _linkStroke, width: 1, dash: [4, 4]),
         ),
       );
     }
@@ -793,7 +793,7 @@ RenderScene layoutWardley(
           rx: 4,
           ry: 4,
         ),
-        stroke: const Stroke(color: _axisColor, width: 1.5),
+        stroke: const SceneStroke(color: _axisColor, width: 1.5),
       ),
     );
   }
@@ -832,7 +832,7 @@ RenderScene layoutWardley(
     nodes.add(
       SceneShape(
         geometry: PathGeometry([MoveTo(start), LineTo(end)]),
-        stroke: Stroke(
+        stroke: SceneStroke(
           color: _linkStroke,
           width: 1,
           dash: link.dashed ? const [6, 6] : null,
@@ -894,7 +894,11 @@ RenderScene layoutWardley(
     nodes.add(
       SceneShape(
         geometry: PathGeometry([MoveTo(origin), LineTo(end)]),
-        stroke: const Stroke(color: _evolutionStroke, width: 1, dash: [4, 4]),
+        stroke: const SceneStroke(
+          color: _evolutionStroke,
+          width: 1,
+          dash: [4, 4],
+        ),
       ),
     );
     if (dist > 0) {
@@ -914,32 +918,32 @@ RenderScene layoutWardley(
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(c, nodeRadius * 2),
-          fill: const Fill(Color(0xff666666)),
-          stroke: const Stroke(color: _componentStroke, width: 1),
+          fill: const SceneFill(Color(0xff666666)),
+          stroke: const SceneStroke(color: _componentStroke, width: 1),
         ),
       );
     } else if (strat == WardleySourceStrategy.buy) {
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(c, nodeRadius * 2),
-          fill: const Fill(Color(0xffcccccc)),
-          stroke: const Stroke(color: _componentStroke, width: 1),
+          fill: const SceneFill(Color(0xffcccccc)),
+          stroke: const SceneStroke(color: _componentStroke, width: 1),
         ),
       );
     } else if (strat == WardleySourceStrategy.build) {
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(c, nodeRadius * 2),
-          fill: const Fill(Color(0xffeeeeee)),
-          stroke: const Stroke(color: _componentStroke, width: 1),
+          fill: const SceneFill(Color(0xffeeeeee)),
+          stroke: const SceneStroke(color: _componentStroke, width: 1),
         ),
       );
     } else if (strat == WardleySourceStrategy.market) {
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(c, nodeRadius * 2),
-          fill: const Fill(_white),
-          stroke: const Stroke(color: _componentStroke, width: 1),
+          fill: const SceneFill(_white),
+          stroke: const SceneStroke(color: _componentStroke, width: 1),
         ),
       );
     }
@@ -949,8 +953,8 @@ RenderScene layoutWardley(
       nodes.add(
         SceneShape(
           geometry: RectGeometry(Rect.fromCenter(c, squareSize, squareSize)),
-          fill: const Fill(_componentFill),
-          stroke: const Stroke(color: _componentStroke, width: 1),
+          fill: const SceneFill(_componentFill),
+          stroke: const SceneStroke(color: _componentStroke, width: 1),
         ),
       );
     } else if (strat == WardleySourceStrategy.market) {
@@ -959,8 +963,8 @@ RenderScene layoutWardley(
       nodes.add(
         SceneShape(
           geometry: CircleGeometry(c, nodeRadius),
-          fill: const Fill(_componentFill),
-          stroke: const Stroke(color: _componentStroke, width: 1),
+          fill: const SceneFill(_componentFill),
+          stroke: const SceneStroke(color: _componentStroke, width: 1),
         ),
       );
     }
@@ -977,7 +981,7 @@ RenderScene layoutWardley(
             MoveTo(Point(bx, c.y - lineHeight / 2)),
             LineTo(Point(bx, c.y + lineHeight / 2)),
           ]),
-          stroke: const Stroke(color: _componentStroke, width: 6),
+          stroke: const SceneStroke(color: _componentStroke, width: 6),
         ),
       );
     }
@@ -1014,7 +1018,7 @@ RenderScene layoutWardley(
           bounds: Rect.fromLTWH(lx, ly - ls.height / 2, ls.width, ls.height),
           style: labelStyle,
           color: _componentLabelColor,
-          align: TextAlignH.left,
+          align: SceneTextAlign.left,
         ),
       );
     }
@@ -1026,8 +1030,8 @@ RenderScene layoutWardley(
     nodes.add(
       SceneShape(
         geometry: CircleGeometry(p, 10),
-        fill: const Fill(_white),
-        stroke: const Stroke(color: _annotationStroke, width: 1.5),
+        fill: const SceneFill(_white),
+        stroke: const SceneStroke(color: _annotationStroke, width: 1.5),
       ),
     );
     final ns = measurer.measure(
@@ -1057,7 +1061,7 @@ RenderScene layoutWardley(
     ]..sort((a, b) => a.number.compareTo(b.number));
     if (sorted.isNotEmpty) {
       const pad = 10.0, lineHeight = 16.0, fontSize = 11.0;
-      final boxStyle = TextStyleSpec(
+      final boxStyle = SceneTextStyle(
         fontFamily: theme.fontFamily,
         fontSize: fontSize,
       );
@@ -1083,8 +1087,8 @@ RenderScene layoutWardley(
             rx: 4,
             ry: 4,
           ),
-          fill: const Fill(_white),
-          stroke: const Stroke(color: _annotationStroke, width: 1.5),
+          fill: const SceneFill(_white),
+          stroke: const SceneStroke(color: _annotationStroke, width: 1.5),
         ),
       );
       for (var idx = 0; idx < texts.length; idx++) {
@@ -1100,7 +1104,7 @@ RenderScene layoutWardley(
             ),
             style: boxStyle,
             color: _axisTextColor,
-            align: TextAlignH.left,
+            align: SceneTextAlign.left,
           ),
         );
       }
@@ -1110,7 +1114,7 @@ RenderScene layoutWardley(
   // ---- Notes ----
   for (final note in map.notes) {
     final p = at(note.x, note.y);
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: 11,
       fontWeight: 700,
@@ -1122,7 +1126,7 @@ RenderScene layoutWardley(
         bounds: Rect.fromLTWH(p.x, p.y - ms.height / 2, ms.width, ms.height),
         style: style,
         color: _axisTextColor,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
       ),
     );
   }
@@ -1171,7 +1175,7 @@ SceneShape _arrowHead(
   final p2 = Point(back.x - px * half, back.y - py * half);
   return SceneShape(
     geometry: PolygonGeometry([tip, p1, p2]),
-    fill: Fill(color),
+    fill: SceneFill(color),
   );
 }
 
@@ -1187,7 +1191,7 @@ void _addMarketGlyph(List<SceneNode> nodes, Point c, double nodeRadius) {
     nodes.add(
       SceneShape(
         geometry: PathGeometry([MoveTo(a), LineTo(b)]),
-        stroke: const Stroke(color: _componentStroke, width: 1),
+        stroke: const SceneStroke(color: _componentStroke, width: 1),
       ),
     );
   }
@@ -1195,8 +1199,8 @@ void _addMarketGlyph(List<SceneNode> nodes, Point c, double nodeRadius) {
     nodes.add(
       SceneShape(
         geometry: CircleGeometry(pt, small),
-        fill: const Fill(_white),
-        stroke: const Stroke(color: _componentStroke, width: 2),
+        fill: const SceneFill(_white),
+        stroke: const SceneStroke(color: _componentStroke, width: 2),
       ),
     );
   }
@@ -1237,11 +1241,11 @@ void _addAccelerator(
   nodes.add(
     SceneShape(
       geometry: PolygonGeometry(pts),
-      fill: const Fill(_white),
-      stroke: const Stroke(color: _componentStroke, width: 1),
+      fill: const SceneFill(_white),
+      stroke: const SceneStroke(color: _componentStroke, width: 1),
     ),
   );
-  final style = TextStyleSpec(
+  final style = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: 10,
     fontWeight: 700,

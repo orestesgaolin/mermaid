@@ -91,7 +91,7 @@ class _MaterialThemeDemoState extends State<MaterialThemeDemo> {
     super.didUpdateWidget(oldWidget);
     if (widget.viewResets != oldWidget.viewResets) {
       // Waits for the new diagram's layout, then fits it.
-      _viewController.fitAll(animate: false);
+      _viewController.fit(animate: false);
     }
   }
 

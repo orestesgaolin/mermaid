@@ -497,7 +497,7 @@ void main() {
           everyElement(endsWith('-')));
       expect(hyphenLines.join(), labels['hyphen']);
 
-      const style = TextStyleSpec(
+      const style = SceneTextStyle(
         fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
         fontSize: 16,
       );

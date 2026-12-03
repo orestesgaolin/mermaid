@@ -1,16 +1,14 @@
 class MermaidParseException implements Exception {
-  const MermaidParseException(this.message, {this.line, this.column, this.source});
+  const MermaidParseException(this.message, {this.line});
 
   final String message;
 
-  /// 1-based position in the diagram source, when known.
+  /// 1-based line in the diagram source, when known.
   final int? line;
-  final int? column;
-  final String? source;
 
   @override
   String toString() {
-    final loc = line != null ? ' at line $line${column != null ? ':$column' : ''}' : '';
+    final loc = line != null ? ' at line $line' : '';
     return 'MermaidParseException$loc: $message';
   }
 }

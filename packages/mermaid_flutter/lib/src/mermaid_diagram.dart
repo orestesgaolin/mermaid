@@ -16,7 +16,9 @@ import 'scene_painter.dart';
 /// This replaces the built-in renderer and exists for tests and
 /// instrumentation. It is not part of the supported production surface: the
 /// widget rebuilds its base scene whenever this callback's identity changes,
-/// so an inline closure re-renders on every widget rebuild.
+/// so an inline closure re-renders on every widget rebuild. The widget's
+/// `appearance` and `layout` are not passed to it, so a custom renderer
+/// ignores them.
 @visibleForTesting
 typedef MermaidSceneRenderer =
     core.RenderScene Function(String source, core.MermaidTheme? theme);
@@ -25,15 +27,31 @@ typedef MermaidSceneRenderer =
 typedef MermaidNodeTooltipBuilder =
     Widget Function(BuildContext context, String id);
 
+/// Builds the widget shown in place of a diagram that failed to render.
+///
+/// [error] is the thrown error, for example a `MermaidParseException`.
+typedef MermaidErrorWidgetBuilder =
+    Widget Function(BuildContext context, Object error);
+
+/// Called when a diagram node is tapped, with the node [id] and the optional
+/// click [link] of the node (from a flowchart `click`/`href`).
+typedef MermaidNodeTapCallback = void Function(String id, String? link);
+
+/// Called when a flowchart edge is tapped, with the ids of its two end nodes
+/// and its Mermaid link index (the `N` of `linkStyle N`).
+typedef MermaidEdgeTapCallback =
+    void Function(String fromId, String toId, int linkIndex);
+
 /// Renders a mermaid diagram from [source].
 ///
 /// The scene is built synchronously in [State.build] and memoized on
-/// `(source, theme)`. While the user is editing, a syntax error does not
+/// [source], [theme], [appearance] and [layout]. While the user is editing, a syntax error does not
 /// blank the diagram: the last successfully rendered scene stays visible
 /// (slightly dimmed) with a compact error overlay, so previews update in
 /// real time without flicker. Set [keepLastGoodSceneOnError] to false to
 /// always replace the diagram with [errorBuilder]'s widget instead.
 class MermaidDiagram extends StatefulWidget {
+  /// Creates a widget that renders [source].
   const MermaidDiagram({
     super.key,
     required this.source,
@@ -58,7 +76,7 @@ class MermaidDiagram extends StatefulWidget {
   /// (from a flowchart `click`/`href`). Only [core.SceneGroupRole.node] groups
   /// carrying an id or link are interactive here; clusters, annotations, edge
   /// strokes, and edge labels do not invoke this callback.
-  final void Function(String id, String? link)? onNodeTap;
+  final MermaidNodeTapCallback? onNodeTap;
 
   /// Called when the pointer enters a different hit-testable node, and with
   /// null when it leaves the current node.
@@ -84,9 +102,10 @@ class MermaidDiagram extends StatefulWidget {
   /// Stroke hit testing extends 8 logical pixels in scene space beyond the
   /// painted half-width. Dashed strokes use a continuous centreline hit area.
   /// Node hit regions take precedence when they overlap an edge.
-  final void Function(String fromId, String toId, int linkIndex)? onEdgeTap;
+  final MermaidEdgeTapCallback? onEdgeTap;
 
-  /// Called after the frame when a new source and theme produce a render scene.
+  /// Called after the frame when a new source, theme, appearance or layout
+  /// produces a render scene.
   ///
   /// This is primarily useful to coordinate scene-space geometry with a
   /// surrounding viewport. The callback is not repeated for ordinary widget
@@ -97,11 +116,14 @@ class MermaidDiagram extends StatefulWidget {
 
   /// Resolved paint-only flowchart node updates keyed by node id.
   ///
-  /// Updating this map reuses the parsed and laid-out base scene. Source and
-  /// theme changes still run the complete renderer.
+  /// Updating this map reuses the parsed and laid-out base scene. Source,
+  /// theme, appearance and layout changes still run the complete renderer.
   final Map<String, core.FlowNodePaintOverride> nodePaintOverrides;
 
   /// Resolved paint-only flowchart edge updates keyed by Mermaid link index.
+  ///
+  /// The link index is the `N` of `linkStyle N`: the position of the link in
+  /// the source. [onEdgeTap] reports the same index.
   final Map<int, core.FlowLinkPaintOverride> linkPaintOverrides;
 
   /// Optional full-scene renderer, useful for instrumentation in tests. A
@@ -129,7 +151,7 @@ class MermaidDiagram extends StatefulWidget {
   /// Builds the widget shown when rendering fails and no previous good
   /// scene exists (or [keepLastGoodSceneOnError] is false). Receives the
   /// thrown error (e.g. `MermaidParseException`, `UnsupportedError`).
-  final Widget Function(BuildContext context, Object error)? errorBuilder;
+  final MermaidErrorWidgetBuilder? errorBuilder;
 
   /// Keep showing the last successful render (with an error overlay) when
   /// the current source fails to parse or lay out.
@@ -414,7 +436,6 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
       });
     }
 
-    final background = scene.background;
     Widget paint = CustomPaint(
       painter: ScenePainter(scene),
       size: Size(scene.size.width, scene.size.height),
@@ -482,15 +503,11 @@ class _MermaidDiagramState extends State<MermaidDiagram> {
         child: paint,
       );
     }
+    // ScenePainter paints the scene background.
     Widget diagram = SizedBox(
       width: scene.size.width,
       height: scene.size.height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: background != null ? Color(background.value) : null,
-        ),
-        child: paint,
-      ),
+      child: paint,
     );
 
     if (tooltipBuilder != null) {

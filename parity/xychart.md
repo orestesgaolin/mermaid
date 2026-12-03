@@ -66,7 +66,7 @@
 6. Replace the `(max-min)/5` step logic (xychart.dart:224-227) with a d3-`ticks()`-style ~10-tick "nice" algorithm.
 7. In `layoutXyChart`, replace full-plot grid `SceneShape`s with short tick-mark paths (`tickLength 5`, `tickWidth 2`) at each tick.
 8. Make `layoutXyChart` emit a fixed 700×500 canvas (background rect + viewBox) and position components via reserved-space layout instead of content-fit + pad.
-9. In `layoutXyChart`, use `fontSize 14` for axis labels, `16` for axis titles, `20` for chart title (`baseStyle`/title `TextStyleSpec`).
+9. In `layoutXyChart`, use `fontSize 14` for axis labels, `16` for axis titles, `20` for chart title (`baseStyle`/title `SceneTextStyle`).
 10. Update bar-width calc in `layoutXyChart` to `min(outerPadding*2, tickDistance)*0.95` and remove the 2px inset.
 11. Confirm/set the xychart default background to `#f4f4f4` in the theme used by `layoutXyChart`.
 12. Set axis-line stroke to width 2 / `theme.textColor` (primaryTextColor) in `layoutXyChart`.

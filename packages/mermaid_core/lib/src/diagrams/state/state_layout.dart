@@ -84,7 +84,7 @@ RenderScene layoutStateDiagram(
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
   StateConfig config = const StateConfig(),
-  ElkLineHops lineHops = ElkLineHops.arc,
+  LineHops lineHops = LineHops.arc,
 }) {
   final options = elkOptions ?? resolveElkConfig('');
   return _scopeLayout(
@@ -222,7 +222,7 @@ _StateLayout _scopeLayout(
   required elk.ElkLayoutOptions elkOptions,
   required bool straightenElkEdges,
   required bool orientFeedbackEdges,
-  required ElkLineHops lineHops,
+  required LineHops lineHops,
   required Map<String, int?> slots,
   String? frameId,
   int depthOffset = 0,
@@ -392,7 +392,7 @@ class _StateLayout {
     this.elkOptions,
     this.straightenElkEdges,
     this.orientFeedbackEdges, {
-    this.lineHops = ElkLineHops.arc,
+    this.lineHops = LineHops.arc,
     this.slots = const {},
     this.extracted = const {},
     this.depthOffset = 0,
@@ -409,10 +409,10 @@ class _StateLayout {
   final elk.ElkLayoutOptions elkOptions;
   final bool straightenElkEdges;
   final bool orientFeedbackEdges;
-  final TextStyleSpec baseStyle;
+  final SceneTextStyle baseStyle;
 
   /// How ELK transitions hop over each other under the `neo` look.
-  final ElkLineHops lineHops;
+  final LineHops lineHops;
 
   /// Palette slot of each composite (see [_compositeSlots]); null for a
   /// styled composite. Empty without a per-item palette.
@@ -464,23 +464,7 @@ class _StateLayout {
   double get _nodeSpacing => config.nodeSpacing;
   double get _rankSpacing => config.rankSpacing + rankSpacingDelta;
 
-  // An extracted composite has no children here: it is one box, not a
-  // nested cluster.
-  bool get hasNestedComposite => diagram.states.values.any((state) {
-    if (state.kind != StateKind.composite ||
-        state.parent == null ||
-        _isEmptyComposite(state)) {
-      return false;
-    }
-    return diagram.states[state.parent]?.kind == StateKind.composite;
-  });
-
-  // Dagre's compound layout flattens the ranks of nested clusters through the
-  // representative leaf nodes used for cross-cluster transitions. That places
-  // sibling states beside nested composites and produces indirect curves.
-  // The legacy explicit 'auto' option uses ELK for these composites.
-  bool get useElk =>
-      engine == 'elk' || (engine == 'auto' && hasNestedComposite);
+  bool get useElk => engine == 'elk';
 
   final placed = <String, _Placed>{};
   final clusterRects = <String, Rect>{};
@@ -761,8 +745,8 @@ class _StateLayout {
                   rx: _compositeRadius,
                   ry: _compositeRadius,
                 ),
-                fill: Fill(neoColors.title),
-                stroke: Stroke(
+                fill: SceneFill(neoColors.title),
+                stroke: SceneStroke(
                   color: neoColors.border,
                   width: theme.strokeWidth,
                 ),
@@ -772,8 +756,8 @@ class _StateLayout {
                 geometry: RectGeometry(
                   Rect.fromLTRB(rect.left, bodyTop, rect.right, bodyBottom),
                 ),
-                fill: Fill(neoColors.body),
-                stroke: Stroke(
+                fill: SceneFill(neoColors.body),
+                stroke: SceneStroke(
                   color: neoColors.border,
                   width: theme.strokeWidth,
                 ),
@@ -804,14 +788,14 @@ class _StateLayout {
               // band is tinted; inner region below the divider uses the background.
               SceneShape(
                 geometry: RectGeometry(rect, rx: 5, ry: 5),
-                fill: Fill(theme.mainBkg),
-                stroke: Stroke(color: theme.nodeBorder),
+                fill: SceneFill(theme.mainBkg),
+                stroke: SceneStroke(color: theme.nodeBorder),
               ),
               SceneShape(
                 geometry: RectGeometry(
                   Rect.fromLTRB(rect.left, dividerY, rect.right, rect.bottom),
                 ),
-                fill: Fill(_compositeBodyColor(s)),
+                fill: SceneFill(_compositeBodyColor(s)),
               ),
               // Title band.
               ...labels.paint(
@@ -830,7 +814,7 @@ class _StateLayout {
                   MoveTo(Point(rect.left, dividerY)),
                   LineTo(Point(rect.right, dividerY)),
                 ]),
-                stroke: Stroke(color: theme.nodeBorder),
+                stroke: SceneStroke(color: theme.nodeBorder),
               ),
             ],
           ),
@@ -881,7 +865,7 @@ class _StateLayout {
               style: baseStyle,
               color: theme.textColor,
               maxWidth: 200,
-              align: TextAlignH.left,
+              align: SceneTextAlign.left,
             ),
         ];
         edgeNodes.add(
@@ -961,12 +945,7 @@ class _StateLayout {
       }
 
       if (useElk) {
-        points[0] = _clipRectPerp(sourceRect, points[0], points[1]);
-        points[points.length - 1] = _clipRectPerp(
-          targetRect,
-          points[points.length - 1],
-          points[points.length - 2],
-        );
+        points = clipElkRouteToRects(points, sourceRect, targetRect);
       } else {
         points[0] = intersectRect(sourceRect, points[1]);
         points[points.length - 1] = intersectRect(
@@ -1002,7 +981,7 @@ class _StateLayout {
           children: [
             SceneShape(
               geometry: PathGeometry(
-                useElk ? _linearPath(points) : curveBasis(points),
+                useElk ? polylinePath(points) : curveBasis(points),
               ),
               stroke: _transitionStroke,
             ),
@@ -1041,7 +1020,7 @@ class _StateLayout {
                       ),
                 // Opaque background (the theme colour already carries its alpha) so
                 // the edge line doesn't show through the label.
-                fill: Fill(theme.edgeLabelBackground.withOpacity(1)),
+                fill: SceneFill(theme.edgeLabelBackground.withOpacity(1)),
               ),
               ...labels.paint(
                 t.label!,
@@ -1074,8 +1053,7 @@ class _StateLayout {
         points = List<Point>.of(points);
         final last = points.length - 1;
         if (useElk) {
-          points[0] = _clipRectPerp(fromRect, points[0], points[1]);
-          points[last] = _clipRectPerp(toRect, points[last], points[last - 1]);
+          points = clipElkRouteToRects(points, fromRect, toRect);
         } else {
           points[0] = intersectRect(fromRect, points[1]);
           points[last] = intersectRect(toRect, points[last - 1]);
@@ -1093,9 +1071,9 @@ class _StateLayout {
             children: [
               SceneShape(
                 geometry: PathGeometry(
-                  useElk ? _linearPath(points) : curveBasis(points),
+                  useElk ? polylinePath(points) : curveBasis(points),
                 ),
-                stroke: Stroke(
+                stroke: SceneStroke(
                   color: theme.lineColor,
                   width: _neo ? theme.strokeWidth : 1,
                   dash: const [2, 2],
@@ -1115,10 +1093,13 @@ class _StateLayout {
             // wins over the attribute).
             SceneShape(
               geometry: RectGeometry(b.rect),
-              fill: Fill(theme.noteBkgColor),
+              fill: SceneFill(theme.noteBkgColor),
               stroke: _neo
-                  ? Stroke(color: theme.nodeBorder, width: theme.strokeWidth)
-                  : Stroke(color: theme.noteBorderColor),
+                  ? SceneStroke(
+                      color: theme.nodeBorder,
+                      width: theme.strokeWidth,
+                    )
+                  : SceneStroke(color: theme.noteBorderColor),
               shadow: neoNodeShadow(theme),
             ),
             ...labels.paint(
@@ -1213,8 +1194,8 @@ class _StateLayout {
   static const double _barbGap = 3.5;
   static const double _barbOverhang = 2;
 
-  Stroke get _transitionStroke =>
-      Stroke(color: theme.lineColor, width: _neo ? theme.strokeWidth : 1);
+  SceneStroke get _transitionStroke =>
+      SceneStroke(color: theme.lineColor, width: _neo ? theme.strokeWidth : 1);
 
   /// The transition arrow head with its tip at [tip], pointing along [dir].
   /// Neo draws upstream's barb (`M 19,7 L11,14 L13,7 L11,0 Z`: 8 long,
@@ -1232,7 +1213,7 @@ class _StateLayout {
               ]
             : [tip, tip - dir * 10 + normal * 5, tip - dir * 10 - normal * 5],
       ),
-      fill: Fill(theme.arrowheadColor),
+      fill: SceneFill(theme.arrowheadColor),
     );
   }
 
@@ -1243,13 +1224,13 @@ class _StateLayout {
   SceneGroup _buildRegion(StateNode s, Rect rect) {
     final slot = slots[s.parent];
     final Color fill;
-    final Stroke stroke;
+    final SceneStroke stroke;
     if (_neo) {
       fill =
           (slot == null ? null : paletteBackground(theme, slot)) ??
           theme.compositeTitleBackground ??
           _altBackground();
-      stroke = Stroke(
+      stroke = SceneStroke(
         color:
             (slot == null ? null : paletteBorder(theme, slot)) ??
             theme.compositeBorder ??
@@ -1259,7 +1240,7 @@ class _StateLayout {
       );
     } else {
       fill = _altBackground();
-      stroke = Stroke(color: theme.nodeBorder, dash: const [10, 10]);
+      stroke = SceneStroke(color: theme.nodeBorder, dash: const [10, 10]);
     }
     return SceneGroup(
       id: s.id,
@@ -1267,7 +1248,7 @@ class _StateLayout {
       children: [
         SceneShape(
           geometry: RectGeometry(rect),
-          fill: Fill(fill),
+          fill: SceneFill(fill),
           stroke: stroke,
         ),
       ],
@@ -1474,8 +1455,8 @@ class _StateLayout {
         children.add(
           SceneShape(
             geometry: CircleGeometry(p.center, 7),
-            fill: Fill(theme.lineColor),
-            stroke: _neo ? Stroke(color: theme.nodeBorder) : null,
+            fill: SceneFill(theme.lineColor),
+            stroke: _neo ? SceneStroke(color: theme.nodeBorder) : null,
             shadow: neoSmallShadow(theme),
           ),
         );
@@ -1483,8 +1464,8 @@ class _StateLayout {
         children.addAll([
           SceneShape(
             geometry: CircleGeometry(p.center, 7),
-            fill: Fill(theme.background),
-            stroke: Stroke(
+            fill: SceneFill(theme.background),
+            stroke: SceneStroke(
               color: _neo ? theme.nodeBorder : theme.lineColor,
               width: 2,
             ),
@@ -1492,7 +1473,7 @@ class _StateLayout {
           ),
           SceneShape(
             geometry: CircleGeometry(p.center, 2.5),
-            fill: Fill(theme.nodeBorder),
+            fill: SceneFill(theme.nodeBorder),
           ),
         ]);
       case StateKind.choice:
@@ -1504,18 +1485,18 @@ class _StateLayout {
               p.center + const Point(0, 14),
               p.center + const Point(-14, 0),
             ]),
-            fill: Fill(fill),
-            stroke: Stroke(color: stroke, width: _nodeStrokeWidth),
+            fill: SceneFill(fill),
+            stroke: SceneStroke(color: stroke, width: _nodeStrokeWidth),
           ),
         );
       case StateKind.fork || StateKind.join:
         children.add(
           SceneShape(
             geometry: RectGeometry(p.rect),
-            fill: Fill(theme.lineColor),
+            fill: SceneFill(theme.lineColor),
             stroke: _neo
-                ? Stroke(color: theme.nodeBorder, width: theme.strokeWidth)
-                : Stroke(color: theme.lineColor),
+                ? SceneStroke(color: theme.nodeBorder, width: theme.strokeWidth)
+                : SceneStroke(color: theme.lineColor),
           ),
         );
       case StateKind.history || StateKind.historyDeep:
@@ -1523,8 +1504,8 @@ class _StateLayout {
         children.add(
           SceneShape(
             geometry: CircleGeometry(p.center, 13),
-            fill: Fill(fill),
-            stroke: Stroke(color: stroke, width: _nodeStrokeWidth),
+            fill: SceneFill(fill),
+            stroke: SceneStroke(color: stroke, width: _nodeStrokeWidth),
             shadow: neoNodeShadow(theme),
           ),
         );
@@ -1544,8 +1525,8 @@ class _StateLayout {
               rx: config.radius,
               ry: config.radius,
             ),
-            fill: Fill(fill),
-            stroke: Stroke(color: stroke, width: _nodeStrokeWidth),
+            fill: SceneFill(fill),
+            stroke: SceneStroke(color: stroke, width: _nodeStrokeWidth),
             shadow: neoNodeShadow(theme),
           ),
           ...labels.paint(
@@ -1570,31 +1551,6 @@ class _StateLayout {
 }
 
 // --- helpers (private ports, same shapes as class_layout) --------------------
-
-/// Straight polyline through [pts] — used for elk's orthogonal edge routes
-/// (the points are already axis-aligned, so no smoothing is applied).
-List<PathCommand> _linearPath(List<Point> pts) {
-  if (pts.isEmpty) return const [];
-  return [
-    MoveTo(pts.first),
-    for (var i = 1; i < pts.length; i++) LineTo(pts[i]),
-  ];
-}
-
-/// Clips an orthogonal edge end to [rect]'s border while keeping the last
-/// segment axis-aligned: probes along the segment's own axis (same x for a
-/// vertical approach, same y for a horizontal one) instead of from the centre,
-/// so a near-vertical stub doesn't tilt. [end] is ELK's boundary point, [next]
-/// the adjacent bend.
-Point _clipRectPerp(Rect rect, Point end, Point next) {
-  final vertical = (next.x - end.x).abs() <= (next.y - end.y).abs();
-  if (vertical) {
-    final x = next.x.clamp(rect.left, rect.right).toDouble();
-    return Point(x, next.y < rect.center.y ? rect.top : rect.bottom);
-  }
-  final y = next.y.clamp(rect.top, rect.bottom).toDouble();
-  return Point(next.x < rect.center.x ? rect.left : rect.right, y);
-}
 
 List<Point> _dropInsideRect(
   List<Point> pts,

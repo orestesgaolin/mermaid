@@ -35,6 +35,11 @@ final _requirementTitle = RegExp(r'^title\s+(.+)$');
 final _requirementAccOrDirection = RegExp(
   r'^(acc(Title|Descr)\s*[:{]|direction\s)',
 );
+// The mermaid.js 12 lexer knows these four directions, in any case.
+final _requirementDirection = RegExp(
+  r'^direction\s+(TB|BT|LR|RL)\b',
+  caseSensitive: false,
+);
 final _requirementClassDef = RegExp(r'^classDef\s+([^\s]+)\s+(.+?);?$');
 final _requirementClassAssign = RegExp(r'^class\s+([^\s]+)\s+([^\s]+)\s*;?$');
 final _requirementStyle = RegExp(r'^style\s+([^\s]+)\s+(.+?);?$');
@@ -56,6 +61,7 @@ class RequirementDiagram {
     required this.relations,
     this.title,
     this.classDefs = const {},
+    this.direction = FlowDirection.tb,
   });
 
   /// Requirements and elements, keyed by id, first-mention order.
@@ -63,6 +69,9 @@ class RequirementDiagram {
   final List<ReqRelation> relations;
   final String? title;
   final Map<String, Map<String, String>> classDefs;
+
+  /// The rank direction from a `direction TB|BT|LR|RL` line (default TB).
+  final FlowDirection direction;
 }
 
 class ReqNode {
@@ -243,6 +252,7 @@ RequirementDiagram parseRequirementDiagram(String source) {
   final relations = <ReqRelation>[];
   final classDefs = <String, Map<String, String>>{};
   String? title = frontTitle;
+  var direction = FlowDirection.tb;
   var seenHeader = false;
   (String, String, List<(String, LabelText)>, List<String>)? open;
 
@@ -330,6 +340,16 @@ RequirementDiagram parseRequirementDiagram(String source) {
     m = _requirementTitle.firstMatch(line);
     if (m != null) {
       title = m.group(1)!.trim();
+      continue;
+    }
+    m = _requirementDirection.firstMatch(line);
+    if (m != null) {
+      direction = switch (m.group(1)!.toUpperCase()) {
+        'BT' => FlowDirection.bt,
+        'LR' => FlowDirection.lr,
+        'RL' => FlowDirection.rl,
+        _ => FlowDirection.tb,
+      };
       continue;
     }
     if (_requirementAccOrDirection.hasMatch(line)) {
@@ -422,6 +442,7 @@ RequirementDiagram parseRequirementDiagram(String source) {
     relations: relations,
     title: title,
     classDefs: classDefs,
+    direction: direction,
   );
 }
 
@@ -487,7 +508,7 @@ RenderScene layoutRequirementDiagram(
   elk.ElkLayoutOptions? elkOptions,
   bool straightenElkEdges = true,
   bool orientFeedbackEdges = true,
-  ElkLineHops lineHops = ElkLineHops.arc,
+  LineHops lineHops = LineHops.arc,
 }) {
   // `elk` lays the diagram out with ELK (mermaid.js 12 `layout: elk`):
   // orthogonal routes, ports spread along the box sides.
@@ -502,7 +523,7 @@ RenderScene layoutRequirementDiagram(
   // Upstream node text uses the full configured font size (no shrink).
   final baseStyle = neo
       ? themeTextStyle(theme).copyWith(fontSize: config.fontSize)
-      : TextStyleSpec(
+      : SceneTextStyle(
           fontFamily: theme.fontFamily,
           fontSize: config.fontSize ?? theme.fontSize,
         );
@@ -513,7 +534,7 @@ RenderScene layoutRequirementDiagram(
   // Measure boxes: «Type» line, bold name, gap, divider, prefixed field rows.
   // The bool flag marks the row after which a gap is inserted (the name row).
   final boxes =
-      <String, (Size, List<(LabelText, TextStyleSpec, Size, bool)>)>{};
+      <String, (Size, List<(LabelText, SceneTextStyle, Size, bool)>)>{};
   // Box rows, with `<b>`/`<i>` runs in the name and field values.
   final labels = RichLabels(measurer);
   for (final n in diagram.nodes.values) {
@@ -522,8 +543,8 @@ RenderScene layoutRequirementDiagram(
         ? baseStyle.copyWith(fontWeight: 700)
         : baseStyle;
     final nodeTitleStyle = nodeStyle.copyWith(fontWeight: 700);
-    final lines = <(LabelText, TextStyleSpec, Size, bool)>[];
-    void add(LabelText text, TextStyleSpec style, {bool gapAfter = false}) {
+    final lines = <(LabelText, SceneTextStyle, Size, bool)>[];
+    void add(LabelText text, SceneTextStyle style, {bool gapAfter = false}) {
       lines.add((
         text,
         style,
@@ -647,7 +668,7 @@ RenderScene layoutRequirementDiagram(
   if (useElk) {
     elkResult = layoutWithElk(
       g,
-      direction: FlowDirection.tb,
+      direction: diagram.direction,
       options: elkOptions ?? resolveElkConfig(''),
       edgeLabelText: {
         for (var i = 0; i < diagram.relations.length; i++)
@@ -663,7 +684,12 @@ RenderScene layoutRequirementDiagram(
     final dagreResult = dagre.layout(
       g,
       dagre.DagreConfig(
-        rankDir: dagre.RankDir.ttb,
+        rankDir: switch (diagram.direction) {
+          FlowDirection.tb => dagre.RankDir.ttb,
+          FlowDirection.bt => dagre.RankDir.btt,
+          FlowDirection.lr => dagre.RankDir.ltr,
+          FlowDirection.rl => dagre.RankDir.rtl,
+        },
         nodeSep: _nodeSpacing,
         rankSep: _nodeSpacing,
       ),
@@ -680,8 +706,10 @@ RenderScene layoutRequirementDiagram(
   // those same-rank siblings by the average x position of their downstream
   // targets, then reroute their incident edges from the corrected centers.
   final movedNodes = <String>{};
-  // ELK orders each rank itself; only dagre's order is corrected.
-  final byY = (useElk ? <String>[] : centers.keys.toList())
+  // ELK orders each rank itself; only dagre's order is corrected. The
+  // correction assumes ranks stacked top to bottom.
+  final correctOrder = !useElk && diagram.direction == FlowDirection.tb;
+  final byY = (correctOrder ? centers.keys.toList() : <String>[])
     ..sort((a, b) => centers[a]!.y.compareTo(centers[b]!.y));
   final rankGroups = <List<String>>[];
   for (final id in byY) {
@@ -870,13 +898,17 @@ RenderScene layoutRequirementDiagram(
             MoveTo(pts.first),
             for (final p in pts.skip(1)) LineTo(p),
           ]),
-          stroke: Stroke(color: theme.relationColor, width: 1.3, dash: dash),
+          stroke: SceneStroke(
+            color: theme.relationColor,
+            width: 1.3,
+            dash: dash,
+          ),
         ),
       );
       children.add(
         SceneShape(
           geometry: CircleGeometry(start, markerRadius),
-          stroke: Stroke(color: theme.relationColor, width: 1),
+          stroke: SceneStroke(color: theme.relationColor, width: 1),
         ),
       );
       // Crosshair: one line along the edge direction, one perpendicular.
@@ -886,7 +918,7 @@ RenderScene layoutRequirementDiagram(
             MoveTo(start - sdir * markerRadius),
             LineTo(start + sdir * markerRadius),
           ]),
-          stroke: Stroke(color: theme.relationColor, width: 1),
+          stroke: SceneStroke(color: theme.relationColor, width: 1),
         ),
       );
       children.add(
@@ -895,7 +927,7 @@ RenderScene layoutRequirementDiagram(
             MoveTo(start - perp * markerRadius),
             LineTo(start + perp * markerRadius),
           ]),
-          stroke: Stroke(color: theme.relationColor, width: 1),
+          stroke: SceneStroke(color: theme.relationColor, width: 1),
         ),
       );
     } else {
@@ -911,7 +943,11 @@ RenderScene layoutRequirementDiagram(
             MoveTo(pts.first),
             for (final p in pts.skip(1)) LineTo(p),
           ]),
-          stroke: Stroke(color: theme.relationColor, width: 1.3, dash: dash),
+          stroke: SceneStroke(
+            color: theme.relationColor,
+            width: 1.3,
+            dash: dash,
+          ),
         ),
       );
       children.add(
@@ -921,7 +957,7 @@ RenderScene layoutRequirementDiagram(
             LineTo(tip),
             LineTo(tip - dir * 11 - perp * 5),
           ]),
-          stroke: Stroke(color: theme.relationColor, width: 1.3),
+          stroke: SceneStroke(color: theme.relationColor, width: 1.3),
         ),
       );
     }
@@ -950,7 +986,7 @@ RenderScene layoutRequirementDiagram(
                   ? Rect.fromCenter(mid, size.width, size.height)
                   : Rect.fromCenter(mid, size.width + 4, size.height + 2),
             ),
-            fill: Fill(
+            fill: SceneFill(
               neo
                   ? theme.requirementEdgeLabelBackground ?? theme.mainBkg
                   : theme.relationLabelBackground,
@@ -1041,8 +1077,8 @@ RenderScene layoutRequirementDiagram(
     final children = <SceneNode>[
       SceneShape(
         geometry: RectGeometry(rect),
-        fill: Fill(fillColor),
-        stroke: Stroke(color: strokeColor, width: strokeWidth),
+        fill: SceneFill(fillColor),
+        stroke: SceneStroke(color: strokeColor, width: strokeWidth),
       ),
     ];
     var y = rect.top + boxPadding / 2;
@@ -1060,7 +1096,7 @@ RenderScene layoutRequirementDiagram(
           style: style,
           color: textColor,
           maxWidth: 240,
-          align: li < 2 ? TextAlignH.center : TextAlignH.left,
+          align: li < 2 ? SceneTextAlign.center : SceneTextAlign.left,
         ),
       );
       y += s.height + 4;
@@ -1073,7 +1109,7 @@ RenderScene layoutRequirementDiagram(
                 MoveTo(Point(rect.left, y - 2)),
                 LineTo(Point(rect.right, y - 2)),
               ]),
-              stroke: Stroke(color: strokeColor, width: strokeWidth),
+              stroke: SceneStroke(color: strokeColor, width: strokeWidth),
             ),
           );
         }
@@ -1094,7 +1130,7 @@ RenderScene layoutRequirementDiagram(
   var bounds = sceneBounds(nodes) ?? const Rect.fromLTWH(0, 0, 100, 60);
   final title = diagram.title;
   if (title != null && title.isNotEmpty) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: theme.fontFamily,
       fontSize: theme.fontSize * 1.15,
       fontWeight: 700,
@@ -1180,7 +1216,7 @@ List<Point> _translateRoute(
 /// `calculateTextWidth` measures in the config font, about 0.85 of the
 /// width the row then takes in the theme font. So a row wraps only when it
 /// is longer than about 330 px (a 770 px row wraps at about 705 px).
-double _neoWrapWidth(RichLabels labels, LabelText text, TextStyleSpec style) =>
+double _neoWrapWidth(RichLabels labels, LabelText text, SceneTextStyle style) =>
     labels.measure(text, style).width * _calculatedWidthRatio + 50;
 
 /// `calculateTextWidth` over the rendered width of a box row, measured on
@@ -1198,7 +1234,7 @@ String _relationText(ReqRelation r, {required bool neo}) =>
 SceneGroup _neoBox(
   ReqNode n,
   Rect rect,
-  List<(LabelText, TextStyleSpec, Size, bool)> lines,
+  List<(LabelText, SceneTextStyle, Size, bool)> lines,
   (List<double>, double?) rows,
   Map<String, String> styles,
   int colorIndex,
@@ -1211,7 +1247,7 @@ SceneGroup _neoBox(
       config.rectFill ??
       paletteBackground(theme, colorIndex) ??
       theme.requirementBackground;
-  final stroke = Stroke(
+  final stroke = SceneStroke(
     color:
         _styleColor(styles['stroke']) ??
         config.rectBorderColor ??
@@ -1231,7 +1267,7 @@ SceneGroup _neoBox(
   final children = <SceneNode>[
     SceneShape(
       geometry: RectGeometry(rect),
-      fill: Fill(fill),
+      fill: SceneFill(fill),
       stroke: stroke,
       shadow: neoNodeShadow(theme),
     ),
@@ -1263,7 +1299,7 @@ SceneGroup _neoBox(
         style: style,
         color: textColor,
         maxWidth: _neoWrapWidth(labels, text, style),
-        align: centred ? TextAlignH.center : TextAlignH.left,
+        align: centred ? SceneTextAlign.center : SceneTextAlign.left,
       ),
     );
   }
@@ -1292,7 +1328,7 @@ List<SceneNode> _neoRelation(
         MoveTo(pts.first),
         for (final p in pts.skip(1)) LineTo(p),
       ]),
-      stroke: Stroke(
+      stroke: SceneStroke(
         color: color,
         width: width,
         dash: isContains ? null : const [10, 7],
@@ -1306,7 +1342,7 @@ List<SceneNode> _neoRelation(
     final out = direction(border, pts[1]);
     final perp = Point(-out.y, out.x);
     final center = border + out * 10;
-    final stroke = Stroke(color: color, width: width);
+    final stroke = SceneStroke(color: color, width: width);
     nodes
       ..add(SceneShape(geometry: CircleGeometry(center, 9), stroke: stroke))
       ..add(
@@ -1334,7 +1370,7 @@ List<SceneNode> _neoRelation(
           LineTo(tip),
           LineTo(tip - dir * 16 - perp * 8),
         ]),
-        stroke: Stroke(color: color, width: width * 0.8),
+        stroke: SceneStroke(color: color, width: width * 0.8),
       ),
     );
   }

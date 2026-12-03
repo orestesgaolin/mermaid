@@ -23,7 +23,7 @@ class ApproximateTextMeasurer implements TextMeasurer {
   static const double lineHeightFactor = 1.2;
 
   @override
-  Size measure(String text, TextStyleSpec style, {double? maxWidth}) {
+  Size measure(String text, SceneTextStyle style, {double? maxWidth}) {
     // Recursive has measured tables for both weights it ships in.
     final boldFactor =
         style.fontWeight >= 600 && !_isRecursive(style.fontFamily) ? 1.07 : 1.0;
@@ -50,7 +50,7 @@ class ApproximateTextMeasurer implements TextMeasurer {
     return Size(width.ceilToDouble(), height.ceilToDouble());
   }
 
-  List<String> _wrap(String line, TextStyleSpec style, double maxWidth) {
+  List<String> _wrap(String line, SceneTextStyle style, double maxWidth) {
     final words = line.split(_whitespaceRun);
     final out = <String>[];
     var current = StringBuffer();
@@ -67,7 +67,7 @@ class ApproximateTextMeasurer implements TextMeasurer {
     return out.isEmpty ? [''] : out;
   }
 
-  double _lineWidth(String line, TextStyleSpec style) {
+  double _lineWidth(String line, SceneTextStyle style) {
     // KaTeX math fonts have their own advance metrics; use them so math
     // glyphs space like KaTeX rather than like Helvetica.
     final fam = style.fontFamily;

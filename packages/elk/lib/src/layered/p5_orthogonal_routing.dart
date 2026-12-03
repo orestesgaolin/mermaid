@@ -59,9 +59,11 @@ const edgeNodeSpacing = 10.0;
 const _edgeNodeProp = Property<double>('p5.spacing.edgeNode', edgeNodeSpacing);
 
 /// Node-to-node spacing between adjacent layers (ELK
-/// `SPACING_NODE_NODE_BETWEEN_LAYERS`). The engine stores this on the graph as
-/// `bk.spacing.layer` (default 20); the edge router falls back to that default.
-const _nodeNodeBetweenLayers = Property<double>('bk.spacing.layer', 20.0);
+/// `SPACING_NODE_NODE_BETWEEN_LAYERS`, default 20). The engine sets it on the
+/// graph; node placement, label placement and the edge router read it. This
+/// is the only declaration of the `bk.spacing.layer` id.
+const nodeNodeBetweenLayersSpacing = Property<double>('bk.spacing.layer', 20.0);
+const _nodeNodeBetweenLayers = nodeNodeBetweenLayersSpacing;
 
 // ---------------------------------------------------------------------------
 // Public processor
@@ -90,9 +92,14 @@ int routeHierarchyChannel(
   double spacing, {
   required bool northToSouth,
 }) {
-  final strategy = northToSouth ? _NorthToSouthRoutingStrategy() : _SouthToNorthRoutingStrategy();
-  return _Channel(spacing, graph.getProperty(cycleBreakingRandom) ?? JavaRandom(1), strategy)
-      .routeEdges(source, target, start);
+  final strategy = northToSouth
+      ? _NorthToSouthRoutingStrategy()
+      : _SouthToNorthRoutingStrategy();
+  return _Channel(
+    spacing,
+    graph.getProperty(cycleBreakingRandom) ?? JavaRandom(1),
+    strategy,
+  ).routeEdges(source, target, start);
 }
 
 const _routingAlignment = Property<int>('p5.alignment', 0);

@@ -1,5 +1,40 @@
 ## 0.4.0
 
+- **Breaking:** spacings that ELK derives from `spacing.baseValue` are now
+  nullable in `ElkLayoutOptions` and default to the ELK default times
+  `spacingBaseValue / 20`, also in the constructor: `spacingEdgeEdge`,
+  `spacingEdgeEdgeBetweenLayers`, `spacingEdgeNodeBetweenLayers`,
+  `spacingComponentComponent`, `spacingEdgeLabel`, `spacingNodeLabel` and
+  `spacingPortLabel`. With the constructor's base value 40 these spacings are
+  twice as large as before. Read the effective values from the new
+  `resolved*` getters (for example `resolvedEdgeEdge`). Layouts from
+  `ElkLayoutOptions.fromElkJson` do not change.
+- **Breaking:** the between-layers edge spacings no longer fall back to
+  `spacingEdgeNode`; as in ELK, they derive from `spacingBaseValue`.
+- **Breaking:** `padding`, `direction` and `hierarchyHandling` of
+  `ElkLayoutOptions` now hold the explicit (nullable) values. Read the
+  effective values from `resolvedPadding`, `resolvedDirection` and
+  `resolvedHierarchyHandling`. `paddingOverride`, `directionOverride` and
+  `hierarchyHandlingOverride` are removed.
+- **Breaking:** rename `CenterEdgeLabelPlacementStrategy` to
+  `ElkCenterEdgeLabelPlacement`, `EdgeLabelSideSelection` to
+  `ElkEdgeLabelSideSelection`, and `ElkLayoutOptions.centerLabelPlacement` to
+  `centerEdgeLabelPlacement`. `usesLabelSizeInformation()` and `transposed`
+  are no longer public.
+- **Breaking:** remove `routeOrthogonal`. The engine routes with the
+  generated ELK orthogonal router.
+- **Breaking:** remove `elkUnsupportedFeature`. It always returned null.
+- **Breaking:** remove `ElkLabel.side` and `ElkLabelSide`. They had no effect;
+  set `elk.layered.edgeLabels.sideSelection` (`edgeLabelSideSelection`) on
+  the graph.
+- **Breaking:** remove `ElkLayoutOptions.algorithm`. It was never read; the
+  package always runs the layered algorithm.
+- **Breaking:** remove the `greedySwitchEnabled` parameter of the
+  `ElkLayoutOptions` constructor and `copyWith`. Use
+  `greedySwitchType: ElkGreedySwitch.off`.
+- Remove the unused `meta` dependency. The porting notes no longer ship in
+  the package.
+
 - Give every graph in the hierarchy its own random generator, seeded like
   ELK's `GraphConfigurator`. A nested `INCLUDE_CHILDREN` graph no longer draws
   barycenter perturbations from its parent's generator when the cycle breaker
@@ -25,8 +60,7 @@
 - Generate the two edge-crossing counts used during layer ordering from ELK
   0.12.2. Edges joining distinct ports on one node now participate in the count.
 
-- Add an experimental ELK 0.12.2 port distributor for upstream comparison.
-  The default build continues to use the existing port distributor.
+- Generate the port distributor used during layer sweeps from ELK 0.12.2.
 - Generate core barycenter and crossing-count routines from Eclipse ELK 0.12.2.
   Layout remains synchronous and pure Dart. Barycenter perturbations and port
   ranks now follow upstream Java float rounding, which can affect close ties.

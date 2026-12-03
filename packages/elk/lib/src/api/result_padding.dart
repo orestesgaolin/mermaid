@@ -8,8 +8,9 @@ ElkResult padRootResult(ElkResult result, ElkPadding padding) {
   if (padding.top == 0 &&
       padding.left == 0 &&
       padding.bottom == 0 &&
-      padding.right == 0)
+      padding.right == 0) {
     return result;
+  }
   ElkPoint point(ElkPoint value) =>
       ElkPoint(value.x + padding.left, value.y + padding.top);
   return ElkResult(

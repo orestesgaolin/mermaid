@@ -1,4 +1,5 @@
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/requirement/requirement.dart';
 import 'package:test/test.dart';
 
 import 'support/scene.dart';

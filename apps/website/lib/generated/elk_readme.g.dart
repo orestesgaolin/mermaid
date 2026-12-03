@@ -48,6 +48,9 @@ example:</p>
   forceNodeModelOrder: true,
 );
 </code></pre>
+<p>A spacing that is not set derives from <code>spacingBaseValue</code>, as in ELK: the ELK
+default of that spacing times <code>spacingBaseValue / 20</code>. The <code>resolved*</code> getters,
+such as <code>resolvedEdgeEdge</code>, return the values that the layout uses.</p>
 <p>Edges can refer to a node ID or to an <code>ElkPort</code> ID. A node with children is
 laid out as a compound node. Existing elkjs graph JSON can be loaded with
 <code>ElkGraph.fromJson</code>.</p>
@@ -147,5 +150,6 @@ update, regenerate them from the package root with
 <code>node tool/validation/generate_hierarchy_reference.mjs</code>. Ordinary tests never
 regenerate reference data.</p>
 <h2 id="license">License</h2>
-<p>MIT.</p>
+<p>MIT. Files translated from the Eclipse Layout Kernel keep their upstream
+license (EPL-2.0 OR GPL-3.0-or-later), stated in each file's header. See <code>LICENSE</code>.</p>
 ''';

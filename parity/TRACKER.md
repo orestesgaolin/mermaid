@@ -10,7 +10,7 @@ or pixel parity with Mermaid.js.
 - [C4, ER and XY configuration](c4-er-xy-config-support.md)
 - [Additional diagram and quadrant configuration](additional-config-support.md)
 - [Solver and grammar compatibility](COMPATIBILITY.md)
-- [ELK implementation and remaining limitations](../packages/elk/lib/src/layered/PORTING.md)
+- [ELK implementation and remaining limitations](../packages/elk/doc/porting/PORTING.md)
 
 Active scene configuration resolves through init directives and frontmatter.
 Browser container behavior, upstream-inactive fields and approximate solvers

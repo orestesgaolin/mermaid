@@ -35,14 +35,9 @@ class PacketField {
 }
 
 class Packet {
-  const Packet({required this.fields, this.title, this.showBits = true});
+  const Packet({required this.fields, this.title});
   final List<PacketField> fields;
   final String? title;
-
-  /// When false, bit-index numbers above each block are hidden and the extra
-  /// vertical padding upstream reserves for them is dropped. Mirrors the
-  /// upstream `packet.showBits` config (default true).
-  final bool showBits;
 }
 
 class PacketConfig {
@@ -156,7 +151,7 @@ RenderScene layoutPacket(
   const blockFill = Color(0xffefefef);
   const blockStroke = Color(0xff000000);
   const blackText = Color(0xff000000);
-  final labelStyle = TextStyleSpec(fontFamily: theme.fontFamily, fontSize: 12);
+  final labelStyle = SceneTextStyle(fontFamily: theme.fontFamily, fontSize: 12);
   final bitStyle = labelStyle.copyWith(fontSize: 10);
   final nodes = <SceneNode>[];
 
@@ -180,8 +175,8 @@ RenderScene layoutPacket(
       final children = <SceneNode>[
         SceneShape(
           geometry: RectGeometry(rect),
-          fill: const Fill(blockFill),
-          stroke: const Stroke(color: blockStroke, width: 1),
+          fill: const SceneFill(blockFill),
+          stroke: const SceneStroke(color: blockStroke, width: 1),
         ),
         SceneText(
           text: f.label,
@@ -208,7 +203,7 @@ RenderScene layoutPacket(
                 : Rect.fromLTWH(x, bitBandTop, 24, bitLabelH),
             style: bitStyle,
             color: blackText,
-            align: isSingle ? TextAlignH.center : TextAlignH.left,
+            align: isSingle ? SceneTextAlign.center : SceneTextAlign.left,
           ),
         );
         // End bit number at the top-right, if the segment is more than one bit.
@@ -219,7 +214,7 @@ RenderScene layoutPacket(
               bounds: Rect.fromLTWH(x + w - 24, bitBandTop, 24, bitLabelH),
               style: bitStyle,
               color: blackText,
-              align: TextAlignH.right,
+              align: SceneTextAlign.right,
             ),
           );
         }

@@ -1,13 +1,13 @@
-/// Alternate layout engines for graph diagrams, selected by `layout:` config.
+/// Tree layout helpers for `layout: tidy-tree` (flowchart and mindmap).
 ///
-/// - **tidy-tree**: a Reingold–Tilford / Walker tidy tree over a BFS spanning
-///   forest of the graph. Produces node center positions; edges are routed as
-///   straight segments by the caller.
-/// - **elk**: keeps the (layered) dagre placement but routes edges as
-///   orthogonal Manhattan paths, the characteristic ELK look.
+/// - [tidyTreeLayout]: a Reingold–Tilford / Walker tidy tree over a BFS
+///   spanning forest of the graph. Produces node center positions; the caller
+///   routes the edges.
+/// - [orthogonalRoute]: an L- or Z-shaped route between two points, used by
+///   the mindmap tree mode.
 ///
-/// Both are pure-geometry helpers operating on already-measured node sizes, so
-/// they slot into the existing flowchart pipeline without a dagre dependency.
+/// Both are pure-geometry helpers operating on already-measured node sizes.
+/// The `elk` layout does not use this file; it runs through `elk_adapter.dart`.
 library;
 
 import '../../geometry.dart';

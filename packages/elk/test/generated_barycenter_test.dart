@@ -48,8 +48,9 @@ void main() {
           ..source = ports[pair[forward ? 0 : 1] as int]
           ..target = ports[pair[forward ? 1 : 0] as int];
       }
-      if (connected)
+      if (connected) {
         free[5].setProperty(barycenterAssociates, [free[1], fixed[0]]);
+      }
       final states = free.map(BarycenterState.new).toList();
       final random = JavaRandom(seed);
       final engine = BarycenterCalculation(

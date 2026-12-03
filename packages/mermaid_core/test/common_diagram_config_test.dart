@@ -1,5 +1,10 @@
 import 'support/scene.dart';
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/class_diagram/class_layout.dart';
+import 'package:mermaid_core/src/diagrams/flowchart/flow_layout.dart';
+import 'package:mermaid_core/src/diagrams/gantt/gantt_layout.dart';
+import 'package:mermaid_core/src/diagrams/sequence/sequence_layout.dart';
+import 'package:mermaid_core/src/diagrams/state/state_layout.dart';
 import 'package:mermaid_core/src/diagrams/git/git_graph.dart';
 import 'package:test/test.dart';
 

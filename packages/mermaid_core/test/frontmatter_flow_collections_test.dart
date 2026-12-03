@@ -1,5 +1,7 @@
 import 'support/scene.dart';
 import 'package:mermaid_core/mermaid_core.dart';
+import 'package:mermaid_core/src/diagrams/journey/journey.dart';
+import 'package:mermaid_core/src/directives.dart';
 import 'package:test/test.dart';
 
 void main() {

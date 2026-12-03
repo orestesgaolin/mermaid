@@ -556,14 +556,14 @@ class _Frag {
 
 class _Layouter {
   _Layouter(this.measurer, this.theme, this.config)
-    : baseStyle = TextStyleSpec(
+    : baseStyle = SceneTextStyle(
         fontFamily: config.fontFamily,
         fontSize: config.fontSize,
       );
   final TextMeasurer measurer;
   final MermaidTheme theme;
   final RailroadConfig config;
-  final TextStyleSpec baseStyle;
+  final SceneTextStyle baseStyle;
 
   double get _hGap =>
       config.horizontalSeparation * (config.compactMode ? 0.5 : 1);
@@ -573,7 +573,8 @@ class _Layouter {
   double get _arc => config.arcRadius;
   double get _strokeWidth => config.strokeWidth;
 
-  Stroke get _rail => Stroke(color: theme.lineColor, width: _strokeWidth);
+  SceneStroke get _rail =>
+      SceneStroke(color: theme.lineColor, width: _strokeWidth);
 
   List<SceneNode> _hLine(double x1, double x2, double y) => [
     SceneShape(
@@ -611,8 +612,8 @@ class _Layouter {
       nodes: [
         SceneShape(
           geometry: RectGeometry(rect, rx: radius, ry: radius),
-          fill: Fill(fill),
-          stroke: Stroke(color: stroke, width: _strokeWidth),
+          fill: SceneFill(fill),
+          stroke: SceneStroke(color: stroke, width: _strokeWidth),
         ),
         SceneText(
           text: label,
@@ -640,8 +641,8 @@ class _Layouter {
       nodes: [
         SceneShape(
           geometry: RectGeometry(rect),
-          fill: Fill(config.specialFill ?? _specialFill),
-          stroke: Stroke(
+          fill: SceneFill(config.specialFill ?? _specialFill),
+          stroke: SceneStroke(
             color: config.specialStroke ?? _specialStroke,
             width: _strokeWidth,
             dash: [5, 3],
@@ -983,7 +984,7 @@ RenderScene layoutRailroad(
   required MermaidTheme theme,
   RailroadConfig config = const RailroadConfig(),
 }) {
-  final baseStyle = TextStyleSpec(
+  final baseStyle = SceneTextStyle(
     fontFamily: config.fontFamily,
     fontSize: config.fontSize,
   );
@@ -994,11 +995,11 @@ RenderScene layoutRailroad(
 
   // Rail / marker color is theme.lineColor; rule-name color is theme.titleColor
   // (upstream lineColor / titleColor; see buildThemeDefaults).
-  final rail = Stroke(
+  final rail = SceneStroke(
     color: config.lineColor ?? theme.lineColor,
     width: config.strokeWidth,
   );
-  final markerFill = Fill(config.markerFill ?? theme.lineColor);
+  final markerFill = SceneFill(config.markerFill ?? theme.lineColor);
 
   for (final rule in d.rules) {
     // Upstream: name label is "<name> =" on the rail baseline, to the left.
@@ -1029,7 +1030,7 @@ RenderScene layoutRailroad(
         ),
         style: nameStyle,
         color: theme.titleColor,
-        align: TextAlignH.left,
+        align: SceneTextAlign.left,
       ),
     );
 
@@ -1108,7 +1109,7 @@ RenderScene layoutRailroad(
       bounds: Rect.fromLTWH(0, bounds.top - ts.height - 8, ts.width, ts.height),
       style: style,
       color: config.ruleNameColor ?? theme.titleColor,
-      align: TextAlignH.left,
+      align: SceneTextAlign.left,
     );
     children.add(node);
     bounds = bounds.union(node.bounds);

@@ -206,7 +206,7 @@ class _EditorPageState extends State<EditorPage> {
           IconButton(
             tooltip: 'Fit diagram',
             icon: const Icon(Icons.fit_screen),
-            onPressed: () => _viewController.fitAll(),
+            onPressed: () => _viewController.fit(),
           ),
           IconButton(
             tooltip: 'Preview PNG export',
@@ -356,7 +356,7 @@ class _EditorPageState extends State<EditorPage> {
                 _selectedNodeId = id;
                 _selectedEdge = null;
               });
-              unawaited(_viewController.focusNode(id, animate: true));
+              unawaited(_viewController.centerOnNode(id, animate: true));
             },
             onEdgeTap: (from, to, index) => setState(() {
               _selectedNodeId = null;
@@ -454,7 +454,7 @@ class _EditorPageState extends State<EditorPage> {
                           });
                         }
                         unawaited(
-                          fullscreenController.focusNode(id, animate: true),
+                          fullscreenController.centerOnNode(id, animate: true),
                         );
                       },
                       onEdgeTap: (from, to, index) {

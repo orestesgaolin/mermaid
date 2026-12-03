@@ -37,8 +37,9 @@ class HyperedgeExpansion {
     final extraPorts = <String, List<ElkPort>>{};
     final shared = <String, String>{};
     String port(ElkEdge edge, String endpoint, bool source) {
-      if (declaredPorts.contains(endpoint) || !nodes.containsKey(endpoint))
+      if (declaredPorts.contains(endpoint) || !nodes.containsKey(endpoint)) {
         return endpoint;
+      }
       final key = '${edge.id}\u0000$endpoint\u0000$source';
       return shared.putIfAbsent(key, () {
         final id = fresh();
@@ -163,8 +164,9 @@ List<ElkPoint> uniquePoints(Iterable<ElkPoint> points) {
   for (final p in points) {
     if (!result.any(
       (q) => (q.x - p.x).abs() < 1e-8 && (q.y - p.y).abs() < 1e-8,
-    ))
+    )) {
       result.add(p);
+    }
   }
   return result;
 }

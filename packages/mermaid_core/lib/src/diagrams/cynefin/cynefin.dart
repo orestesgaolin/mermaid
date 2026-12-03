@@ -37,18 +37,10 @@ class CynefinTransition {
 }
 
 class CynefinDiagram {
-  const CynefinDiagram(
-    this.domains,
-    this.title, {
-    this.transitions = const [],
-    this.accTitle,
-    this.accDescription,
-  });
+  const CynefinDiagram(this.domains, this.title, {this.transitions = const []});
   final Map<String, List<String>> domains;
   final String? title;
   final List<CynefinTransition> transitions;
-  final String? accTitle;
-  final String? accDescription;
 }
 
 String _canonicalDomain(String name) => name == 'disorder' ? 'confusion' : name;
@@ -59,8 +51,6 @@ CynefinDiagram parseCynefin(String source) {
   final domains = <String, List<String>>{};
   final transitions = <CynefinTransition>[];
   String? title;
-  String? accTitle;
-  String? accDescription;
   var seenHeader = false;
   String? current;
   final transitionRe = _cynefinTransition;
@@ -82,14 +72,8 @@ CynefinDiagram parseCynefin(String source) {
       title = tm.group(1)!.trim();
       continue;
     }
-    final atm = _cynefinAccTitle.firstMatch(t);
-    if (atm != null) {
-      accTitle = atm.group(1)!.trim();
-      continue;
-    }
-    final adm = _cynefinAccDescr.firstMatch(t);
-    if (adm != null) {
-      accDescription = adm.group(1)!.trim();
+    // Accessibility lines are accepted and not drawn.
+    if (_cynefinAccTitle.hasMatch(t) || _cynefinAccDescr.hasMatch(t)) {
       continue;
     }
     final trm = transitionRe.firstMatch(t);
@@ -123,13 +107,7 @@ CynefinDiagram parseCynefin(String source) {
     if (current != null) domains[current]!.add(item);
   }
   if (!seenHeader) throw const MermaidParseException('empty cynefin source');
-  return CynefinDiagram(
-    domains,
-    title,
-    transitions: transitions,
-    accTitle: accTitle,
-    accDescription: accDescription,
-  );
+  return CynefinDiagram(domains, title, transitions: transitions);
 }
 
 class CynefinConfig {
@@ -336,21 +314,21 @@ RenderScene layoutCynefin(
   const itemFontSize = 12.0;
   const subtitleFontSize = itemFontSize - 1; // 11
 
-  final labelStyle = TextStyleSpec(
+  final labelStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: domainFontSize,
     fontWeight: 700,
   );
-  final subtitleStyle = TextStyleSpec(
+  final subtitleStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: subtitleFontSize,
     italic: true,
   );
-  final itemStyle = TextStyleSpec(
+  final itemStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: itemFontSize,
   );
-  final titleStyle = TextStyleSpec(
+  final titleStyle = SceneTextStyle(
     fontFamily: theme.fontFamily,
     fontSize: domainFontSize + 2,
     fontWeight: 700,
@@ -374,13 +352,13 @@ RenderScene layoutCynefin(
     nodes.add(
       SceneShape(
         geometry: RectGeometry(Rect.fromLTWH(l.x, l.y, l.w, l.h)),
-        fill: Fill(_domainFills[name]!.withOpacity(0.4)),
+        fill: SceneFill(_domainFills[name]!.withOpacity(0.4)),
       ),
     );
   }
 
   // 2. Wavy boundaries (dashed 6 3).
-  final boundaryStroke = Stroke(
+  final boundaryStroke = SceneStroke(
     color: boundaryColor,
     width: 2,
     dash: const [6, 3],
@@ -407,7 +385,7 @@ RenderScene layoutCynefin(
   nodes.add(
     SceneShape(
       geometry: _cliffPath(width, height),
-      stroke: const Stroke(color: cliffColor, width: 4),
+      stroke: const SceneStroke(color: cliffColor, width: 4),
     ),
   );
 
@@ -421,8 +399,8 @@ RenderScene layoutCynefin(
         confusionRx,
         confusionRy,
       ),
-      fill: Fill(_domainFills['confusion']!.withOpacity(0.5)),
-      stroke: Stroke(color: boundaryColor, width: 1.5, dash: const [4, 2]),
+      fill: SceneFill(_domainFills['confusion']!.withOpacity(0.5)),
+      stroke: SceneStroke(color: boundaryColor, width: 1.5, dash: const [4, 2]),
     ),
   );
 
@@ -431,7 +409,7 @@ RenderScene layoutCynefin(
     String text,
     double cx,
     double cy,
-    TextStyleSpec style,
+    SceneTextStyle style,
     Color color,
   ) {
     if (text.isEmpty) return;
@@ -442,7 +420,7 @@ RenderScene layoutCynefin(
         bounds: Rect.fromCenter(Point(cx, cy), s.width, s.height),
         style: style,
         color: color,
-        align: TextAlignH.center,
+        align: SceneTextAlign.center,
       ),
     );
   }
@@ -511,8 +489,8 @@ RenderScene layoutCynefin(
           rx: 4,
           ry: 4,
         ),
-        fill: Fill(fillColor.withOpacity(fillOpacity)),
-        stroke: Stroke(color: boundaryColor, dash: dash),
+        fill: SceneFill(fillColor.withOpacity(fillOpacity)),
+        stroke: SceneStroke(color: boundaryColor, dash: dash),
       ),
     );
     nodes.add(
@@ -526,7 +504,7 @@ RenderScene layoutCynefin(
         ),
         style: itemStyle,
         color: textColor,
-        align: TextAlignH.center,
+        align: SceneTextAlign.center,
       ),
     );
   }
@@ -595,7 +573,7 @@ RenderScene layoutCynefin(
           MoveTo(Point(x1, y1)),
           QuadTo(Point(cpx, cpy), Point(x2, y2)),
         ]),
-        stroke: Stroke(color: arrowColor, width: 2),
+        stroke: SceneStroke(color: arrowColor, width: 2),
       ),
     );
 
@@ -621,7 +599,7 @@ RenderScene layoutCynefin(
             Point(baseX + px * aw, baseY + py * aw),
             Point(baseX - px * aw, baseY - py * aw),
           ]),
-          fill: Fill(arrowColor),
+          fill: SceneFill(arrowColor),
         ),
       );
     }
@@ -638,7 +616,7 @@ RenderScene layoutCynefin(
           ),
           style: subtitleStyle,
           color: textColor,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -663,7 +641,7 @@ RenderScene layoutCynefin(
         ),
         style: titleStyle,
         color: labelColor,
-        align: TextAlignH.center,
+        align: SceneTextAlign.center,
       ),
     );
   }

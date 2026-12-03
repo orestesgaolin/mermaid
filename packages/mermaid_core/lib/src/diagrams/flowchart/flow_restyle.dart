@@ -180,8 +180,8 @@ RenderScene applyFlowchartPaintOverrides(
   );
 }
 
-Fill? _shapeFill(
-  Fill? fill,
+SceneFill? _shapeFill(
+  SceneFill? fill,
   ScenePaintRole role,
   FlowNodePaintOverride? node,
   FlowLinkPaintOverride? link,
@@ -194,11 +194,11 @@ Fill? _shapeFill(
     _ => null,
   };
   if (color == null) return fill;
-  return Fill(color);
+  return SceneFill(color);
 }
 
-Stroke? _shapeStroke(
-  Stroke? stroke,
+SceneStroke? _shapeStroke(
+  SceneStroke? stroke,
   ScenePaintRole role,
   FlowNodePaintOverride? node,
   FlowLinkPaintOverride? link,
@@ -235,12 +235,12 @@ Stroke? _shapeStroke(
   };
 }
 
-Stroke _copyStroke(
-  Stroke stroke, {
+SceneStroke _copyStroke(
+  SceneStroke stroke, {
   Color? color,
   double? width,
   List<double>? dash,
-}) => Stroke(
+}) => SceneStroke(
   color: color ?? stroke.color,
   width: width ?? stroke.width,
   dash: dash ?? stroke.dash,

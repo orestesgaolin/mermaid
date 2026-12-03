@@ -33,10 +33,10 @@ void main() {
 
     final decoded = ElkGraph.fromJson(json);
     expect(
-      decoded.children.single.layoutOptions!.hierarchyHandlingOverride,
+      decoded.children.single.layoutOptions!.hierarchyHandling,
       ElkHierarchyHandling.inherit,
     );
-    expect(decoded.children.single.layoutOptions!.directionOverride, isNull);
+    expect(decoded.children.single.layoutOptions!.direction, isNull);
 
     final result = const ElkLayered().layout(decoded);
     expect(result.nodesById['b']!.x, greaterThan(result.nodesById['a']!.x));

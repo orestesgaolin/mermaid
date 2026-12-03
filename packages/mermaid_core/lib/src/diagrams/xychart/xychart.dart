@@ -491,7 +491,7 @@ class _Axis {
 
   Size _maxDim(List<String> texts, double fontSize, TextMeasurer m, String ff) {
     var w = 0.0, h = 0.0;
-    final style = TextStyleSpec(fontFamily: ff, fontSize: fontSize);
+    final style = SceneTextStyle(fontFamily: ff, fontSize: fontSize);
     for (final t in texts) {
       final s = m.measure(t, style);
       w = math.max(w, s.width);
@@ -678,7 +678,7 @@ RenderScene layoutXyChart(
   if (hasTitle) {
     final td = measurer.measure(
       chart.title!,
-      TextStyleSpec(fontFamily: ff, fontSize: config.titleFontSize),
+      SceneTextStyle(fontFamily: ff, fontSize: config.titleFontSize),
     );
     titleH = td.height + 2 * config.titlePadding;
   }
@@ -776,7 +776,9 @@ RenderScene layoutXyChart(
           // value runs along y; bar from value down to plot bottom.
           rect = Rect.fromLTWH(cp - half, vp, barWidth, plot.bottom - vp);
         }
-        nodes.add(SceneShape(geometry: RectGeometry(rect), fill: Fill(color)));
+        nodes.add(
+          SceneShape(geometry: RectGeometry(rect), fill: SceneFill(color)),
+        );
       }
       if (chart.showDataLabel) {
         _addDataLabels(
@@ -807,7 +809,7 @@ RenderScene layoutXyChart(
               MoveTo(pts.first),
               for (final p in pts.skip(1)) LineTo(p),
             ]),
-            stroke: Stroke(color: color, width: 2),
+            stroke: SceneStroke(color: color, width: 2),
           ),
         );
       }
@@ -815,7 +817,7 @@ RenderScene layoutXyChart(
       final labels = s.pointLabels;
       if (labels != null) {
         const labelOffset = 10.0;
-        final style = TextStyleSpec(fontFamily: ff, fontSize: 12);
+        final style = SceneTextStyle(fontFamily: ff, fontSize: 12);
         for (var i = 0; i < pts.length && i < labels.length; i++) {
           final label = labels[i];
           if (label.isEmpty) continue;
@@ -842,7 +844,7 @@ RenderScene layoutXyChart(
               bounds: b,
               style: style,
               color: color,
-              align: horizontal ? TextAlignH.left : TextAlignH.center,
+              align: horizontal ? SceneTextAlign.left : SceneTextAlign.center,
             ),
           );
         }
@@ -856,7 +858,7 @@ RenderScene layoutXyChart(
 
   // --- Chart title. ---
   if (hasTitle) {
-    final style = TextStyleSpec(
+    final style = SceneTextStyle(
       fontFamily: ff,
       fontSize: config.titleFontSize,
       fontWeight: 700,
@@ -903,8 +905,8 @@ void _drawAxis(
   final tickWidth = axis.config.tickWidth;
   final axisLineWidth = axis.config.axisLineWidth;
   final labelRotation = axis.config.labelRotation;
-  final labelStyle = TextStyleSpec(fontFamily: ff, fontSize: labelFontSize);
-  final titleStyle = TextStyleSpec(fontFamily: ff, fontSize: titleFontSize);
+  final labelStyle = SceneTextStyle(fontFamily: ff, fontSize: labelFontSize);
+  final titleStyle = SceneTextStyle(fontFamily: ff, fontSize: titleFontSize);
 
   double scaleAt(int i) =>
       axis.isBand ? axis.bandScale(i) : axis.linearScale(axis._ticks()[i]);
@@ -924,7 +926,7 @@ void _drawAxis(
             MoveTo(Point(x, axis.rangeStart)),
             LineTo(Point(x, axis.rangeEnd)),
           ]),
-          stroke: Stroke(color: color, width: axisLineWidth),
+          stroke: SceneStroke(color: color, width: axisLineWidth),
         ),
       );
     }
@@ -950,7 +952,7 @@ void _drawAxis(
             ),
             style: labelStyle,
             color: color,
-            align: TextAlignH.right,
+            align: SceneTextAlign.right,
           ),
         );
       }
@@ -968,7 +970,7 @@ void _drawAxis(
               MoveTo(Point(x, y)),
               LineTo(Point(x - tickLength, y)),
             ]),
-            stroke: Stroke(color: color, width: tickWidth),
+            stroke: SceneStroke(color: color, width: tickWidth),
           ),
         );
       }
@@ -1001,7 +1003,7 @@ void _drawAxis(
             MoveTo(Point(axis.rangeStart, y)),
             LineTo(Point(axis.rangeEnd, y)),
           ]),
-          stroke: Stroke(color: color, width: axisLineWidth),
+          stroke: SceneStroke(color: color, width: axisLineWidth),
         ),
       );
     }
@@ -1027,7 +1029,7 @@ void _drawAxis(
             ),
             style: labelStyle,
             color: color,
-            align: TextAlignH.center,
+            align: SceneTextAlign.center,
             rotation: labelRotation,
           ),
         );
@@ -1043,7 +1045,7 @@ void _drawAxis(
               MoveTo(Point(x, y)),
               LineTo(Point(x, y + tickLength)),
             ]),
-            stroke: Stroke(color: color, width: tickWidth),
+            stroke: SceneStroke(color: color, width: tickWidth),
           ),
         );
       }
@@ -1064,7 +1066,7 @@ void _drawAxis(
           ),
           style: titleStyle,
           color: color,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -1077,7 +1079,7 @@ void _drawAxis(
             MoveTo(Point(axis.rangeStart, y)),
             LineTo(Point(axis.rangeEnd, y)),
           ]),
-          stroke: Stroke(color: color, width: axisLineWidth),
+          stroke: SceneStroke(color: color, width: axisLineWidth),
         ),
       );
     }
@@ -1101,7 +1103,7 @@ void _drawAxis(
             ),
             style: labelStyle,
             color: color,
-            align: TextAlignH.center,
+            align: SceneTextAlign.center,
           ),
         );
       }
@@ -1124,7 +1126,7 @@ void _drawAxis(
               MoveTo(Point(x, y1)),
               LineTo(Point(x, y2)),
             ]),
-            stroke: Stroke(color: color, width: tickWidth),
+            stroke: SceneStroke(color: color, width: tickWidth),
           ),
         );
       }
@@ -1142,7 +1144,7 @@ void _drawAxis(
           ),
           style: titleStyle,
           color: color,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }
@@ -1199,7 +1201,7 @@ void _addDataLabels(
     });
     uniformFontSize = sizes.reduce(math.min).floorToDouble();
     if (uniformFontSize <= 0) return;
-    final style = TextStyleSpec(fontFamily: ff, fontSize: uniformFontSize);
+    final style = SceneTextStyle(fontFamily: ff, fontSize: uniformFontSize);
     for (final it in items) {
       final r = it.$1;
       final tw = uniformFontSize * it.$2.length * charWidthFactor;
@@ -1215,7 +1217,7 @@ void _addDataLabels(
           ),
           style: style,
           color: color,
-          align: outside ? TextAlignH.left : TextAlignH.right,
+          align: outside ? SceneTextAlign.left : SceneTextAlign.right,
         ),
       );
     }
@@ -1239,7 +1241,7 @@ void _addDataLabels(
     });
     uniformFontSize = sizes.reduce(math.min).floorToDouble();
     if (uniformFontSize <= 0) return;
-    final style = TextStyleSpec(fontFamily: ff, fontSize: uniformFontSize);
+    final style = SceneTextStyle(fontFamily: ff, fontSize: uniformFontSize);
     for (final it in items) {
       final r = it.$1;
       final y = outside ? r.top - yOffset - uniformFontSize : r.top + yOffset;
@@ -1249,7 +1251,7 @@ void _addDataLabels(
           bounds: Rect.fromLTWH(r.left, y, r.width, uniformFontSize),
           style: style,
           color: color,
-          align: TextAlignH.center,
+          align: SceneTextAlign.center,
         ),
       );
     }

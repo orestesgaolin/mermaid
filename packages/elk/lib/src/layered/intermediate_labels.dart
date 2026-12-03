@@ -10,11 +10,32 @@ import 'intermediate_ports.dart'
     show PortConstraints, portConstraints, portDummy;
 import 'intermediate_sizing.dart' show longEdgeBeforeLabelDummy;
 import 'intermediate_selfloops.dart' show loopInlineLabel;
+import 'p5_orthogonal_routing.dart' show nodeNodeBetweenLayersSpacing;
 import 'port_distribution.dart' show northSouthOriginPort;
 import 'lgraph.dart';
 import 'phase.dart';
 import 'property.dart';
 part 'generated/edge_labels.dart';
+
+// The generated part and the Java-comparison workers use the ELK names.
+typedef CenterEdgeLabelPlacementStrategy = ElkCenterEdgeLabelPlacement;
+typedef EdgeLabelSideSelection = ElkEdgeLabelSideSelection;
+
+/// Engine helpers on the public center-label enum (ELK's
+/// `CenterEdgeLabelPlacementStrategy.usesLabelSizeInformation`).
+extension CenterEdgeLabelPlacementInternals on ElkCenterEdgeLabelPlacement {
+  bool usesLabelSizeInformation() =>
+      this == ElkCenterEdgeLabelPlacement.widestLayer ||
+      this == ElkCenterEdgeLabelPlacement.centerLayer ||
+      this == ElkCenterEdgeLabelPlacement.spaceEfficientLayer;
+}
+
+/// Engine helpers on the public label side enum.
+extension EdgeLabelSideSelectionInternals on ElkEdgeLabelSideSelection {
+  /// The selection with UP and DOWN swapped, for transposed layouts.
+  ElkEdgeLabelSideSelection get transposed =>
+      ElkEdgeLabelSideSelection.values[index ^ 1];
+}
 
 const representedLabels = Property<List<LLabel>?>(
   'labelDummy.representedLabels',
@@ -25,7 +46,6 @@ const labelPlacement = Property<ElkEdgeLabelPlacement>(
   'label.placement',
   ElkEdgeLabelPlacement.center,
 );
-const labelSide = Property<ElkLabelSide>('label.side', ElkLabelSide.above);
 const labelEdgeThickness = Property<double>('label.edgeThickness', 1);
 const labelStackSpacing = Property<double>('label.stackSpacing', 0);
 const edgeLabelSpacing = Property<double>('label.edgeSpacing', 2);
@@ -34,7 +54,7 @@ const labelLayoutDirection = Property<ElkDirection>(
   ElkDirection.right,
 );
 const labelEdgeNodeBetween = Property<double>('p5.spacing.edgeNode', 10);
-const labelNodeNodeBetween = Property<double>('bk.spacing.layer', 20);
+const labelNodeNodeBetween = nodeNodeBetweenLayersSpacing;
 const labelAlignment = Property<int>('p5.alignment', 0);
 const includeLabel = Property<bool>('label.include', false);
 const centerLabelStrategy = Property<CenterEdgeLabelPlacementStrategy>(

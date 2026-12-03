@@ -9,7 +9,7 @@ const _shadow = SceneShadow(color: Color(0x40000000), dx: 2, dy: 3, blur: 4);
 
 SceneShape _box(double x) => SceneShape(
   geometry: RectGeometry(Rect.fromLTWH(x, 0, 10, 10)),
-  fill: const Fill(Color(0xffffffff)),
+  fill: const SceneFill(Color(0xffffffff)),
   shadow: _shadow,
 );
 
@@ -34,7 +34,7 @@ void main() {
     final moved = translateSceneNode(_box(0), 5, 5) as SceneShape;
     expect(moved.shadow, _shadow);
     expect(
-      _box(0).copyWith(fill: const Fill(Color(0xff000000))).shadow,
+      _box(0).copyWith(fill: const SceneFill(Color(0xff000000))).shadow,
       _shadow,
     );
   });

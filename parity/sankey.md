@@ -15,7 +15,7 @@
 - Layout: `sankey.dart:layoutSankey` — hard-coded `nodeWidth=16`, `colGap=130`, `nodePad=14`, `targetHeight=420`. Layers via single longest-path fixpoint (no relaxation). Node value = `max(in,out)`. Per-column `ky` scale to fit `targetHeight`; nodes stacked & **centered** per column. Link order sorted by other-end y. No `nodeAlign`/justify, no crossing minimization.
 - Node rects: `RectGeometry(x,y,nodeWidth,height)`, `fill=node.color`.
 - Colors: local `_palette` (10 colors) by node first-seen index. Values differ slightly from Tableau10: `f28e2b` (vs `f28e2c`), `edc948` (vs `edc949`), `b07aa1` (vs `af7aa1`), `bab0ac` (vs `bab0ab`). No `nodeColors` support.
-- Labels: `TextStyleSpec(fontSize: theme.fontSize - 2)` (not fixed 14). Position: right of node except **last layer** → left (offset ±4). Never shows values. No outlined style.
+- Labels: `SceneTextStyle(fontSize: theme.fontSize - 2)` (not fixed 14). Position: right of node except **last layer** → left (offset ±4). Never shows values. No outlined style.
 - Links: drawn as **filled bezier bands** (`PathGeometry` top edge + bottom edge), `fill = source.withOpacity(0.4)` with a left→right `SceneGradient` of `[source@0.45, target@0.45]`. No stroke, no `mix-blend-mode:multiply`, no `max(1,width)` min.
 - Output: dynamic size from `sceneBounds` + 12px pad (not fixed 600×400).
 

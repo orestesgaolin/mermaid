@@ -330,7 +330,7 @@ it alongside the theme.
 - [x] **Alternate flowchart layout engines** (`layout: elk | tidy-tree`).
   `packages/elk` supplies the native layered ELK implementation; it no longer
   substitutes Dagre placement under the ELK name. See the current
-  [ELK implementation status](packages/elk/lib/src/layered/PORTING.md).
+  [ELK implementation status](packages/elk/doc/porting/PORTING.md).
   Tidy-tree uses a spanning forest and falls back to Dagre for subgraphs.
   Flowchart-specific clipping, markers, labels and routing adjustments remain
   intentional parts of the scene renderer; engine support does not remove them.
