@@ -39,7 +39,7 @@ coordinates. `renderSceneToSvg` serializes that scene to SVG.
 tests. Flutter applications should use the `TextPainter`-based measurer from
 `mermaid_flutter` when their layout must match Flutter font rendering.
 
-## Defaults and how to change them
+## Default configuration
 
 Diagrams follow the defaults of mermaid.js 12:
 
@@ -166,7 +166,7 @@ void main() {
 In Flutter, add the file to `assets` and read it with
 `rootBundle.loadString` before `runApp`.
 
-### Register icons by hand
+### Register custom icons
 
 ```dart
 registerIconPack(const IconPack(prefix: 'brand', icons: {

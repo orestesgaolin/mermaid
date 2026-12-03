@@ -1,8 +1,16 @@
 # elk
 
-`elk` is a pure Dart implementation of layered graph layout. It provides an
+`elk` is a **partial** Dart port of the
+[Eclipse Layout Kernel](https://eclipse.dev/elk/) (ELK) 0.12.2. It provides an
 elkjs-style graph model and supports compound graphs, ports, configurable
 spacing, model-order constraints, and orthogonal edge routing.
+
+> [!IMPORTANT]
+> Only the **layered** algorithm (`elk.layered`) is ported. ELK's other
+> algorithms (force, stress, mrtree, radial, rectpacking, and others) are not
+> available. `ElkLayoutOptions.fromElkJson` reads the layered options it knows
+> (see [Options](#options)) and ignores other keys, so elkjs input that
+> depends on other algorithms or options does not give the same layout.
 
 The five layout stages use Dart code generated from Eclipse Layout Kernel
 0.12.2, with Dart adapters for the public graph model. Applications run the

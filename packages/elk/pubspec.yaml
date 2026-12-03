@@ -1,7 +1,7 @@
 name: elk
 description: >-
-  Pure Dart layered graph layout inspired by the Eclipse Layout Kernel:
-  compound graphs, ports and orthogonal edge routing with an elkjs-style API.
+  Partial Dart port of the Eclipse Layout Kernel: the layered algorithm with
+  compound graphs, ports and orthogonal edge routing, and an elkjs-style API.
 version: 0.4.0
 repository: https://github.com/orestesgaolin/mermaid
 issue_tracker: https://github.com/orestesgaolin/mermaid/issues
