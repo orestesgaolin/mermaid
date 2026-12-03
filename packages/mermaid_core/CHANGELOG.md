@@ -1,3 +1,9 @@
+## Unreleased
+
+- **Breaking:** `flowchart.defaultRenderer` no longer selects the layout
+  engine. mermaid 12 ignores it (mermaid-js/mermaid#8211); use `layout: elk`
+  or `layout: dagre`. The `flowchart-elk` keyword still selects ELK.
+
 ## 0.7.0
 
 - Require `elk` 0.4.0. ELK layouts now match elkjs more often: each graph of
