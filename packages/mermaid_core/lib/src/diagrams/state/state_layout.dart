@@ -75,6 +75,15 @@ class StateConfig {
   }
 }
 
+/// Lays out [diagram] and returns its scene.
+///
+/// [engine] is `elk` (the default, as in mermaid 12) or `dagre`. The other
+/// options apply only to `elk`: [elkOptions] are the root layout options
+/// (from `resolveElkConfig` when null), [straightenElkEdges] removes short
+/// jogs at the edge ends (`elk.straightenEdges`), [orientFeedbackEdges]
+/// routes edges that feed back into a composite state downstream
+/// (`elk.orientFeedbackEdges`) and [lineHops] draws the crossings
+/// (`elk.lineHops`).
 RenderScene layoutStateDiagram(
   StateDiagram diagram, {
   required TextMeasurer measurer,
