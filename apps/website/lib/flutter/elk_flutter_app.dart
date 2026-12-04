@@ -54,7 +54,7 @@ class ElkFlutterApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF4a3a8a),
+        colorSchemeSeed: const Color(0xFF4F46E5),
         fontFamily: 'Inter',
       ),
       home: const Scaffold(
@@ -149,9 +149,9 @@ class _NodeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFF4a3a8a);
+    const accent = Color(0xFF18181B);
     return Material(
-      color: selected ? accent : const Color(0xFFECECFF),
+      color: selected ? accent : const Color(0xFFF4F4F5),
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -159,7 +159,7 @@ class _NodeCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF9b8fd6)),
+            border: Border.all(color: const Color(0xFFE4E4E7)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
@@ -175,7 +175,7 @@ class _NodeCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : const Color(0xFF33335a),
+                    color: selected ? Colors.white : const Color(0xFF3F3F46),
                   ),
                 ),
               ),
