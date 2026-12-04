@@ -49,7 +49,7 @@ let peleSeq = 0;
 window.renderPele = async (el, source) => {
   const seq = ++peleSeq;
   try {
-    const lib = await (pelePromise ??= import('https://cdn.jsdelivr.net/npm/pele@1.6.0/dist/pele.js'));
+    const lib = await (pelePromise ??= import('https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.js'));
     if (seq !== peleSeq) return;
     el.innerHTML = lib.render(source).svg;
   } catch (e) {
