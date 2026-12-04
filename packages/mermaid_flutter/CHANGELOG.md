@@ -1,3 +1,9 @@
+## 0.8.1
+
+- No analyzer hints with Flutter 3.47 or newer: the `package:flutter/material.dart`
+  imports, deprecated in favor of `package:material_ui`, keep working down to
+  Flutter 3.35 and are marked as known.
+
 ## 0.8.0
 
 - Require `mermaid_core` 0.8.0. Flowchart and state diagrams inherit its
