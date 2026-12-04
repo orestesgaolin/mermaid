@@ -2,6 +2,7 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../components/compare_view.dart';
+import '../components/diagram_showcase.dart';
 import '../components/site_nav.dart';
 
 const _external = {'rel': 'noopener noreferrer'};
@@ -55,6 +56,7 @@ class Home extends StatelessComponent {
             ]),
           ]),
         ]),
+        const DiagramShowcase(),
         section(classes: 'features', [
           _feature('Pure Dart core', [
             code([.text('mermaid_core')]),
