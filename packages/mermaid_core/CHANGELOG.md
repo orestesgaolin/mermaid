@@ -1,3 +1,8 @@
+## Unreleased
+
+- `LICENSE` holds only the MIT license text, so pub.dev detects it; the
+  notices for mermaid.js, dart_dagre and the KaTeX fonts moved to `NOTICE`.
+
 ## 0.8.0
 
 - Require `elk` 0.5.0 for the compound-edge routing fixes.

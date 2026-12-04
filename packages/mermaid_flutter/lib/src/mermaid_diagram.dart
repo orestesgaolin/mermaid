@@ -4,6 +4,9 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show mapEquals, visibleForTesting;
+// Flutter 3.47 moves Material to package:material_ui, which needs Flutter
+// 3.47 or newer. Keep this import while the package supports older Flutter.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:mermaid_core/mermaid_core.dart' as core;
