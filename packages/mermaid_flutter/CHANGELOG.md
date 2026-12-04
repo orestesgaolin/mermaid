@@ -1,4 +1,4 @@
-## Unreleased
+## 0.8.1
 
 - No analyzer hints with Flutter 3.47 or newer: the `package:flutter/material.dart`
   imports, deprecated in favor of `package:material_ui`, keep working down to

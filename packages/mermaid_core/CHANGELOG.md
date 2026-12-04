@@ -1,4 +1,4 @@
-## Unreleased
+## 0.8.1
 
 - `LICENSE` holds only the MIT license text, so pub.dev detects it; the
   notices for mermaid.js, dart_dagre and the KaTeX fonts moved to `NOTICE`.
