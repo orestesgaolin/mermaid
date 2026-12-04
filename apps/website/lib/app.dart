@@ -177,7 +177,7 @@ class App extends StatelessComponent {
       fontSize: 0.85.em,
     ),
     // ---- Section headings ----
-    css('p.section-kicker, .theme-bridge p.section-kicker').styles(
+    css('p.section-kicker, .section-head p.section-kicker').styles(
       margin: .only(top: .zero, bottom: 8.px),
       color: SiteColors.accent,
       fontSize: 0.8.rem,
@@ -201,12 +201,12 @@ class App extends StatelessComponent {
     css('.theme-bridge').styles(
       display: .grid,
       gridTemplate: GridTemplate(
-        columns: GridTracks([GridTrack(.fr(1)), GridTrack(.fr(1))]),
+        columns: GridTracks([GridTrack(.fr(2)), GridTrack(.fr(3))]),
       ),
-      gap: .all(32.px),
+      gap: .all(24.px),
       alignItems: .center,
       margin: .only(bottom: 64.px),
-      padding: .all(28.px),
+      padding: .all(24.px),
       radius: .circular(16.px),
       border: .all(
         style: BorderStyle.solid,

@@ -93,14 +93,11 @@ class Home extends StatelessComponent {
         ]),
         section(classes: 'theme-bridge', [
           div(classes: 'theme-bridge-copy', [
-            p(classes: 'section-kicker', [.text('Flutter integration')]),
-            h2([.text('Follow ThemeData with one call')]),
+            h2([.text('Match your app theme')]),
             p([
               .text(
-                'Diagrams use the mermaid.js colors by default. Pass '
-                'MaterialMermaidTheme to map the color and text roles of your '
-                'Material theme into every diagram type. In the preview below, '
-                'the Material theme and light/dark buttons do the same.',
+                'Pass your Material theme, and every diagram uses its colors '
+                'and text styles.',
               ),
             ]),
           ]),
@@ -109,9 +106,7 @@ class Home extends StatelessComponent {
               .text(
                 'MermaidView(\n'
                 '  source: source,\n'
-                '  theme: MaterialMermaidTheme.fromTheme(\n'
-                '    Theme.of(context),\n'
-                '  ),\n'
+                '  theme: MaterialMermaidTheme.fromTheme(Theme.of(context)),\n'
                 ')',
               ),
             ]),
