@@ -2,138 +2,157 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../components/compare_view.dart';
+import '../components/diagram_showcase.dart';
 import '../components/site_nav.dart';
+
+const _external = {'rel': 'noopener noreferrer'};
 
 class Home extends StatelessComponent {
   const Home({super.key});
 
   @override
   Component build(BuildContext context) {
-    return div(classes: 'page', [
+    return div(classes: 'site', [
       const SiteNav(active: SiteRoute.comparison),
-      header(classes: 'site-header', [
-        div(classes: 'header-top', [
-          h1([.text('mermaid dart')]),
-          div(classes: 'header-links', [
+      div(classes: 'page', [
+        section(classes: 'hero', [
+          p(classes: 'hero-kicker', [
+            .text('Pure Dart · 28 diagram types · No WebView'),
+          ]),
+          h1(classes: 'hero-title', [
+            .text('Mermaid diagrams, rendered natively in Flutter'),
+          ]),
+          p(classes: 'hero-lead', [
+            .text('mermaid dart is a port of '),
             a(
-              classes: 'gh-link',
+              href: 'https://mermaid.js.org',
+              target: .blank,
+              attributes: _external,
+              [.text('mermaid.js')],
+            ),
+            .text(
+              '. It parses and lays out the same diagram source in Dart, '
+              'then paints it with Flutter: no JavaScript, no WebView and no '
+              'SVG round trip.',
+            ),
+          ]),
+          div(classes: 'hero-actions', [
+            a(
+              classes: 'btn btn-primary',
               href: 'https://pub.dev/packages/mermaid_flutter',
               target: .blank,
-              attributes: const {'rel': 'noopener noreferrer'},
-              [.text('pub.dev ↗')],
+              attributes: _external,
+              [.text('Get started')],
             ),
             a(
-              classes: 'gh-link',
+              classes: 'btn btn-secondary',
               href: 'https://github.com/orestesgaolin/mermaid',
               target: .blank,
-              attributes: const {'rel': 'noopener noreferrer'},
-              [.text('GitHub ↗')],
+              attributes: _external,
+              [.text('View on GitHub')],
             ),
+            code(classes: 'install', [
+              .text('flutter pub add mermaid_flutter'),
+            ]),
           ]),
         ]),
-        p(classes: 'subtitle', [
-          .text(
-            'A pure-Dart port of mermaid.js with native Flutter '
-            'rendering.',
-          ),
-        ]),
-      ]),
-      section(classes: 'intro', [
-        p([
-          strong([.text('mermaid dart')]),
-          .text(' is a pure-Dart port of '),
-          a(
-            [.text('mermaid.js')],
-            href: 'https://mermaid.js.org',
-            target: .blank,
-            attributes: const {'rel': 'noopener noreferrer'},
-          ),
-          .text(
-            '. It detects, parses and lays out the same diagram source '
-            'into a backend-agnostic ',
-          ),
-          strong([.text('render scene')]),
-          .text(
-            ', then paints that scene natively - no JavaScript, no '
-            'WebView, no SVG round-trip. This page renders samples side by side: the original ',
-          ),
-          strong([.text('mermaid.js')]),
-          .text(' in your browser (left) and '),
-          strong([.text('mermaid dart')]),
-          .text(' inside an embedded Flutter island.'),
-        ]),
-        p([
-          .text('The TeX math labels in diagrams are rendered with '),
-          strong([.text('katex')]),
-          .text(' - a Dart port of '),
-          a(
-            [.text('KaTeX')],
-            href: 'https://katex.org',
-            target: .blank,
-            attributes: const {'rel': 'noopener noreferrer'},
-          ),
-          .text(
-            ' that brings its own three-way renderer comparison. mermaid '
-            'dart reuses that backend-agnostic box tree to lay out math '
-            'natively in Flutter.',
-          ),
-        ]),
-        p([
-          .text('Flowcharts and state diagrams use the native Dart ELK '
-              'layered engine by default. Explore graphs, routed edges and '
-              'performance measurements on the '),
-          a([.text('ELK layout')], href: 'elk'),
-          .text(' page.'),
-        ]),
-      ]),
-      section(classes: 'theme-bridge', [
-        div(classes: 'theme-bridge-copy', [
-          div(classes: 'theme-bridge-kicker', [.text('Flutter integration')]),
-          h2([.text('Follow ThemeData with one call')]),
-          p([
+        const DiagramShowcase(),
+        section(classes: 'features', [
+          _feature('Pure Dart core', [
+            code([.text('mermaid_core')]),
             .text(
-              'The Flutter preview uses native Mermaid colors by default. '
-              'Enable Material theme to map the active Material color and '
-              'text roles into every Mermaid diagram family. The light/dark '
-              'button switches brightness independently.',
+              ' detects, parses and lays out each diagram into a '
+              'backend-agnostic render scene. It has an SVG renderer and a '
+              'CLI, and needs no Flutter.',
             ),
           ]),
-          p([
-            .text('Add '),
+          _feature('Native Flutter widgets', [
+            code([.text('mermaid_flutter')]),
+            .text(
+              ' measures text with TextPainter and paints the scene with a '
+              'CustomPainter, with pan, zoom and tap callbacks.',
+            ),
+          ]),
+          _feature('ELK layout in Dart', [
+            .text(
+              'Flowchart, class, ER, requirement and state diagrams use a '
+              'Dart port of the ELK layered algorithm, as mermaid.js 12 '
+              'does. See the ',
+            ),
+            a(href: 'elk', [.text('ELK layout')]),
+            .text(' page.'),
+          ]),
+          _feature('TeX math', [
+            .text('Math labels use '),
             a(
-              [
-                code([.text('mermaid_flutter')]),
-              ],
+              href: 'https://orestesgaolin.github.io/katex/',
+              target: .blank,
+              attributes: _external,
+              [.text('katex')],
+            ),
+            .text(', a Dart port of KaTeX, laid out natively in Flutter.'),
+          ]),
+        ]),
+        section(classes: 'theme-bridge', [
+          div(classes: 'theme-bridge-copy', [
+            h2([.text('Match your app theme')]),
+            p([
+              .text(
+                'Pass your Material theme, and every diagram uses its colors '
+                'and text styles.',
+              ),
+            ]),
+          ]),
+          pre(classes: 'theme-bridge-code', [
+            code([
+              .text(
+                'MermaidView(\n'
+                '  source: source,\n'
+                '  theme: MaterialMermaidTheme.fromTheme(Theme.of(context)),\n'
+                ')',
+              ),
+            ]),
+          ]),
+        ]),
+        section(classes: 'compare-section', [
+          div(classes: 'section-head', [
+            p(classes: 'section-kicker', [.text('Live comparison')]),
+            h2([.text('Same source, three renderers')]),
+            p([
+              .text(
+                'Pick a sample or edit the source. mermaid.js and Pele render '
+                'in your browser; mermaid dart renders in an embedded Flutter '
+                'view.',
+              ),
+            ]),
+          ]),
+          const CompareView(),
+        ]),
+        footer(classes: 'foot', [
+          p([
+            .text('mermaid dart is open source under the MIT license. '),
+            a(
+              href: 'https://github.com/orestesgaolin/mermaid',
+              target: .blank,
+              attributes: _external,
+              [.text('GitHub')],
+            ),
+            .text(' · '),
+            a(
               href: 'https://pub.dev/packages/mermaid_flutter',
               target: .blank,
-              attributes: const {'rel': 'noopener noreferrer'},
-            ),
-            .text(' from pub.dev to use the same widgets in your app.'),
-          ]),
-        ]),
-        pre(classes: 'theme-bridge-code', [
-          code([
-            .text(
-              'MermaidView(\n'
-              '  source: source,\n'
-              '  theme: MaterialMermaidTheme.fromTheme(\n'
-              '    Theme.of(context),\n'
-              '  ),\n'
-              ')',
+              attributes: _external,
+              [.text('pub.dev')],
             ),
           ]),
-        ]),
-      ]),
-      const CompareView(),
-      footer(classes: 'foot', [
-        p([
-          .text(
-            'Left: mermaid.js rendering in your browser. '
-            'Right: the same source parsed, laid out and painted by '
-            'mermaid dart inside an embedded Flutter web view.',
-          ),
         ]),
       ]),
     ]);
   }
+
+  static Component _feature(String title, List<Component> body) =>
+      div(classes: 'feature', [
+        h3([.text(title)]),
+        p(body),
+      ]);
 }

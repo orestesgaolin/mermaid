@@ -2,6 +2,7 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../components/elk_flutter_view.dart';
+import '../constants/theme.dart';
 import '../components/site_nav.dart';
 import '../elk_demos.dart';
 import '../generated/elk_readme.g.dart';
@@ -46,18 +47,12 @@ class ElkDemoPage extends StatelessComponent {
     for (final demo in demos) {
       firstExample.putIfAbsent(demo.algorithm, () => demo);
     }
-    return div(classes: 'page', [
+    return div(classes: 'site', [
       const SiteNav(active: SiteRoute.elk),
+      div(classes: 'page', [
       header(classes: 'site-header', [
         div(classes: 'header-top', [
           h1([.text('elk')]),
-          a(
-            classes: 'gh-link',
-            href: 'https://github.com/orestesgaolin/mermaid',
-            target: .blank,
-            attributes: const {'rel': 'noopener noreferrer'},
-            [.text('GitHub ↗')],
-          ),
         ]),
         p(classes: 'subtitle', [
           .text(
@@ -161,7 +156,8 @@ class ElkDemoPage extends StatelessComponent {
           .text(' project.'),
         ]),
       ]),
-    ]);
+          ]),
+]);
   }
 
   Component _enginePanel({
@@ -209,7 +205,7 @@ class ElkDemoPage extends StatelessComponent {
       margin: .zero,
       border: .all(
         style: BorderStyle.solid,
-        color: const Color('#e3ddf5'),
+        color: SiteColors.border,
         width: 1.px,
       ),
       radius: .circular(12.px),
@@ -221,13 +217,13 @@ class ElkDemoPage extends StatelessComponent {
       padding: .only(top: 12.px, left: 14.px, right: 14.px),
     ),
     css('.elk-card h3').styles(
-      color: const Color('#4a3a8a'),
+      color: SiteColors.ink,
       margin: .only(bottom: 4.px),
       fontSize: 1.1.rem,
     ),
     css(
       '.elk-card figcaption p',
-    ).styles(color: const Color('#555566'), fontSize: 0.9.rem, margin: .zero),
+    ).styles(color: SiteColors.text, fontSize: 0.9.rem, margin: .zero),
     css(
       '.elk-bounds-note',
     ).styles(color: const Color('#75551f'), fontSize: 0.9.rem),
@@ -237,10 +233,10 @@ class ElkDemoPage extends StatelessComponent {
         columns: GridTracks([GridTrack(.fr(1))]),
       ),
       gap: .all(1.px),
-      backgroundColor: const Color('#e3ddf5'),
+      backgroundColor: SiteColors.border,
       border: .only(
-        top: BorderSide(color: const Color('#e3ddf5'), width: 1.px),
-        bottom: BorderSide(color: const Color('#e3ddf5'), width: 1.px),
+        top: BorderSide(color: SiteColors.border, width: 1.px),
+        bottom: BorderSide(color: SiteColors.border, width: 1.px),
       ),
       raw: {'min-width': '0'},
     ),
@@ -264,12 +260,12 @@ class ElkDemoPage extends StatelessComponent {
       alignItems: .center,
       gap: .all(12.px),
       padding: .symmetric(vertical: 9.px, horizontal: 12.px),
-      backgroundColor: const Color('#f6f4fc'),
-      color: const Color('#4a3a8a'),
+      backgroundColor: SiteColors.surface,
+      color: SiteColors.ink,
       fontSize: 0.88.rem,
     ),
     css('.elk-dimensions').styles(
-      color: const Color('#666174'),
+      color: SiteColors.muted,
       fontSize: 0.78.rem,
       raw: {'white-space': 'nowrap'},
     ),
@@ -308,11 +304,11 @@ class ElkDemoPage extends StatelessComponent {
     ),
     css('.elk-input').styles(
       padding: .symmetric(vertical: 10.px, horizontal: 14.px),
-      backgroundColor: const Color('#fbfaff'),
+      backgroundColor: SiteColors.surface,
       raw: {'min-width': '0'},
     ),
     css('.elk-input summary').styles(
-      color: const Color('#4a3a8a'),
+      color: SiteColors.ink,
       fontSize: 0.88.rem,
       raw: {'cursor': 'pointer', 'font-weight': '600'},
     ),
@@ -334,14 +330,14 @@ class ElkDemoPage extends StatelessComponent {
       raw: {'fill': '#4a3a8a', 'font-size': '12px', 'font-weight': '600'},
     ),
     css('.elk-code').styles(
-      backgroundColor: const Color('#f6f4fc'),
+      backgroundColor: SiteColors.surface,
       padding: .all(14.px),
       radius: .circular(8.px),
       fontSize: 0.85.rem,
       overflow: .auto,
       border: .all(
         style: BorderStyle.solid,
-        color: const Color('#e3ddf5'),
+        color: SiteColors.border,
         width: 1.px,
       ),
     ),
@@ -368,7 +364,7 @@ class ElkDemoPage extends StatelessComponent {
       height: 460.px,
       border: .all(
         style: BorderStyle.solid,
-        color: const Color('#e3ddf5'),
+        color: SiteColors.border,
         width: 1.px,
       ),
       radius: .circular(12.px),
@@ -388,16 +384,16 @@ class ElkDemoPage extends StatelessComponent {
     // README rendered from markdown: headings, tables, code blocks.
     css('.elk-readme h2').styles(
       fontSize: 1.4.rem,
-      color: const Color('#4a3a8a'),
+      color: SiteColors.ink,
       margin: .only(top: 28.px, bottom: 6.px),
     ),
     css('.elk-readme h3').styles(
       fontSize: 1.1.rem,
-      color: const Color('#4a3a8a'),
+      color: SiteColors.ink,
       margin: .only(top: 18.px, bottom: 4.px),
     ),
     css('.elk-readme code').styles(
-      backgroundColor: const Color('#f0edf9'),
+      backgroundColor: SiteColors.hover,
       padding: .symmetric(vertical: 1.px, horizontal: 5.px),
       radius: .circular(4.px),
       fontSize: 0.9.em,
@@ -409,14 +405,14 @@ class ElkDemoPage extends StatelessComponent {
       ]),
     ),
     css('.elk-readme pre').styles(
-      backgroundColor: const Color('#f6f4fc'),
+      backgroundColor: SiteColors.surface,
       padding: .all(14.px),
       radius: .circular(8.px),
       fontSize: 0.85.rem,
       overflow: .auto,
       border: .all(
         style: BorderStyle.solid,
-        color: const Color('#e3ddf5'),
+        color: SiteColors.border,
         width: 1.px,
       ),
     ),
@@ -435,23 +431,23 @@ class ElkDemoPage extends StatelessComponent {
     css('.elk-readme th, .elk-readme td').styles(
       border: .all(
         style: BorderStyle.solid,
-        color: const Color('#e3ddf5'),
+        color: SiteColors.border,
         width: 1.px,
       ),
       padding: .symmetric(vertical: 6.px, horizontal: 10.px),
       raw: {'text-align': 'left'},
     ),
     css('.elk-readme th').styles(
-      backgroundColor: const Color('#f6f4fc'),
-      color: const Color('#4a3a8a'),
+      backgroundColor: SiteColors.surface,
+      color: SiteColors.ink,
     ),
     css('.elk-readme blockquote').styles(
       margin: .only(top: 10.px, bottom: 10.px),
       padding: .only(left: 14.px),
       border: .only(
-        left: BorderSide(color: const Color('#c8bfe8'), width: 3.px),
+        left: BorderSide(color: SiteColors.borderStrong, width: 3.px),
       ),
-      color: const Color('#555566'),
+      color: SiteColors.text,
     ),
   ];
 }

@@ -6,6 +6,7 @@
 
 import 'package:jaspr/server.dart';
 import 'package:website/components/compare_view.dart' as _compare_view;
+import 'package:website/components/diagram_showcase.dart' as _diagram_showcase;
 import 'package:website/components/elk_flutter_view.dart' as _elk_flutter_view;
 import 'package:website/components/site_nav.dart' as _site_nav;
 import 'package:website/constants/theme.dart' as _theme;
@@ -40,6 +41,7 @@ ServerOptions get defaultServerOptions => ServerOptions(
   styles: () => [
     ..._theme.styles,
     ..._app.App.styles,
+    ..._diagram_showcase.DiagramShowcase.styles,
     ..._site_nav.SiteNav.styles,
     ..._elk_demo.ElkDemoPage.styles,
   ],
