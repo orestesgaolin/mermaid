@@ -24,6 +24,16 @@
 - Junctions: a **filled 5px circle** (`CircleGeometry(c,5)`, fill `lineColor`).
 - Icons: `_iconRef` maps only `database/cloud/internet/disk/server`; everything else → `icon:cog`.
 
+## Configuration boundary
+
+Mermaid.js 12.4.1 passes `idealEdgeLengthMultiplier`, `edgeElasticity`,
+`numIter`, `seed`, and `randomize` to its fcose layout. This port uses a
+deterministic grid and cannot reproduce those solver controls. Its
+`ArchitectureConfig.fromSource` ignores these values; the constructor members
+remain deprecated for source compatibility. Only `iconSize`, `padding`,
+`fontSize`, and `nodeSeparation` affect the rendered scene. The fcose gap
+remains tracked by [#61](https://github.com/orestesgaolin/mermaid/issues/61).
+
 ## Discrepancies
 1. `[open] (high) Layout algorithm differs (force-directed fcose vs fixed grid)`
    - Upstream solves positions with fcose using alignment + relative-placement constraints and edge-length tuning; ours snaps to an integer grid. Node spacing, alignment of multi-edge fan-outs, and overall composition will visibly differ on non-trivial diagrams.

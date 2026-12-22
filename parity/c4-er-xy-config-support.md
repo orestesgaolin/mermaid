@@ -19,9 +19,11 @@ Supported by `C4Config` and the scene layout:
 - `boundaryFont*` and `messageFont*`
 
 `boxMargin` and `wrapPadding` are present in the schema but are not read by
-Mermaid.js's active C4 renderer. They are therefore intentionally inert here
-too. `useMaxWidth` controls the browser SVG's responsive width; it has no
-intrinsic meaning in a sized `RenderScene` and remains a backend concern.
+Mermaid.js 12.4.1's active C4 renderer. `C4Config.wrapPadding` is retained as a
+deprecated compatibility member, while `C4Config.fromSource` ignores that key.
+It has no scene effect. `useMaxWidth` controls the browser SVG's responsive
+width; it has no intrinsic meaning in a sized `RenderScene` and remains a
+backend concern.
 
 `C4Node.styleKey` preserves the source variant while the existing `kind` keeps
 the public geometry categories. This lets `SystemDb`, `ContainerDb_Ext`, and

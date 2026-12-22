@@ -1,3 +1,14 @@
+## Unreleased
+
+- Stop reading diagram configuration fields that have no scene effect.
+  Architecture's `idealEdgeLengthMultiplier`, `edgeElasticity`, `numIter`,
+  `seed`, and `randomize` remain unsupported until the deterministic grid is
+  replaced by an fcose-compatible solver. Mermaid.js 12.4.1 does read those
+  options, so its architecture layout can differ. Treemap's `borderWidth`,
+  `valueFontSize`, and `labelFontSize`, plus C4's `wrapPadding`, are not read
+  by Mermaid.js 12.4.1's active renderer either. Their config members remain
+  deprecated for source compatibility; active scene output is unchanged.
+
 ## 0.8.1
 
 - `LICENSE` holds only the MIT license text, so pub.dev detects it; the

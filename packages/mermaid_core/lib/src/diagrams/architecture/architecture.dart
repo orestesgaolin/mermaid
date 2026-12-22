@@ -153,7 +153,6 @@ ArchitectureDiagram parseArchitecture(String source) {
   final alignments = <ArchAlignment>[];
   var seenHeader = false;
 
-
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].trim();
     final c = line.indexOf('%%');
@@ -270,16 +269,46 @@ class ArchitectureConfig {
     this.padding = 40,
     this.fontSize = 16,
     this.nodeSeparation = 75,
+    @Deprecated(
+      'The deterministic grid layout does not implement this fcose option.',
+    )
     this.idealEdgeLengthMultiplier = 1.5,
+    @Deprecated(
+      'The deterministic grid layout does not implement this fcose option.',
+    )
     this.edgeElasticity = 0.45,
+    @Deprecated(
+      'The deterministic grid layout does not implement this fcose option.',
+    )
     this.numIter = 2500,
+    @Deprecated(
+      'The deterministic grid layout does not implement this fcose option.',
+    )
     this.seed = 1,
+    @Deprecated(
+      'The deterministic grid layout does not implement this fcose option.',
+    )
     this.randomize = false,
   });
 
   final double iconSize, padding, fontSize, nodeSeparation;
+
+  /// Retained for source compatibility. The grid layout does not read it.
+  @Deprecated(
+    'The deterministic grid layout does not implement this fcose option.',
+  )
   final double idealEdgeLengthMultiplier, edgeElasticity;
+
+  /// Retained for source compatibility. The grid layout does not read them.
+  @Deprecated(
+    'The deterministic grid layout does not implement these fcose options.',
+  )
   final int numIter, seed;
+
+  /// Retained for source compatibility. The grid layout does not read it.
+  @Deprecated(
+    'The deterministic grid layout does not implement this fcose option.',
+  )
   final bool randomize;
 
   factory ArchitectureConfig.fromSource(String source) {
@@ -289,15 +318,6 @@ class ArchitectureConfig {
       padding: nonNegativeDouble(v, 'padding', 40),
       fontSize: positiveDouble(v, 'fontSize', 16),
       nodeSeparation: nonNegativeDouble(v, 'nodeSeparation', 75),
-      idealEdgeLengthMultiplier: positiveDouble(
-        v,
-        'idealEdgeLengthMultiplier',
-        1.5,
-      ),
-      edgeElasticity: clampedDouble(v, 'edgeElasticity', 0.45, min: 0, max: 1),
-      numIter: positiveDouble(v, 'numIter', 2500).round(),
-      seed: nonNegativeDouble(v, 'seed', 1).round(),
-      randomize: boolValue(v, 'randomize', false),
     );
   }
 }

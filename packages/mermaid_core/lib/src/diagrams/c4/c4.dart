@@ -24,11 +24,17 @@ import '../../text/text_style.dart';
 import '../../theme/theme.dart';
 
 final _c4NamedArgPrefix = RegExp(r'^\$\w+\s*=');
-final _c4Header = RegExp(r'^C4(Context|Container|Component|Dynamic|Deployment)\b');
+final _c4Header = RegExp(
+  r'^C4(Context|Container|Component|Dynamic|Deployment)\b',
+);
 final _c4Title = RegExp(r'^title\s+(.+)$');
-final _c4Boundary = RegExp(r'^(Enterprise_Boundary|System_Boundary|Container_Boundary|Boundary|Deployment_Node|Node|Node_L|Node_R)\s*\((.*)\)\s*\{$');
+final _c4Boundary = RegExp(
+  r'^(Enterprise_Boundary|System_Boundary|Container_Boundary|Boundary|Deployment_Node|Node|Node_L|Node_R)\s*\((.*)\)\s*\{$',
+);
 final _c4Element = RegExp(r'^(\w+)\s*\((.*)\)\s*$');
-final _c4Relation = RegExp(r'^(Bi)?Rel(_[UDLR]|_Up|_Down|_Left|_Right|_Back)?$');
+final _c4Relation = RegExp(
+  r'^(Bi)?Rel(_[UDLR]|_Up|_Down|_Left|_Right|_Back)?$',
+);
 final _c4AccDescr = RegExp(r'^acc(Title|Descr)\s*[:{]');
 final _c4CamelBoundary = RegExp(r'(?<=[a-z])(?=[A-Z])');
 final _c4NamedArg = RegExp(r'^\$?(\w+)\s*=\s*(.*)$');
@@ -541,6 +547,9 @@ class C4Config {
     this.nextLinePaddingX = 0,
     this.c4BoundaryInRow = 2,
     this.wrap = true,
+    @Deprecated(
+      'Mermaid.js 12.4.1 and this scene renderer do not read c4.wrapPadding.',
+    )
     this.wrapPadding = 10,
     this.values = const {},
   });
@@ -550,6 +559,11 @@ class C4Config {
   final double width, height, nextLinePaddingX;
   final int c4ShapeInRow, c4BoundaryInRow;
   final bool wrap;
+
+  /// Retained for source compatibility; the C4 renderers do not read it.
+  @Deprecated(
+    'Mermaid.js 12.4.1 and this scene renderer do not read c4.wrapPadding.',
+  )
   final double wrapPadding;
   final Map<String, Object?> values;
 
@@ -582,7 +596,6 @@ class C4Config {
       nextLinePaddingX: signedValue('nextLinePaddingX', 0),
       c4BoundaryInRow: rowCount('c4BoundaryInRow', 2),
       wrap: boolValue(values, 'wrap', true),
-      wrapPadding: nonNegativeDouble(values, 'wrapPadding', 10),
       values: values,
     );
   }
