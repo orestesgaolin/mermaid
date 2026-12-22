@@ -24,24 +24,32 @@ independently using a rendered SVG, then compares the two source forms.
 | venn | `width`, `height`, `padding`, `useDebugLayout` (debug geometry requires text nodes) |
 | wardley-beta | `width`, `height`, `padding`, `nodeRadius`, `nodeLabelOffset`, `axisFontSize`, `labelFontSize`, `showGrid` |
 
+`ArchitectureConfig` and `TreemapConfig` keep their inactive constructor members
+for source compatibility, marked deprecated. Their `fromSource` factories no
+longer read the corresponding keys. The C4 `wrapPadding` member follows the
+same compatibility rule; see the [C4 configuration note](c4-er-xy-config-support.md#c4).
+
 ## Compatibility boundaries
 
 - `useWidth`/`useMaxWidth` control browser/container sizing. A portable scene
   has intrinsic dimensions; Flutter viewport sizing remains a widget concern.
-- Architecture's existing grid layout has no fcose spring/iteration state.
-  `randomize`, `seed`, `numIter`, `edgeElasticity`, and
-  `idealEdgeLengthMultiplier` therefore do not provide fcose behavior. This
-  engine work is tracked by [#61](https://github.com/orestesgaolin/mermaid/issues/61).
+- Architecture's deterministic grid has no fcose spring or iteration state.
+  Mermaid.js 12.4.1 does read `randomize`, `seed`, `numIter`, `edgeElasticity`,
+  and `idealEdgeLengthMultiplier`; this port's `ArchitectureConfig.fromSource`
+  ignores them and makes no claim to match their effect. A compatible solver
+  remains tracked by [#61](https://github.com/orestesgaolin/mermaid/issues/61).
 - Journey/timeline schemas carry old sequence fields that their active
   upstream renderers do not use. Journey's `textPlacement` selects DOM text
   machinery; the portable renderer uses measured scene text. Timeline reads
   only its active margin, padding and multicolor options.
-- Treemap declares `borderWidth`, `valueFontSize`, and `labelFontSize`, but its
-  current upstream renderer does not consume these configuration fields.
-  `valueFormat` supports grouping, currency prefixes, fixed-point, percentage,
-  exponential and significant-digit forms (for example `,`, `$,.2f`, `.1%`,
-  `.3e`, `.4g`). Other D3 formatting dialect features fall back to grouped
-  numeric output; they are not claimed as full D3 formatting support.
+- Treemap's schema declares `borderWidth`, `valueFontSize`, and
+  `labelFontSize`, but the Mermaid.js 12.4.1 renderer does not consume them.
+  `TreemapConfig.fromSource` ignores them as well; their deprecated fields are
+  retained for source compatibility. `valueFormat` supports grouping,
+  currency prefixes, fixed-point, percentage, exponential and significant-digit
+  forms (for example `,`, `$,.2f`, `.1%`, `.3e`, `.4g`). Other D3 formatting
+  dialect features fall back to grouped numeric output; they are not claimed as
+  full D3 formatting support.
 - Railroad comment colors need a grammar that produces comment nodes. The
   supported EBNF parser strips comments. ABNF/PEG and their comment nodes are
   part of [#61](https://github.com/orestesgaolin/mermaid/issues/61).

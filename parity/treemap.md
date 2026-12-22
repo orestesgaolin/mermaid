@@ -1,5 +1,5 @@
 # treemap — parity analysis
-**Status:** full-parity
+**Status:** partial-parity
 
 ## How mermaid.js implements it
 - Parser is Langium (`upstream/packages/parser/src/language/treemap/treemap.langium`): header `treemap-beta`|`treemap`; rows are `INDENTATION? (Item | ClassDef)`. `Section` = `STRING2 (:::ID2)?`; `Leaf` = `STRING2 (':'|',') MyNumber (:::ID2)?`. Numbers (`NUMBER2`) allow digits, `_`, `.`, `,`. Supports `title`, `accTitle`, `accDescr`, and `classDef`.
@@ -12,13 +12,14 @@
 - Leaf labels/values (`renderer.ts:366`, `:457`): centered. Base font sizes depend on `isComplexTreemap = leaves>20`: label 38/16, value 28/14, mins 8/4 & 6/4, shrink-to-fit width then combined height; hidden if too small. Value drawn below label (`dominant-baseline: hanging`), font = round(label*0.6). `valueFormat` via d3 `format` (default `,`), with `$` special cases.
 - Title (`renderer.ts:126`): centered at top, class `treemapTitle`, fill `titleColor`, font 14px.
 - `styles.ts`: default leaf/section fill `#efefef`, label 12px, value 10px, title 14px; `classDef` styles merged per node via `cssCompiledStyles`/`styles2String`.
+- Configuration: the 12.4.1 renderer does not read the declared `borderWidth`, `valueFontSize`, or `labelFontSize` fields. They do not affect the upstream scene.
 
 ## How mermaid_dart implements it
-- `treemap.dart:parseTreemap` hand-rolls the parse: strips frontmatter/`%%`, regex header `^\s*treemap(-beta)?`, then per line measures leading whitespace as indent and matches `"Label"(: value)?` or `Label(: value)?`. Value regex is `[\d.]+` only. Builds tree via indent stack. A node is a leaf purely by `children.isEmpty` (decided after the whole tree is built), branch value = sum of children.
-- No `classDef`/`:::class`, no `accTitle`/`accDescr`, no config parsing. Title via `frontmatterTitle`.
-- `treemap.dart:layoutTreemap` does its own squarified layout (`squarify`), canvas `w=720, h=460`, `titleH=30` if title. Children are **not** sorted by value.
+- `treemap.dart:parseTreemap` hand-rolls the parse: strips frontmatter/`%%`, regex header `^\s*treemap(-beta)?`, then per line measures leading whitespace as indent and matches `"Label"(: value)?` or `Label(: value)?`. Values accept digits, commas, and underscores; separators are stripped before parsing. Builds tree via indent stack, with explicit leaf rows and `classDef`/`:::class` support.
+- Supports `classDef`/`:::class`; `accTitle`/`accDescr` are ignored, and title can come from frontmatter or a body `title` directive. `TreemapConfig.fromSource` reads the active keys listed in [additional configuration support](additional-config-support.md) and ignores `borderWidth`, `valueFontSize`, and `labelFontSize`. Their deprecated fields remain for source compatibility.
+- `treemap.dart:layoutTreemap` uses a d3-style squarified layout (`squarify`), canvas `w=nodeWidth*10` and `h=nodeHeight*10` (defaults 1000x400), `titleH=30` if titled, and `diagramPadding` around the scene. Children sort by total value descending; `padding` sets the sibling gap.
 - Colors: hard-coded 10-entry `_palette` (antv-style hues, not mermaid theme). Top-level child seeds a group color; descendants inherit it. Leaf fill = `_lighten(color, 0.45)`, stroke `theme.background` width 1, rect `rx:2 ry:2`, inset 1px. Branch: 20px header strip filled with the group color, white bold label left-aligned, recurse into `cellRect` minus header.
-- Leaf label: single `SceneText` `"label\nvalue"`, bold, color `#1f1f1f`, font `theme.fontSize*0.85`, shown only if `width > textWidth*0.6 && height > 24`. No font auto-shrink, no `showValues` toggle, no value formatting (`_fmt` just strips trailing `.0`).
+- Leaf labels and values are separate scene text nodes. Label/value sizes shrink to fit the cell, `showValues` controls values in both sections and leaves, and `valueFormat` applies the documented supported format subset. Text colors use the theme's label palette.
 - Output sizing: computes `sceneBounds`, adds margin `m=12`, translates nodes.
 
 ## Discrepancies
@@ -34,8 +35,8 @@
    - Upstream uses base label 38/16 + value 28/14 (per `isComplexTreemap`), shrink-to-fit on width then combined height, mins 8/4. We use a single `fontSize*0.85` and a crude `width>tw*0.6 && height>24` visibility gate, so text is far smaller and visibility rules differ.
 6. `[open] (high) No classDef / :::class styling support`
    - Upstream parses `classDef` and `:::class` and applies fill/stroke/color via `cssCompiledStyles`. Our parser ignores `:::` entirely (the regex would fold it into the label) and has no class store.
-7. `[open] (medium) No config support (padding, nodeWidth/Height, diagramPadding, showValues, valueFormat, labelFontSize, valueFontSize)`
-   - Upstream reads `treemap` config block. We ignore all config; canvas is hard-coded 720x460 (upstream 960x500), values always shown, no d3 number formatting.
+7. `[open] (medium) Partial config support (padding, nodeWidth/Height, diagramPadding, showValues, valueFormat)`
+   - `TreemapConfig.fromSource` reads `padding`, `nodeWidth`, `nodeHeight`, `diagramPadding`, `showValues`, and `valueFormat`. `borderWidth`, `valueFontSize`, and `labelFontSize` are schema fields that the 12.4.1 renderer also does not read; see [additional configuration support](additional-config-support.md).
 8. `[open] (medium) Value parsing rejects thousands separators / underscores`
    - Upstream `NUMBER2 = /[0-9_\.\,]+/`; we use `[\d.]+`, so `"X": 1,000` or `1_000` fails to parse the value (drops to 0).
 9. `[open] (medium) Section label color and value rendering differ`
@@ -92,10 +93,9 @@ confined to the treemap source dir.
 6. (high) classDef / :::class — **Done.** Parser now reads `classDef NAME styles`
    (fill/stroke/color via `Color.tryParse`) and a trailing `:::class` on items;
    overrides applied to leaf/section fill, stroke and text color in layout.
-7. (medium) Config support — **Deferred (partial).** No config infrastructure in
-   this port. Applied the upstream DEFAULTS inline (canvas 960x500, diagramPadding
-   8, showValues on, valueFormat `,`), but a user `treemap:` config block
-   (nodeWidth/Height, padding, showValues, valueFormat, font sizes) is not parsed.
+7. (medium) Config support — **Partial.** `TreemapConfig.fromSource` reads
+   `nodeWidth`, `nodeHeight`, `padding`, `diagramPadding`, `showValues`, and
+   `valueFormat`; the three inactive schema fields are documented below.
 8. (medium) Value parsing of `,`/`_` — **Done.** Number regex widened to
    `[0-9_.,]+`; separators stripped before parse.
 9. (medium) Section label color/value — **Done.** Label is `cScaleLabel(name)`
@@ -109,8 +109,9 @@ confined to the treemap source dir.
 13. (low) Default value format — **Done.** `_fmt` now applies thousands grouping
     (d3 default `,`).
 
-Remaining gap: no D3-`treemap` config block (#7) and no custom `valueFormat`
-strings (e.g. `$0,0`) — both need shared config plumbing absent from this port.
+Remaining gaps include pixel differences from D3 treemap and incomplete D3
+`valueFormat` dialect coverage. The supported format subset is documented in
+[additional configuration support](additional-config-support.md).
 
 ### Theme wiring pass (MermaidTheme palette)
 
@@ -139,10 +140,8 @@ stroke 0.4) were already applied via `Color.withOpacity` against the ARGB
 `Color`; the SVG/Flutter backends honor the alpha, so no further opacity fix
 was needed. No shared files were touched.
 
-Status raised to **full-parity**: default render matches mermaid.js and the
-diagram now adapts to all themes. Only the D3 `treemap` config block and custom
-`valueFormat` strings remain (config/niche plumbing absent port-wide), which do
-not affect the default visual.
+The upstream default render and themes are documented separately from these
+remaining config and rendering differences.
 
 ### P11 — section border stroke (verification)
 
