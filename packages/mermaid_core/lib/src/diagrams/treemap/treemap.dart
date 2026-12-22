@@ -19,7 +19,9 @@ import '../../text/text_style.dart';
 import '../../theme/theme.dart';
 
 final _treemapHeader = RegExp(r'^\s*treemap(-beta)?\b');
-final _classDefLine = RegExp(r'^classDef\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*(.*?);?\s*$');
+final _classDefLine = RegExp(
+  r'^classDef\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*(.*?);?\s*$',
+);
 final _titleOptionalLine = RegExp(r'^title(?:\s+(.*))?$');
 final _accLine = RegExp(r'^(accTitle|accDescr)\b');
 final _quotedItem = RegExp(
@@ -79,8 +81,17 @@ class TreemapConfig {
     this.showValues = true,
     this.nodeWidth = 100,
     this.nodeHeight = 40,
+    @Deprecated(
+      'Mermaid.js 12.4.1 and this scene renderer do not read this setting.',
+    )
     this.borderWidth = 1,
+    @Deprecated(
+      'Mermaid.js 12.4.1 and this scene renderer do not read this setting.',
+    )
     this.valueFontSize = 12,
+    @Deprecated(
+      'Mermaid.js 12.4.1 and this scene renderer do not read this setting.',
+    )
     this.labelFontSize = 14,
     this.valueFormat = ',',
   });
@@ -90,8 +101,23 @@ class TreemapConfig {
   final bool showValues;
   final double nodeWidth;
   final double nodeHeight;
+
+  /// Retained for source compatibility; not read by the Mermaid.js renderer.
+  @Deprecated(
+    'Mermaid.js 12.4.1 and this scene renderer do not read this setting.',
+  )
   final double borderWidth;
+
+  /// Retained for source compatibility; not read by the Mermaid.js renderer.
+  @Deprecated(
+    'Mermaid.js 12.4.1 and this scene renderer do not read this setting.',
+  )
   final double valueFontSize;
+
+  /// Retained for source compatibility; not read by the Mermaid.js renderer.
+  @Deprecated(
+    'Mermaid.js 12.4.1 and this scene renderer do not read this setting.',
+  )
   final double labelFontSize;
   final String valueFormat;
 
@@ -103,9 +129,6 @@ class TreemapConfig {
       showValues: boolValue(values, 'showValues', true),
       nodeWidth: positiveDouble(values, 'nodeWidth', 100),
       nodeHeight: positiveDouble(values, 'nodeHeight', 40),
-      borderWidth: nonNegativeDouble(values, 'borderWidth', 1),
-      valueFontSize: positiveDouble(values, 'valueFontSize', 12),
-      labelFontSize: positiveDouble(values, 'labelFontSize', 14),
       valueFormat: stringValue(values, 'valueFormat', ','),
     );
   }
